@@ -13,7 +13,7 @@ package server
 // (spec.voice.notify without it) — when it is not the first 👎 for that timing
 // lately with no 👍 since, or when Laya had already thought it routine.
 //
-//	GET  /api/v1/notices[?limit=100] → {notices: [... with rating, ratedBy, ratedAt]}
+//	GET  /api/v1/notices[?limit=100] → {notices: [... with rating, ratedBy, ratedAt, read, readBy]}
 //	POST /api/v1/notices/{id}/rate {"rating": "up" | "down" | "none", "device"?, "character"?}
 //	  → {label, suggestMute?: {wantId, want, timings, text}}
 //	  (rated again, the last rating stands — "none" takes it back)
@@ -71,6 +71,26 @@ var noticesMu sync.Mutex
 
 func noticesFile() string       { return initiativeHomeFile("notices.jsonl") }
 func noticeRatingsFile() string { return initiativeHomeFile("notice-ratings.jsonl") }
+func noticeReadsFile() string   { return initiativeHomeFile("notice-reads.jsonl") }
+
+// noticeRead is a notice read, and how: opened (its notification pressed),
+// dismissed (swept away), rated, list (pressed in the notices tab). A want's
+// notice is read on its alert too (the board's "♪"); a character's has only
+// this.
+type noticeRead struct {
+	ID string `json:"id"`
+	At string `json:"at"`
+	By string `json:"by"`
+}
+
+func noteNoticeRead(id, by string) {
+	if id == "" {
+		return
+	}
+	noticesMu.Lock()
+	defer noticesMu.Unlock()
+	_ = appendJSONLine(noticeReadsFile(), noticeRead{ID: id, At: time.Now().Format(time.RFC3339), By: by})
+}
 
 func noteNotice(n noticeRecord) {
 	if n.At == "" {
@@ -168,6 +188,7 @@ func (s *Server) rateNotice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Rated is read: on the board too, and on the other devices.
+	noteNoticeRead(id, "rated")
 	if s.notifications != nil {
 		if ids, err := s.notifications.MarkReadIDs([]string{id}, "rated"); err == nil {
 			noticesRead(n.WantID, ids)
@@ -333,6 +354,10 @@ type noticeListItem struct {
 	Rating  string `json:"rating,omitempty"` // up | down; empty: none
 	RatedBy string `json:"ratedBy,omitempty"`
 	RatedAt string `json:"ratedAt,omitempty"`
+	// Read: on a device, the board, or here; ReadBy how it was first read
+	// (opened | dismissed | rated | near | list).
+	Read   bool   `json:"read,omitempty"`
+	ReadBy string `json:"readBy,omitempty"`
 }
 
 // listNotices handles GET /api/v1/notices: the notices told, newest first,
@@ -348,6 +373,19 @@ func (s *Server) listNotices(w http.ResponseWriter, r *http.Request) {
 	}
 	last := map[string]noticeRating{}
 	readJSONLines(noticeRatingsFile(), func(x noticeRating) { last[x.ID] = x })
+	// How each was read: its alert's (the board, a device) first, else the
+	// first read kept here.
+	read := map[string]string{}
+	readJSONLines(noticeReadsFile(), func(x noticeRead) {
+		if _, ok := read[x.ID]; !ok {
+			read[x.ID] = x.By
+		}
+	})
+	if s.notifications != nil {
+		for id, by := range s.notifications.ReadAlerts() {
+			read[id] = by
+		}
+	}
 	var all []noticeRecord
 	readJSONLines(noticesFile(), func(n noticeRecord) { all = append(all, n) })
 	// ?character=<id>: only the notices from that character.
@@ -360,6 +398,9 @@ func (s *Server) listNotices(w http.ResponseWriter, r *http.Request) {
 		item := noticeListItem{noticeRecord: all[i]}
 		if x, ok := last[all[i].ID]; ok && x.Rating != "none" {
 			item.Rating, item.RatedBy, item.RatedAt = x.Rating, x.Character, x.At
+		}
+		if by, ok := read[all[i].ID]; ok {
+			item.Read, item.ReadBy = true, by
 		}
 		out = append(out, item)
 	}

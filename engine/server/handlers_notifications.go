@@ -142,7 +142,8 @@ func noticesRead(wantID string, ids []string) {
 }
 
 // readNotice handles POST /api/v1/notices/{id}/read {"how": "opened" |
-// "dismissed"}: a device's notification of it pressed or swept away — read,
+// "dismissed" | "list"}: a device's notification of it pressed or swept away,
+// or the notice pressed in the notices tab (list) — read,
 // on the board too (its "♪" gone) and on the other devices. Only opened
 // counts as it having been news (robot_initiative_learn.go).
 func (s *Server) readNotice(w http.ResponseWriter, r *http.Request) {
@@ -156,13 +157,25 @@ func (s *Server) readNotice(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	by := "dismissed"
-	if body.How == "opened" {
+	switch body.How {
+	case "opened":
 		by = ""
+	case "list":
+		by = "list"
 	}
 	ids, err := s.notifications.MarkReadIDs([]string{id}, by)
 	if err != nil {
 		s.JSONError(w, r, http.StatusInternalServerError, "failed to mark read", err.Error())
 		return
+	}
+	kept := by
+	if kept == "" {
+		kept = "opened"
+	}
+	noteNoticeRead(id, kept)
+	// A character's notice has no alert: its notifications go all the same.
+	if len(ids) == 0 {
+		ids = []string{id}
 	}
 	noticesRead(s.notifications.TargetOf(id), ids)
 	s.JSONResponse(w, http.StatusOK, map[string]any{"read": len(ids)})

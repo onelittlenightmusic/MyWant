@@ -340,6 +340,24 @@ func (n *NotificationStore) markRead(which func(*NotificationEntry) bool, by str
 	return read, n.save(entries)
 }
 
+// ReadAlerts is how each read alert was read, by id: its ReadBy, or
+// "opened" when it was opened (ReadBy empty).
+func (n *NotificationStore) ReadAlerts() map[string]string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	out := map[string]string{}
+	for _, e := range n.load() {
+		if e.Kind == "alert" && e.Read {
+			by := e.ReadBy
+			if by == "" {
+				by = "opened"
+			}
+			out[e.ID] = by
+		}
+	}
+	return out
+}
+
 // TargetOf is the want an alert is about, or "".
 func (n *NotificationStore) TargetOf(id string) string {
 	n.mu.Lock()
