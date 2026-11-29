@@ -161,7 +161,9 @@ func (s *Server) planBriefAlso(question, locale, timezone string) (map[string][]
 		if err := s.backend("GET", "/api/v1/want-types/"+t.Name, nil, &def); err != nil {
 			continue
 		}
-		var ps []planParam
+		// A type that takes nothing is an empty list, not null: a device
+		// decodes each entry as a list (the app failed the whole brief on it).
+		ps := []planParam{}
 		var said []string
 		for i, p := range def.Parameters {
 			if i == 10 {
