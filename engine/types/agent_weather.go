@@ -47,8 +47,20 @@ func executeWeatherFetch(ctx context.Context, want *Want) error {
 		apiKey = os.Getenv("OPENWEATHERMAP_API_KEY")
 	}
 
-	want.StoreLog("[WEATHER] Fetching weather for %s", city)
-	text, source, err := fetchWeatherText(ctx, city, apiKey)
+	// A time asked for (`when`): the forecast for that hour, not now.
+	var text, source string
+	var err error
+	if at := strings.TrimSpace(GetCurrent(want, "weather_at", "")); at != "" {
+		want.StoreLog("[WEATHER] Forecast for %s at %s", city, at)
+		var t time.Time
+		if t, err = time.Parse(time.RFC3339, at); err == nil {
+			text, _, err = fetchForecastAt(ctx, []string{city}, t)
+			source = "open-meteo forecast"
+		}
+	} else {
+		want.StoreLog("[WEATHER] Fetching weather for %s", city)
+		text, source, err = fetchWeatherText(ctx, city, apiKey)
+	}
 	if err != nil {
 		want.StoreLog("[WEATHER] Fetch failed: %v", err)
 		want.SetCurrent("weather_text", "")

@@ -873,6 +873,17 @@ func (s *Server) commitWantUpdate(w http.ResponseWriter, r *http.Request, method
 	// This change's ID: on its API log entry, and on the line of the restart
 	// it causes (core/request_id.go).
 	requestID := mywant.NewRequestID("q")
+	// A datetime parameter given in words is read into its instant, as on
+	// creation (DatetimeWordsHook).
+	for _, hook := range s.wantCreationHooks {
+		if hook.Name() == "datetime-words" {
+			if err := hook.Run(updatedWant, nil, nil); err != nil {
+				s.JSONError(w, r, http.StatusBadRequest, "Invalid parameter", err.Error())
+				return
+			}
+			break
+		}
+	}
 	if s.globalBuilder != nil {
 		// With its state as it is now. The body is a want's metadata and
 		// spec only, and applying the change puts the config copy's state in

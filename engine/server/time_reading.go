@@ -32,6 +32,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	mywant "mywant/engine/core"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -220,17 +221,8 @@ func timeReadingQuestions(withSide bool) map[string]decisionQuestion {
 	return qs
 }
 
-// personNow is now where the person is: MYWANT_TIMEZONE (an IANA name — a
-// server on Fly runs in UTC) else the server's own.
-func personNow() time.Time {
-	now := time.Now()
-	if tz := strings.TrimSpace(os.Getenv("MYWANT_TIMEZONE")); tz != "" {
-		if loc, err := time.LoadLocation(tz); err == nil {
-			return now.In(loc)
-		}
-	}
-	return now
-}
+// personNow is now where the person is (mywant.PersonNow).
+func personNow() time.Time { return mywant.PersonNow() }
 
 // timeReadingResult is one reading, as it was asked and what came of it.
 type timeReadingResult struct {

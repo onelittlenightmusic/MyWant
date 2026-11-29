@@ -676,3 +676,43 @@ func (h *CreatedAtHook) Run(want *mywant.Want, _ []*mywant.Want, _ []*mywant.Wan
 	}
 	return nil
 }
+
+// ── Built-in hook: when words ────────────────────────────────────────────────
+
+// DatetimeWordsHook reads a datetime parameter given in words — 「明日」
+// 「土曜の朝」「明日 9時半」, as a person or the robot says it — into the
+// instant they name (RFC3339), once, as the value comes in (mywant.
+// ReadWhenWords: a fixed dictionary, the person's now). Read then, it stays
+// that instant: a want made for 「明日」 and run again the day after is still
+// about the day it was made for. Words it cannot read are refused, rather than
+// left for the want to find it has no time.
+type DatetimeWordsHook struct {
+	builder interface {
+		GetWantTypeDefinition(typeName string) *mywant.WantTypeDefinition
+	}
+}
+
+func (h *DatetimeWordsHook) Name() string { return "datetime-words" }
+
+func (h *DatetimeWordsHook) Run(want *mywant.Want, _ []*mywant.Want, _ []*mywant.Want) error {
+	typeDef := h.builder.GetWantTypeDefinition(want.Metadata.Type)
+	if typeDef == nil || want.Spec.Params == nil {
+		return nil
+	}
+	now := mywant.PersonNow()
+	for _, pd := range typeDef.Parameters {
+		if pd.SubType != "datetime" {
+			continue
+		}
+		s, ok := want.Spec.Params[pd.Name].(string)
+		if !ok || strings.TrimSpace(s) == "" || mywant.IsDatetimeValue(s) {
+			continue
+		}
+		t, ok := mywant.ReadWhenWords(s, now)
+		if !ok {
+			return fmt.Errorf("%s: 「%s」を日時として読めません（明日、土曜の朝、明日 9時、12/3 18:00 など）", pd.Name, s)
+		}
+		want.Spec.Params[pd.Name] = t.Format(time.RFC3339)
+	}
+	return nil
+}

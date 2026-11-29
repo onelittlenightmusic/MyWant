@@ -375,6 +375,7 @@ func New(config Config) *Server {
 			&CreatedAtHook{},
 			&OrderKeyHook{},
 			&WantTypeDefaultsHook{builder: globalBuilder},
+			&DatetimeWordsHook{builder: globalBuilder},
 			&CanvasTileSizeHook{},
 			// Before the coordinate hook: this one only seeds canvas-x/y from
 			// "near so-and-so", and the coordinate hook is what honours a seed.

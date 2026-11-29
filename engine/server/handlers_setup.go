@@ -245,6 +245,8 @@ func (s *Server) setupRoutes() {
 
 	// Field types catalog (color + icon per semantic field type)
 	api.HandleFunc("/datatypes", s.getDataTypes).Methods("GET", "OPTIONS")
+	// Words in a datetime parameter, as they will be read (handlers_datetime_words.go).
+	api.HandleFunc("/datatypes/datetime/read", s.readDatetimeWords).Methods("GET", "OPTIONS")
 
 	// OpenAPI Spec
 	// The definitions, want-spec's (handlers_spec.go).

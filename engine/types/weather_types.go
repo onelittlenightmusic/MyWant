@@ -27,6 +27,9 @@ func (w *WeatherWant) Initialize() {
 	city := w.GetStringParam("at", "Tokyo")
 	apiKey := w.GetStringParam("openweathermap_api_key", "")
 	w.SetCurrent("weather_city", city)
+	// When for: a datetime (words were read into one as the want was made —
+	// DatetimeWordsHook); empty, now.
+	w.SetCurrent("weather_at", w.GetStringParam("when", ""))
 	w.SetCurrent("openweathermap_api_key", apiKey)
 	w.SetCurrent("weather_text", "")
 	w.SetCurrent("weather_date", "")

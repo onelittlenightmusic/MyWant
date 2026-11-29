@@ -7,6 +7,7 @@ See engine/core/want_voice.go for how a voice script is run."""
 import json
 import re
 import sys
+from datetime import datetime, timedelta
 
 # The first temperature in weather_text is now; 最高/最低 follow when the
 # source gave them: "快晴 19°C (湿度 73%) (最高 23° / 最低 12°)".
@@ -48,6 +49,25 @@ def feel(temp: float) -> str:
     return FREEZING
 
 
+def when_label(at: str) -> str:
+    """The hour a forecast is for (weather_at, RFC3339), as it is said:
+    今日21時, 明日9時, 12/3 18時 — "" when it is not one."""
+    try:
+        t = datetime.fromisoformat(at.replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return ""
+    today = datetime.now(t.tzinfo).date()
+    hour = f"{t.hour}時" + (f"{t.minute}分" if t.minute else "")
+    days = (t.date() - today).days
+    if days == 0:
+        return f"今日{hour}"
+    if days == 1:
+        return f"明日{hour}"
+    if days == 2:
+        return f"明後日{hour}"
+    return f"{t.month}/{t.day} {hour}"
+
+
 def lines(state: dict, answer=None) -> list:
     """Every line says how it feels; the sky and a cold night ride along.
     A new answer (the news, event.result) is read in place of the state's."""
@@ -64,6 +84,15 @@ def lines(state: dict, answer=None) -> list:
     # reads as one word ("傘を忘れないでね12°で…").
     joined = f"{sky} {now}" if sky and sky[-1] in "！？。…" else f"{sky}、{now}"
     out = [joined if sky else now]
+    # A forecast (`when` given) says which hour it is about, ahead of the rest.
+    then = when_label(state.get("weather_at") or "")
+    if then:
+        cond = text.split(" ")[0]
+        line = f"{then}は{cond}、{temp:.0f}°で{feel(temp)}"
+        rain = re.search(r"降水 (\d+)%", text)
+        if rain and int(rain.group(1)) >= 30:
+            line += f"（降水{rain.group(1)}%、傘があると安心）"
+        return [line]
     high, low = number(HIGH, text), number(LOW, text)
     if high is not None and low is not None and high - low >= 10:
         out.append(f"{now}、朝晩は冷えるよ（最低{low:.0f}°）")

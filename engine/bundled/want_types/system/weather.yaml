@@ -3,8 +3,10 @@ wantType:
     name: weather
     title: Weather Fetched
     description: |
-      Fetches today's weather for a city and stores the result in state.
-      Uses wttr.in (no API key) or OpenWeatherMap if an API key is provided.
+      Fetches the weather for a city and stores the result in state: now, or —
+      given `when` — the forecast for that hour (up to 16 days ahead).
+      Uses wttr.in (no API key) or OpenWeatherMap if an API key is provided;
+      a forecast, Open-Meteo's.
       Achieved once weather has been fetched for today's date.
     version: '2.0'
     category: weather
@@ -69,6 +71,17 @@ wantType:
       required: false
       default: "Tokyo"
 
+    # When to read it for: empty is now. A datetime — given in words as a
+    # person says it (明日, 土曜の朝, 明日 9時), it is read into its instant
+    # when the want is made (DatetimeWordsHook) and stays that instant.
+    - name: when
+      description: いつの天気か（明日、土曜の朝、明日 9時 など）。空なら今
+      type: string
+      subType: datetime
+      recordThing: false
+      required: false
+      default: ""
+
     - name: openweathermap_api_key
       description: OpenWeatherMap API key. Falls back to OPENWEATHERMAP_API_KEY env var. If absent, uses wttr.in.
       type: string
@@ -90,6 +103,15 @@ wantType:
       description: OpenWeatherMap API key (copied from param)
       type: string
       subType: secret
+      recordThing: false
+      persistent: false
+      label: current
+      initialValue: ''
+
+    - name: weather_at
+      description: The hour the forecast is for (from `when`); empty for now
+      type: string
+      subType: datetime
       recordThing: false
       persistent: false
       label: current
@@ -140,6 +162,7 @@ wantType:
   onInitialize:
     params:
       weather_city: at
+      weather_at: when
       openweathermap_api_key: openweathermap_api_key
     current:
       weather_date: ''
@@ -184,3 +207,21 @@ wantType:
     - say: "<alias> 札幌"
       variants: ["札幌の<alias>", "<alias>、札幌"]
       params: {"at": "札幌"}
+    # A time asked for: `when` takes the words as they were said — the
+    # server reads them into the instant (DatetimeWordsHook).
+    - say: "明日の中野の天気"
+      variants: ["中野の明日の天気", "明日の中野は晴れる？", "明日、中野は雨？"]
+      params: {"at": "中野", "when": "明日"}
+    - say: "土曜の朝の横浜の天気"
+      variants: ["横浜の土曜の朝の天気", "土曜の朝、横浜は晴れる？"]
+      params: {"at": "横浜", "when": "土曜の朝"}
+    - say: "明日9時の札幌の天気"
+      variants: ["札幌の明日9時の天気", "明日の9時、札幌はどんな天気？"]
+      params: {"at": "札幌", "when": "明日 9時"}
+    - say: "明後日の国分寺の天気予報"
+      variants: ["国分寺の明後日の天気", "明後日、国分寺は雨降る？"]
+      params: {"at": "国分寺", "when": "明後日"}
+    - say: "今夜の天気"
+      variants: ["今夜は雨？", "今夜の<alias>"]
+      at: "18:00"
+      params: {"at": "<home>", "when": "今夜"}
