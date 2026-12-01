@@ -24,6 +24,7 @@ import (
 
 	"github.com/gorilla/mux"
 	ws "github.com/onelittlenightmusic/want-spec"
+	mywant "mywant/engine/core"
 )
 
 const (
@@ -177,4 +178,60 @@ func (s *Server) storyQAs() []storyQA {
 		}
 	}
 	return out
+}
+
+// storyKindWantNote: wrote something down about a want (To, the want, when
+// one was chosen; Detail text, what was written) — from the keyboard, as the
+// person's own words in their story.
+const storyKindWantNote = "want.note"
+
+// storyNoteMax is the longest note kept, in characters.
+const storyNoteMax = 2000
+
+// addCharacterStoryNote puts the person's own words into a character's
+// story: POST /characters/{id}/story {"want": "<want id>", "text": "…",
+// "device": "…"}. The want is optional; the text is not.
+func (s *Server) addCharacterStoryNote(w http.ResponseWriter, r *http.Request) {
+	character := mux.Vars(r)["id"]
+	if _, ok := mywant.GetCharacter(character); !ok {
+		s.JSONError(w, r, http.StatusNotFound, "no such character", character)
+		return
+	}
+	var body struct {
+		Want   string `json:"want"`
+		Text   string `json:"text"`
+		Device string `json:"device"`
+	}
+	if err := DecodeRequest(r, &body); err != nil {
+		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+		return
+	}
+	text := strings.TrimSpace(body.Text)
+	if text == "" {
+		s.JSONError(w, r, http.StatusBadRequest, "text is required", "")
+		return
+	}
+	if rs := []rune(text); len(rs) > storyNoteMax {
+		text = string(rs[:storyNoteMax])
+	}
+	ev := ws.StoryEvent{
+		At:        time.Now().Format(time.RFC3339),
+		Character: character,
+		Kind:      storyKindWantNote,
+		Device:    body.Device,
+		Detail:    map[string]string{"text": text},
+	}
+	if want := strings.TrimSpace(body.Want); want != "" {
+		if s.globalBuilder == nil {
+			s.JSONError(w, r, http.StatusServiceUnavailable, "the board is not ready", "")
+			return
+		}
+		if found, _, ok := s.globalBuilder.FindWantByID(want); !ok || found == nil {
+			s.JSONError(w, r, http.StatusNotFound, "no such want", want)
+			return
+		}
+		ev.To = s.storyWant(want)
+	}
+	story.add(ev)
+	s.JSONResponse(w, http.StatusCreated, ev)
 }

@@ -452,6 +452,8 @@ func (s *Server) setupRoutes() {
 	// take alike. See handlers_character_summon.go.
 	// What the person playing it did on the board (story.go).
 	characters.HandleFunc("/{id}/story", s.getCharacterStory).Methods("GET", "OPTIONS")
+	// The person's own words, written into it (the keyboard's 記録).
+	characters.HandleFunc("/{id}/story", s.addCharacterStoryNote).Methods("POST")
 	// Its story in figures: kinds, parts of the day, wants looked at, homes (story_stats.go).
 	characters.HandleFunc("/{id}/story/stats", s.getStoryStats).Methods("GET", "OPTIONS")
 	characters.HandleFunc("/{id}/digests", s.getCharacterDigests).Methods("GET", "OPTIONS")
