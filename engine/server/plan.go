@@ -94,12 +94,12 @@ type planCandidate struct {
 func (s *Server) handlePlanBrief(w http.ResponseWriter, r *http.Request) {
 	var req planBriefRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "bad request: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	brief, err := s.planBrief(req.Question, req.Locale, req.Turn, req.Timezone, req.Since)
 	if err != nil {
-		http.Error(w, "backend: "+err.Error(), http.StatusBadGateway)
+		httpError(w, "backend: "+err.Error(), http.StatusBadGateway)
 		return
 	}
 	robotWriteJSON(w, brief)
@@ -477,7 +477,7 @@ type planParam struct {
 func (s *Server) handlePlanParams(w http.ResponseWriter, r *http.Request) {
 	var req planParamsRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "bad request: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	// A want already there, run again: its type, and what it is asked now.
@@ -485,14 +485,14 @@ func (s *Server) handlePlanParams(w http.ResponseWriter, r *http.Request) {
 	if ref := strings.TrimSpace(req.Ref); ref != "" && ref != planNone {
 		found, err := s.rerunWantNamed(ref)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusNotFound)
+			httpError(w, err.Error(), http.StatusNotFound)
 			return
 		}
 		rerun, req.Type = found, found.typ
 	}
 	name, err := s.robotResolveType(req.Type)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		httpError(w, err.Error(), http.StatusNotFound)
 		return
 	}
 	var resp struct {
@@ -509,7 +509,7 @@ func (s *Server) handlePlanParams(w http.ResponseWriter, r *http.Request) {
 		} `json:"parameters"`
 	}
 	if err := s.backend("GET", "/api/v1/want-types/"+name, nil, &resp); err != nil {
-		http.Error(w, "backend: "+err.Error(), http.StatusBadGateway)
+		httpError(w, "backend: "+err.Error(), http.StatusBadGateway)
 		return
 	}
 	var b strings.Builder

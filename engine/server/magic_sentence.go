@@ -377,7 +377,7 @@ type magicResponse struct {
 func (s *Server) handleMagic(w http.ResponseWriter, r *http.Request) {
 	var req magicRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "bad request: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	text := strings.TrimSpace(req.Text)

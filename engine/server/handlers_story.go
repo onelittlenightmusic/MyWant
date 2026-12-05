@@ -53,12 +53,12 @@ func (s *Server) getCharacterStory(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	since, ok := storyTime(q.Get("since"), now, now.Add(-24*time.Hour))
 	if !ok {
-		http.Error(w, "since: RFC 3339 or a duration (1h)", http.StatusBadRequest)
+		httpError(w, "since: RFC 3339 or a duration (1h)", http.StatusBadRequest)
 		return
 	}
 	until, ok := storyTime(q.Get("until"), now, now.Add(time.Second))
 	if !ok {
-		http.Error(w, "until: RFC 3339", http.StatusBadRequest)
+		httpError(w, "until: RFC 3339", http.StatusBadRequest)
 		return
 	}
 	query := storyQuery{since: since, until: until, limit: storyListDefault}
@@ -75,7 +75,7 @@ func (s *Server) getCharacterStory(w http.ResponseWriter, r *http.Request) {
 	}
 	events, err := story.read(character, query)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httpError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	if events == nil {
@@ -110,17 +110,17 @@ func (s *Server) getCharacterDigests(w http.ResponseWriter, r *http.Request) {
 	today := time.Now().In(time.Local)
 	since, ok := storyDayOf(q.Get("since"), today, today.AddDate(0, 0, -7).Format("2006-01-02"))
 	if !ok {
-		http.Error(w, "since: YYYY-MM-DD or days back (7d)", http.StatusBadRequest)
+		httpError(w, "since: YYYY-MM-DD or days back (7d)", http.StatusBadRequest)
 		return
 	}
 	until, ok := storyDayOf(q.Get("until"), today, today.Format("2006-01-02"))
 	if !ok {
-		http.Error(w, "until: YYYY-MM-DD or days back (0d)", http.StatusBadRequest)
+		httpError(w, "until: YYYY-MM-DD or days back (0d)", http.StatusBadRequest)
 		return
 	}
 	digests, err := story.digests(character, since, until)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httpError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	if digests == nil {

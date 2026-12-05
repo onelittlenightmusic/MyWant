@@ -341,7 +341,7 @@ func (s *Server) handleLayaTrainReadings(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if !layaCan(modelOpTrainDecider) {
-		http.Error(w, "no Laya to train with: no device that trains has asked for work, and this Mac has none", http.StatusConflict)
+		httpError(w, "no Laya to train with: no device that trains has asked for work, and this Mac has none", http.StatusConflict)
 		return
 	}
 	// Questions: only these trained (magic_sentence, magic_request,
@@ -352,7 +352,7 @@ func (s *Server) handleLayaTrainReadings(w http.ResponseWriter, r *http.Request)
 	}
 	_ = json.NewDecoder(r.Body).Decode(&req)
 	if !layaReadingsTraining.CompareAndSwap(false, true) {
-		http.Error(w, "a training is running", http.StatusConflict)
+		httpError(w, "a training is running", http.StatusConflict)
 		return
 	}
 	rows, questions := s.layaReadingsRows()

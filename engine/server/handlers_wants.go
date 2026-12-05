@@ -849,7 +849,7 @@ func (s *Server) updateWant(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var updatedWant *mywant.Want
-	if err := DecodeRequest(r, &updatedWant); err != nil {
+	if err := DecodeDocument(r, &updatedWant, want_spec.WantKind); err != nil {
 		s.JSONError(w, r, http.StatusBadRequest, "Invalid request", err.Error())
 		return
 	}

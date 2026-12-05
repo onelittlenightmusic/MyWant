@@ -22,7 +22,7 @@ import (
 func (s *Server) handleRobotInitiative(w http.ResponseWriter, r *http.Request) {
 	ri := s.initiative
 	if ri == nil {
-		http.Error(w, "the robot's initiative is off (MYWANT_ROBOT_INITIATIVE=1)", http.StatusConflict)
+		httpError(w, "the robot's initiative is off (MYWANT_ROBOT_INITIATIVE=1)", http.StatusConflict)
 		return
 	}
 	var req struct {
@@ -34,7 +34,7 @@ func (s *Server) handleRobotInitiative(w http.ResponseWriter, r *http.Request) {
 		Fresh bool `json:"fresh"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httpError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	ev := initiativeEvent{Kind: req.Event, Message: req.Message, At: time.Now(), Injected: true}
@@ -43,7 +43,7 @@ func (s *Server) handleRobotInitiative(w http.ResponseWriter, r *http.Request) {
 	case initiativeOutput:
 		want := s.findWantByIDOrName(req.Want)
 		if want == nil {
-			http.Error(w, "no want "+req.Want, http.StatusNotFound)
+			httpError(w, "no want "+req.Want, http.StatusNotFound)
 			return
 		}
 		ev.WantID, ev.WantName, ev.WantType = want.Metadata.ID, want.Metadata.Name, want.Metadata.Type
@@ -53,7 +53,7 @@ func (s *Server) handleRobotInitiative(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	default:
-		http.Error(w, `event is "output" or "idle"`, http.StatusBadRequest)
+		httpError(w, `event is "output" or "idle"`, http.StatusBadRequest)
 		return
 	}
 	if req.Fresh {
@@ -84,7 +84,7 @@ func (s *Server) handleRobotInitiativeLabel(w http.ResponseWriter, r *http.Reque
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ID == "" ||
 		(req.Interrupt != "talk" && req.Interrupt != "wait") {
-		http.Error(w, `want {"id", "interrupt": "talk" | "wait"}`, http.StatusBadRequest)
+		httpError(w, `want {"id", "interrupt": "talk" | "wait"}`, http.StatusBadRequest)
 		return
 	}
 	gold := "routine"
@@ -94,7 +94,7 @@ func (s *Server) handleRobotInitiativeLabel(w http.ResponseWriter, r *http.Reque
 	l := initiativeLabel{ID: req.ID, At: time.Now().Format(time.RFC3339), Gold: map[string]string{newsQuestionID: gold},
 		By: "person", Reason: "the person said so"}
 	if err := appendJSONLine(initiativeHomeFile("robot-initiative-labels.jsonl"), l); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		httpError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	robotWriteJSON(w, l)
@@ -105,7 +105,7 @@ func (s *Server) handleRobotInitiativeLabel(w http.ResponseWriter, r *http.Reque
 //	POST /api/v1/robot/initiative/retrain
 func (s *Server) handleRobotInitiativeRetrain(w http.ResponseWriter, r *http.Request) {
 	if s.initiative == nil || !s.robotRetrain(s.initiative, len(initiativeLabels())) {
-		http.Error(w, "no worker that can train has asked lately, or a training is under way", http.StatusConflict)
+		httpError(w, "no worker that can train has asked lately, or a training is under way", http.StatusConflict)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
@@ -125,20 +125,20 @@ func (s *Server) handleRobotOfferReply(w http.ResponseWriter, r *http.Request) {
 		Who string `json:"who,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httpError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	if strings.HasPrefix(req.ID, resolveOfferPrefix) {
 		if !resolveWaitingFor(req.Who) {
 			s.clearResolveOffer()
-			http.Error(w, "that question is no longer waiting", http.StatusConflict)
+			httpError(w, "that question is no longer waiting", http.StatusConflict)
 			return
 		}
 		// Said in the chat as the person's reply, and done as one typed.
 		s.robotAsked(req.Said, "")
 		answer, card, _, ok := s.magicSentenceDoBy(req.Said, "", "", req.Who)
 		if !ok {
-			http.Error(w, "that is none of the ones asked", http.StatusConflict)
+			httpError(w, "that is none of the ones asked", http.StatusConflict)
 			return
 		}
 		var cards []robotCard
@@ -151,7 +151,7 @@ func (s *Server) handleRobotOfferReply(w http.ResponseWriter, r *http.Request) {
 	}
 	answer, ok := s.robotOfferReply(req.Said)
 	if !ok {
-		http.Error(w, "no offer waiting, or that is no reply to one", http.StatusConflict)
+		httpError(w, "no offer waiting, or that is no reply to one", http.StatusConflict)
 		return
 	}
 	s.sayTurnAnswer(answer, nil, nil, "") // the chat, the bubble and the conversation
@@ -177,7 +177,7 @@ func (s *Server) handleRobotSuggestions(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleRobotSuggestionTake(w http.ResponseWriter, r *http.Request) {
 	pill, ok := s.takeSuggestion(mux.Vars(r)["id"])
 	if !ok {
-		http.Error(w, "no such pill shown lately", http.StatusConflict)
+		httpError(w, "no such pill shown lately", http.StatusConflict)
 		return
 	}
 	robotWriteJSON(w, map[string]string{"pill": pill})

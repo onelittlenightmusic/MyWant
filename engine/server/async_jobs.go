@@ -107,7 +107,7 @@ func asyncable(h http.HandlerFunc) http.HandlerFunc {
 		// 202.
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
-			http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+			httpError(w, "bad request: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		inner := r.Clone(context.WithoutCancel(r.Context()))
@@ -172,7 +172,7 @@ func (s *Server) handleJobGet(w http.ResponseWriter, r *http.Request) {
 	j, ok := asyncJobs.byID[id]
 	asyncJobs.Unlock()
 	if !ok {
-		http.Error(w, "no job "+id, http.StatusNotFound)
+		httpError(w, "no job "+id, http.StatusNotFound)
 		return
 	}
 	if secs, err := strconv.ParseFloat(r.URL.Query().Get("wait"), 64); err == nil && secs > 0 {

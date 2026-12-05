@@ -141,7 +141,7 @@ func (s *Server) handleWebhookReceiver(w http.ResponseWriter, r *http.Request, w
 			if strings.HasPrefix(authHeader, "HMAC ") {
 				sig := strings.TrimPrefix(authHeader, "HMAC ")
 				if !verifyTeamsHMAC(body, sig, secret) {
-					http.Error(w, `{"error":"invalid signature"}`, http.StatusUnauthorized)
+					httpError(w, `{"error":"invalid signature"}`, http.StatusUnauthorized)
 					return
 				}
 			}
@@ -150,7 +150,7 @@ func (s *Server) handleWebhookReceiver(w http.ResponseWriter, r *http.Request, w
 			slackTS := r.Header.Get("X-Slack-Request-Timestamp")
 			if slackSig != "" && slackTS != "" {
 				if !verifySlackSignature(body, slackSig, slackTS, secret) {
-					http.Error(w, `{"error":"invalid signature"}`, http.StatusUnauthorized)
+					httpError(w, `{"error":"invalid signature"}`, http.StatusUnauthorized)
 					return
 				}
 			}

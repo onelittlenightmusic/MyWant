@@ -544,14 +544,14 @@ func (s *Server) handleTurnPost(w http.ResponseWriter, r *http.Request) {
 		Chat *bool `json:"chat"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "bad request: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	turn := body.robotTurn
 	turn.Quiet = body.Chat != nil && !*body.Chat
 	turn.Question = strings.TrimSpace(turn.Question)
 	if turn.Question == "" {
-		http.Error(w, "question is required", http.StatusBadRequest)
+		httpError(w, "question is required", http.StatusBadRequest)
 		return
 	}
 	turn.ID = fmt.Sprintf("turn-%d", time.Now().UnixNano())
@@ -605,7 +605,7 @@ func (s *Server) handleTurnPost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := s.robotAddTurn(turn); err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		httpError(w, err.Error(), http.StatusNotFound)
 		return
 	}
 	// Into the asker's story (story.go): asked, and answered when posted whole.
@@ -627,12 +627,12 @@ func (s *Server) handleTurnFeedback(w http.ResponseWriter, r *http.Request) {
 		Reaction string `json:"reaction"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "bad request: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	outcome := map[string]string{"good": ws.TurnOutcomeSuccess, "wrong": ws.TurnOutcomeWrong}[strings.TrimSpace(req.Reaction)]
 	if outcome == "" {
-		http.Error(w, "reaction must be good or wrong", http.StatusBadRequest)
+		httpError(w, "reaction must be good or wrong", http.StatusBadRequest)
 		return
 	}
 	turn, err := s.robotUpdateTurn(mux.Vars(r)["id"], func(t *robotTurn) error {
@@ -640,7 +640,7 @@ func (s *Server) handleTurnFeedback(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		httpError(w, err.Error(), http.StatusNotFound)
 		return
 	}
 	story.said(turn.ID, turn.Character, turn.Question, outcome)
@@ -654,7 +654,7 @@ func (s *Server) handleTurnAnswer(w http.ResponseWriter, r *http.Request) {
 		Choices []string `json:"choices"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "bad request: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	turn, err := s.robotUpdateTurn(mux.Vars(r)["id"], func(t *robotTurn) error {
@@ -671,7 +671,7 @@ func (s *Server) handleTurnAnswer(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		httpError(w, err.Error(), http.StatusNotFound)
 		return
 	}
 	b := bodyOf(turn.Body)
@@ -709,7 +709,7 @@ func (s *Server) handleTurnAnswer(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleTurnList(w http.ResponseWriter, r *http.Request) {
 	robot, err := s.robotWantNow()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		httpError(w, err.Error(), http.StatusNotFound)
 		return
 	}
 	turnsMu.Lock()
@@ -722,7 +722,7 @@ func (s *Server) handleTurnList(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleTurnGet(w http.ResponseWriter, r *http.Request) {
 	turn, err := s.robotUpdateTurn(mux.Vars(r)["id"], func(*robotTurn) error { return nil })
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		httpError(w, err.Error(), http.StatusNotFound)
 		return
 	}
 	robotWriteJSON(w, turn)
@@ -738,7 +738,7 @@ func (s *Server) handleTurnGet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleTurnReplay(w http.ResponseWriter, r *http.Request) {
 	turn, err := s.robotUpdateTurn(mux.Vars(r)["id"], func(*robotTurn) error { return nil })
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		httpError(w, err.Error(), http.StatusNotFound)
 		return
 	}
 	b := bodyOf(turn.Body)

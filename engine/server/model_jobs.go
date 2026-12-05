@@ -279,7 +279,7 @@ func generateText(ctx context.Context, prompt string, warm bool, wait time.Durat
 func (s *Server) modelResultHandler(w http.ResponseWriter, r *http.Request) {
 	var res modelResult
 	if err := json.NewDecoder(r.Body).Decode(&res); err != nil {
-		http.Error(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	modelPendingMu.Lock()

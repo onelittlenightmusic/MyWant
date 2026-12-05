@@ -197,7 +197,7 @@ func characterDocument(c mywant.Character) ws.Character {
 func writeCharacterDocument(w http.ResponseWriter, c mywant.Character) {
 	out, err := yaml.Marshal(characterDocument(c))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		httpError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")

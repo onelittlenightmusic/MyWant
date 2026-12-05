@@ -32,7 +32,7 @@ type customInstallRequest struct {
 func (s *Server) listCustoms(w http.ResponseWriter, _ *http.Request) {
 	reg, err := mywant.LoadCustomRegistry()
 	if err != nil {
-		http.Error(w, fmt.Sprintf("failed to read customs registry: %v", err), http.StatusInternalServerError)
+		httpError(w, fmt.Sprintf("failed to read customs registry: %v", err), http.StatusInternalServerError)
 		return
 	}
 
@@ -58,23 +58,23 @@ func (s *Server) listCustoms(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) installCustom(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
-		http.Error(w, "failed to read request body", http.StatusBadRequest)
+		httpError(w, "failed to read request body", http.StatusBadRequest)
 		return
 	}
 
 	var req customInstallRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		http.Error(w, fmt.Sprintf("invalid JSON body: %v", err), http.StatusBadRequest)
+		httpError(w, fmt.Sprintf("invalid JSON body: %v", err), http.StatusBadRequest)
 		return
 	}
 	if strings.TrimSpace(req.Source) == "" {
-		http.Error(w, "source is required", http.StatusBadRequest)
+		httpError(w, "source is required", http.StatusBadRequest)
 		return
 	}
 
 	rec, err := mywant.InstallCustom(req.Source, req.Name, req.Kind, req.Force)
 	if err != nil {
-		http.Error(w, err.Error(), installErrorStatus(err))
+		httpError(w, err.Error(), installErrorStatus(err))
 		return
 	}
 	rec.Status = rec.DeriveStatus()
@@ -105,7 +105,7 @@ func (s *Server) uninstallCustom(w http.ResponseWriter, r *http.Request) {
 		case strings.Contains(err.Error(), "use --force"), strings.Contains(err.Error(), "use force"):
 			status = http.StatusConflict
 		}
-		http.Error(w, err.Error(), status)
+		httpError(w, err.Error(), status)
 		return
 	}
 

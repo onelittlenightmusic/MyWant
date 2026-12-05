@@ -51,12 +51,12 @@ func (s *Server) registerWantType(w http.ResponseWriter, r *http.Request) {
 	// YAML-defined types that use external agents via "requires" have no inlineAgents but are not Go-backed.
 	if existing := s.wantTypeLoader.GetDefinition(def.Metadata.Name); existing != nil &&
 		len(existing.InlineAgents) == 0 && len(existing.Requires) == 0 {
-		http.Error(w, fmt.Sprintf("want type %q is backed by Go code and cannot be overridden via API", def.Metadata.Name), http.StatusConflict)
+		httpError(w, fmt.Sprintf("want type %q is backed by Go code and cannot be overridden via API", def.Metadata.Name), http.StatusConflict)
 		return
 	}
 
 	if err := s.applyWantType(def, rawYAML); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		httpError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -77,18 +77,18 @@ func (s *Server) updateWantType(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if def.Metadata.Name != name {
-		http.Error(w, fmt.Sprintf("URL name %q does not match YAML metadata.name %q", name, def.Metadata.Name), http.StatusBadRequest)
+		httpError(w, fmt.Sprintf("URL name %q does not match YAML metadata.name %q", name, def.Metadata.Name), http.StatusBadRequest)
 		return
 	}
 
 	// Reject if a Go-backed type exists with this name.
 	if existing := s.wantTypeLoader.GetDefinition(name); existing != nil && len(existing.InlineAgents) == 0 {
-		http.Error(w, fmt.Sprintf("want type %q is backed by Go code and cannot be updated via API", name), http.StatusConflict)
+		httpError(w, fmt.Sprintf("want type %q is backed by Go code and cannot be updated via API", name), http.StatusConflict)
 		return
 	}
 
 	if err := s.applyWantType(def, rawYAML); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		httpError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -105,7 +105,7 @@ func (s *Server) deleteWantType(w http.ResponseWriter, r *http.Request) {
 	name := mux.Vars(r)["name"]
 
 	if s.wantTypeLoader == nil {
-		http.Error(w, "want type loader not available", http.StatusServiceUnavailable)
+		httpError(w, "want type loader not available", http.StatusServiceUnavailable)
 		return
 	}
 
@@ -118,7 +118,7 @@ func (s *Server) deleteWantType(w http.ResponseWriter, r *http.Request) {
 			fmt.Sprintf("want type %q is backed by Go code and cannot be deleted via API", name):
 			status = http.StatusConflict
 		}
-		http.Error(w, err.Error(), status)
+		httpError(w, err.Error(), status)
 		return
 	}
 
@@ -139,19 +139,19 @@ func (s *Server) deleteWantType(w http.ResponseWriter, r *http.Request) {
 // parseWantTypeBody reads and validates the YAML body from the request.
 func (s *Server) parseWantTypeBody(w http.ResponseWriter, r *http.Request) (*mywant.WantTypeDefinition, []byte, error) {
 	if s.wantTypeLoader == nil {
-		http.Error(w, "want type loader not available", http.StatusServiceUnavailable)
+		httpError(w, "want type loader not available", http.StatusServiceUnavailable)
 		return nil, nil, fmt.Errorf("no loader")
 	}
 
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20)) // 1 MB limit
 	if err != nil {
-		http.Error(w, "failed to read request body", http.StatusBadRequest)
+		httpError(w, "failed to read request body", http.StatusBadRequest)
 		return nil, nil, err
 	}
 
 	def, err := s.wantTypeLoader.ParseDefinitionFromYAML(body)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("invalid want type YAML: %v", err), http.StatusBadRequest)
+		httpError(w, fmt.Sprintf("invalid want type YAML: %v", err), http.StatusBadRequest)
 		return nil, nil, err
 	}
 	return def, body, nil

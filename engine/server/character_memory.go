@@ -393,7 +393,7 @@ func (s *Server) hearAsked(character string, w *mywant.Want) {
 func (s *Server) getCharacterMemory(w http.ResponseWriter, r *http.Request) {
 	character := mux.Vars(r)["id"]
 	if !storyCharacterOK.MatchString(character) {
-		http.Error(w, "bad character", http.StatusBadRequest)
+		httpError(w, "bad character", http.StatusBadRequest)
 		return
 	}
 	writeDoc(w, r, http.StatusOK, memories.get(character))

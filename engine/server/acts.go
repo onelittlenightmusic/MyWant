@@ -91,16 +91,16 @@ func (a *actEntry) update(f func(d *ws.Act)) {
 func (s *Server) handleActCreate(w http.ResponseWriter, r *http.Request) {
 	var doc ws.Act
 	if err := readDoc(r, &doc); err != nil {
-		http.Error(w, "bad act: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "bad act: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	if doc.Kind != "" && doc.Kind != ws.ActKind {
-		http.Error(w, "kind must be "+ws.ActKind, http.StatusBadRequest)
+		httpError(w, "kind must be "+ws.ActKind, http.StatusBadRequest)
 		return
 	}
 	plan, ok := planNamed(doc.Spec.Plan)
 	if !ok {
-		http.Error(w, "spec.plan names no plan: "+doc.Spec.Plan, http.StatusNotFound)
+		httpError(w, "spec.plan names no plan: "+doc.Spec.Plan, http.StatusNotFound)
 		return
 	}
 	now := time.Now()
@@ -189,7 +189,7 @@ func (s *Server) handleActList(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleActGet(w http.ResponseWriter, r *http.Request) {
 	a, ok := actNamed(mux.Vars(r)["name"])
 	if !ok {
-		http.Error(w, "no act "+mux.Vars(r)["name"], http.StatusNotFound)
+		httpError(w, "no act "+mux.Vars(r)["name"], http.StatusNotFound)
 		return
 	}
 	if secs, err := strconv.ParseFloat(r.URL.Query().Get("wait"), 64); err == nil && secs > 0 {
@@ -223,5 +223,5 @@ func (s *Server) handleActDelete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	robotRes.mu.Unlock()
-	http.Error(w, "no act "+name, http.StatusNotFound)
+	httpError(w, "no act "+name, http.StatusNotFound)
 }

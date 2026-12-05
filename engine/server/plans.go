@@ -64,7 +64,7 @@ func writeDoc(w http.ResponseWriter, r *http.Request, status int, doc any) {
 	if r.URL.Query().Get("format") == "yaml" || strings.Contains(r.Header.Get("Accept"), "yaml") {
 		out, err := yaml.Marshal(doc)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			httpError(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/yaml")
@@ -91,7 +91,7 @@ func listLimit(r *http.Request, max int) int {
 func listSelector(w http.ResponseWriter, r *http.Request) (ws.LabelSelector, bool) {
 	sel, err := ws.ParseLabelSelector(r.URL.Query().Get("labelSelector"))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httpError(w, err.Error(), http.StatusBadRequest)
 		return nil, false
 	}
 	return sel, true
@@ -112,11 +112,11 @@ func planNamed(name string) (*ws.Plan, bool) {
 func (s *Server) handlePlanCreate(w http.ResponseWriter, r *http.Request) {
 	var doc ws.Plan
 	if err := readDoc(r, &doc); err != nil {
-		http.Error(w, "bad plan: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "bad plan: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	if err := doc.Validate(); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httpError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	doc.Spec.Normalize()
@@ -165,7 +165,7 @@ func (s *Server) handlePlanGet(w http.ResponseWriter, r *http.Request) {
 		writeDoc(w, r, http.StatusOK, p)
 		return
 	}
-	http.Error(w, "no plan "+mux.Vars(r)["name"], http.StatusNotFound)
+	httpError(w, "no plan "+mux.Vars(r)["name"], http.StatusNotFound)
 }
 
 // DELETE /api/v1/plans/{name}
@@ -182,5 +182,5 @@ func (s *Server) handlePlanDelete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	robotRes.mu.Unlock()
-	http.Error(w, "no plan "+name, http.StatusNotFound)
+	httpError(w, "no plan "+name, http.StatusNotFound)
 }

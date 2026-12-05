@@ -28,7 +28,7 @@ import (
 func (s *Server) receiveOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	stateParam := r.URL.Query().Get("state")
 	if stateParam == "" {
-		http.Error(w, "Missing 'state' parameter (expected want name)", http.StatusBadRequest)
+		httpError(w, "Missing 'state' parameter (expected want name)", http.StatusBadRequest)
 		return
 	}
 

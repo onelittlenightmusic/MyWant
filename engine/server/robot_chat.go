@@ -183,7 +183,7 @@ func (s *Server) handleRobotChat(w http.ResponseWriter, r *http.Request) {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	out, err := s.robotChat(after)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		httpError(w, err.Error(), http.StatusNotFound)
 		return
 	}
 	s.JSONResponse(w, http.StatusOK, out)
@@ -195,7 +195,7 @@ func (s *Server) handleRobotChat(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleWantChat(w http.ResponseWriter, r *http.Request) {
 	want := s.findWantByIDOrName(mux.Vars(r)["id"])
 	if want == nil {
-		http.Error(w, "want not found", http.StatusNotFound)
+		httpError(w, "want not found", http.StatusNotFound)
 		return
 	}
 	if !isChatWant(want) {

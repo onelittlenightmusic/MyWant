@@ -34,12 +34,12 @@ func (s *Server) planFromRecipe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if recipe == nil {
-		http.Error(w, "recipe not found: "+name, http.StatusNotFound)
+		httpError(w, "recipe not found: "+name, http.StatusNotFound)
 		return
 	}
 
 	if len(recipe.Recipe.Achieve) == 0 {
-		http.Error(w, "recipe "+name+" has no achieve section", http.StatusBadRequest)
+		httpError(w, "recipe "+name+" has no achieve section", http.StatusBadRequest)
 		return
 	}
 
@@ -80,7 +80,7 @@ func (s *Server) planFromRecipe(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(result); err != nil {
-		http.Error(w, "failed to encode result: "+err.Error(), http.StatusInternalServerError)
+		httpError(w, "failed to encode result: "+err.Error(), http.StatusInternalServerError)
 	}
 }
 
@@ -102,14 +102,14 @@ func (s *Server) planFromRecipe(w http.ResponseWriter, r *http.Request) {
 func (s *Server) planFromBody(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "failed to read request body", http.StatusBadRequest)
+		httpError(w, "failed to read request body", http.StatusBadRequest)
 		return
 	}
 	defer r.Body.Close()
 
 	var plan ws.WantTypePlan
 	if err := yaml.Unmarshal(body, &plan); err != nil {
-		http.Error(w, "invalid WantTypePlan: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "invalid WantTypePlan: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -125,7 +125,7 @@ func (s *Server) planFromBody(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(result); err != nil {
-		http.Error(w, "failed to encode result: "+err.Error(), http.StatusInternalServerError)
+		httpError(w, "failed to encode result: "+err.Error(), http.StatusInternalServerError)
 	}
 }
 
@@ -145,6 +145,6 @@ func (s *Server) getPlannerIndex(w http.ResponseWriter, r *http.Request) {
 		"fields": idx.All(),
 		"count":  len(idx.All()),
 	}); err != nil {
-		http.Error(w, "failed to encode index: "+err.Error(), http.StatusInternalServerError)
+		httpError(w, "failed to encode index: "+err.Error(), http.StatusInternalServerError)
 	}
 }

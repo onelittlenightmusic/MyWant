@@ -120,6 +120,41 @@ type LogHistoryEntry struct {
 // WantStatus represents the current state of a want
 type WantStatus string
 
+// UnmarshalJSON reads a status as the engine writes it (its phase, a string)
+// or as want-spec's document has it — an object whose phase it is (the rest
+// of that object is the engine's own to say, and not read back).
+func (st *WantStatus) UnmarshalJSON(b []byte) error {
+	var phase string
+	if json.Unmarshal(b, &phase) == nil {
+		*st = WantStatus(phase)
+		return nil
+	}
+	var doc struct {
+		Phase string `json:"phase"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return err
+	}
+	*st = WantStatus(doc.Phase)
+	return nil
+}
+
+// UnmarshalYAML is UnmarshalJSON's, for YAML.
+func (st *WantStatus) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.ScalarNode {
+		*st = WantStatus(node.Value)
+		return nil
+	}
+	var doc struct {
+		Phase string `yaml:"phase"`
+	}
+	if err := node.Decode(&doc); err != nil {
+		return err
+	}
+	*st = WantStatus(doc.Phase)
+	return nil
+}
+
 const (
 	WantStatusIdle                WantStatus = "idle"
 	WantStatusInitializing        WantStatus = "initializing"

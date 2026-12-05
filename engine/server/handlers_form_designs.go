@@ -58,7 +58,7 @@ func (s *Server) listFormDesigns(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode([]string{})
 			return
 		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		httpError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -85,20 +85,20 @@ func (s *Server) listFormDesigns(w http.ResponseWriter, r *http.Request) {
 func (s *Server) serveFormDesign(w http.ResponseWriter, r *http.Request) {
 	filename := mux.Vars(r)["filename"]
 	if !strings.HasSuffix(filename, ".js") {
-		http.Error(w, "not found", http.StatusNotFound)
+		httpError(w, "not found", http.StatusNotFound)
 		return
 	}
 	designID := strings.TrimSuffix(filename, ".js")
 
 	designFile, err := findFormDesignFile(designID)
 	if err != nil {
-		http.Error(w, "form design not found: "+designID, http.StatusNotFound)
+		httpError(w, "form design not found: "+designID, http.StatusNotFound)
 		return
 	}
 
 	source, err := os.ReadFile(designFile)
 	if err != nil {
-		http.Error(w, "failed to read form design", http.StatusInternalServerError)
+		httpError(w, "failed to read form design", http.StatusInternalServerError)
 		return
 	}
 
@@ -121,7 +121,7 @@ func (s *Server) serveFormDesign(w http.ResponseWriter, r *http.Request) {
 	})
 
 	if len(result.Errors) > 0 {
-		http.Error(w, "compilation error: "+result.Errors[0].Text, http.StatusBadRequest)
+		httpError(w, "compilation error: "+result.Errors[0].Text, http.StatusBadRequest)
 		return
 	}
 

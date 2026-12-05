@@ -372,7 +372,7 @@ func (s *Server) getCharacterHome(w http.ResponseWriter, r *http.Request) {
 	if v := r.URL.Query().Get("at"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {
-			http.Error(w, "at: "+err.Error(), http.StatusBadRequest)
+			httpError(w, "at: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		at = t

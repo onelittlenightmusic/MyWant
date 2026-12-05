@@ -78,7 +78,7 @@ func (s *Server) exportWants(w http.ResponseWriter, r *http.Request) {
 
 	yamlData, err := yaml.Marshal(allWants)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		httpError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -95,13 +95,13 @@ func (s *Server) importWants(w http.ResponseWriter, r *http.Request) {
 
 	var importedWants []*mywant.Want
 	if err := yaml.Unmarshal(data, &importedWants); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httpError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
 	for _, want := range importedWants {
 		if want.Metadata.ID == "" {
-			http.Error(w, "Imported wants must have IDs", http.StatusBadRequest)
+			httpError(w, "Imported wants must have IDs", http.StatusBadRequest)
 			return
 		}
 	}
@@ -117,7 +117,7 @@ func (s *Server) importWants(w http.ResponseWriter, r *http.Request) {
 
 	wantIDs, err := s.globalBuilder.AddWantsAsyncWithTracking(importedWants)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusConflict)
+		httpError(w, err.Error(), http.StatusConflict)
 		return
 	}
 
@@ -149,13 +149,13 @@ func (s *Server) addLabelToWant(w http.ResponseWriter, r *http.Request) {
 	// actually changes (mirrors the guard in updateWant).
 	if s.config.InteractionMode == "game" && (req.Key == canvasLabelX || req.Key == canvasLabelY) {
 		if want, _, found := s.globalBuilder.FindWantByID(wantID); found && want.GetLabels()[req.Key] != req.Value {
-			http.Error(w, "Tile movement is disabled in game mode", http.StatusConflict)
+			httpError(w, "Tile movement is disabled in game mode", http.StatusConflict)
 			return
 		}
 	}
 
 	if err := s.globalBuilder.QueueWantAddLabel(wantID, req.Key, req.Value); err != nil {
-		http.Error(w, err.Error(), http.StatusConflict)
+		httpError(w, err.Error(), http.StatusConflict)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
@@ -169,12 +169,12 @@ func (s *Server) removeLabelFromWant(w http.ResponseWriter, r *http.Request) {
 	// Game mode locks canvas tile positions — removing the x/y label would
 	// reset placement back to auto-layout, so block it same as a move.
 	if s.config.InteractionMode == "game" && (key == canvasLabelX || key == canvasLabelY) {
-		http.Error(w, "Tile movement is disabled in game mode", http.StatusConflict)
+		httpError(w, "Tile movement is disabled in game mode", http.StatusConflict)
 		return
 	}
 
 	if err := s.globalBuilder.QueueWantRemoveLabel(vars["id"], key); err != nil {
-		http.Error(w, err.Error(), http.StatusConflict)
+		httpError(w, err.Error(), http.StatusConflict)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
@@ -189,7 +189,7 @@ func (s *Server) addUsingDependency(w http.ResponseWriter, r *http.Request) {
 
 	want, _, found := s.globalBuilder.FindWantByID(wantID)
 	if !found {
-		http.Error(w, "Not found", 404)
+		httpError(w, "Not found", 404)
 		return
 	}
 
@@ -209,7 +209,7 @@ func (s *Server) removeUsingDependency(w http.ResponseWriter, r *http.Request) {
 
 	want, _, found := s.globalBuilder.FindWantByID(wantID)
 	if !found {
-		http.Error(w, "Not found", 404)
+		httpError(w, "Not found", 404)
 		return
 	}
 
@@ -239,13 +239,13 @@ func (s *Server) addRelation(w http.ResponseWriter, r *http.Request) {
 		CurrentState string `json:"currentState,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.As == "" {
-		http.Error(w, `{"error":"as is required"}`, http.StatusBadRequest)
+		httpError(w, `{"error":"as is required"}`, http.StatusBadRequest)
 		return
 	}
 
 	want, _, found := s.globalBuilder.FindWantByID(wantID)
 	if !found {
-		http.Error(w, `{"error":"want not found"}`, http.StatusNotFound)
+		httpError(w, `{"error":"want not found"}`, http.StatusNotFound)
 		return
 	}
 
@@ -274,18 +274,18 @@ func (s *Server) removeRelation(w http.ResponseWriter, r *http.Request) {
 		Label string `json:"label"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Label == "" {
-		http.Error(w, `{"error":"label is required"}`, http.StatusBadRequest)
+		httpError(w, `{"error":"label is required"}`, http.StatusBadRequest)
 		return
 	}
 	asKey := strings.TrimPrefix(req.Label, "expose/")
 	if asKey == req.Label {
-		http.Error(w, `{"error":"label must start with expose/"}`, http.StatusBadRequest)
+		httpError(w, `{"error":"label must start with expose/"}`, http.StatusBadRequest)
 		return
 	}
 
 	want, _, found := s.globalBuilder.FindWantByID(wantID)
 	if !found {
-		http.Error(w, `{"error":"want not found"}`, http.StatusNotFound)
+		httpError(w, `{"error":"want not found"}`, http.StatusNotFound)
 		return
 	}
 
@@ -300,7 +300,7 @@ func (s *Server) removeRelation(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !removed {
-		http.Error(w, `{"error":"expose entry not found"}`, http.StatusNotFound)
+		httpError(w, `{"error":"expose entry not found"}`, http.StatusNotFound)
 		return
 	}
 	want.Spec.Exposes = newExposes

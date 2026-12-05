@@ -54,7 +54,7 @@ func (s *Server) listDesignPlugins(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode([]string{})
 			return
 		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		httpError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -80,20 +80,20 @@ func (s *Server) listDesignPlugins(w http.ResponseWriter, r *http.Request) {
 func (s *Server) serveDesignPlugin(w http.ResponseWriter, r *http.Request) {
 	filename := mux.Vars(r)["filename"]
 	if !strings.HasSuffix(filename, ".js") {
-		http.Error(w, "not found", http.StatusNotFound)
+		httpError(w, "not found", http.StatusNotFound)
 		return
 	}
 	pluginID := strings.TrimSuffix(filename, ".js")
 
 	pluginFile, err := findDesignPluginFile(pluginID)
 	if err != nil {
-		http.Error(w, "design plugin not found: "+pluginID, http.StatusNotFound)
+		httpError(w, "design plugin not found: "+pluginID, http.StatusNotFound)
 		return
 	}
 
 	source, err := os.ReadFile(pluginFile)
 	if err != nil {
-		http.Error(w, "failed to read design plugin", http.StatusInternalServerError)
+		httpError(w, "failed to read design plugin", http.StatusInternalServerError)
 		return
 	}
 
@@ -116,7 +116,7 @@ func (s *Server) serveDesignPlugin(w http.ResponseWriter, r *http.Request) {
 	})
 
 	if len(result.Errors) > 0 {
-		http.Error(w, "compilation error: "+result.Errors[0].Text, http.StatusBadRequest)
+		httpError(w, "compilation error: "+result.Errors[0].Text, http.StatusBadRequest)
 		return
 	}
 

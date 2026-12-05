@@ -173,18 +173,18 @@ func enrichElements(elements []WebWantElement) []WebWantElement {
 func (s *Server) createWebWant(w http.ResponseWriter, r *http.Request) {
 	var req createWebWantRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 
 	name := strings.ToLower(strings.ReplaceAll(req.Name, " ", "_"))
 	name = strings.ReplaceAll(name, "-", "_")
 	if !validTypeName.MatchString(name) {
-		http.Error(w, "invalid name: must match [a-z][a-z0-9_-]{0,63}", http.StatusBadRequest)
+		httpError(w, "invalid name: must match [a-z][a-z0-9_-]{0,63}", http.StatusBadRequest)
 		return
 	}
 	if req.URL == "" {
-		http.Error(w, "url is required", http.StatusBadRequest)
+		httpError(w, "url is required", http.StatusBadRequest)
 		return
 	}
 
@@ -214,7 +214,7 @@ func (s *Server) createWebWant(w http.ResponseWriter, r *http.Request) {
 
 	dir, loaded, warnings, err := s.writeWebWantType(name, title, req.URL, hostname, req.URLTemplate, req.ScreenshotURL, elements)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		httpError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	s.globalBuilder.LogAPIOperation("POST", "/web-wants/create", name, "created", loaded, "", "")
@@ -508,7 +508,7 @@ func (s *Server) parseWebWantElementsBody(w http.ResponseWriter, r *http.Request
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 	var raw map[string]json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
-		http.Error(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -535,7 +535,7 @@ func (s *Server) parseWebWantElementsBody(w http.ResponseWriter, r *http.Request
 	var perr error
 	u, perr = url.Parse(pageURL)
 	if perr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		http.Error(w, "__page_url is required and must be an http(s) URL", http.StatusBadRequest)
+		httpError(w, "__page_url is required and must be an http(s) URL", http.StatusBadRequest)
 		return
 	}
 
@@ -552,7 +552,7 @@ func (s *Server) parseWebWantElementsBody(w http.ResponseWriter, r *http.Request
 		elements = []WebWantElement{}
 	}
 	if len(elements) > 500 {
-		http.Error(w, "too many elements", http.StatusBadRequest)
+		httpError(w, "too many elements", http.StatusBadRequest)
 		return
 	}
 	constellations = cleanWebWantConstellations(constellations, elements)
@@ -569,7 +569,7 @@ func (s *Server) captureWebWant(w http.ResponseWriter, r *http.Request) {
 	hostname := u.Hostname()
 	name, dir, err := reserveWebWantTypeDir(deriveWebWantName(hostname))
 	if err != nil {
-		http.Error(w, "failed to reserve type name: "+err.Error(), http.StatusInternalServerError)
+		httpError(w, "failed to reserve type name: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -583,11 +583,11 @@ func (s *Server) captureWebWant(w http.ResponseWriter, r *http.Request) {
 		// Remove the reserved dir so the failed attempt doesn't poison future
 		// uniquification with an empty husk.
 		os.RemoveAll(dir)
-		http.Error(w, werr.Error(), http.StatusInternalServerError)
+		httpError(w, werr.Error(), http.StatusInternalServerError)
 		return
 	}
 	if err := writeWebWantConstellations(name, constellations); err != nil {
-		http.Error(w, "failed to save constellations: "+err.Error(), http.StatusInternalServerError)
+		httpError(w, "failed to save constellations: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -629,12 +629,12 @@ func (s *Server) getWebWantElements(w http.ResponseWriter, r *http.Request) {
 func (s *Server) updateWebWant(w http.ResponseWriter, r *http.Request) {
 	name := mux.Vars(r)["name"]
 	if !validTypeName.MatchString(name) {
-		http.Error(w, "invalid type name", http.StatusBadRequest)
+		httpError(w, "invalid type name", http.StatusBadRequest)
 		return
 	}
 	dir := filepath.Join(mywant.UserCustomTypesDir(), name)
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		http.Error(w, "web want type not found", http.StatusNotFound)
+		httpError(w, "web want type not found", http.StatusNotFound)
 		return
 	}
 
@@ -650,11 +650,11 @@ func (s *Server) updateWebWant(w http.ResponseWriter, r *http.Request) {
 
 	_, loaded, warnings, werr := s.writeWebWantType(name, title, pageURL, u.Hostname(), urlTemplate, screenshotURL, elements)
 	if werr != nil {
-		http.Error(w, werr.Error(), http.StatusInternalServerError)
+		httpError(w, werr.Error(), http.StatusInternalServerError)
 		return
 	}
 	if err := writeWebWantConstellations(name, constellations); err != nil {
-		http.Error(w, "failed to save constellations: "+err.Error(), http.StatusInternalServerError)
+		httpError(w, "failed to save constellations: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -885,7 +885,7 @@ func (s *Server) launchWebWant(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if name == "" {
-		http.Error(w, "name is required", http.StatusBadRequest)
+		httpError(w, "name is required", http.StatusBadRequest)
 		return
 	}
 
@@ -893,13 +893,13 @@ func (s *Server) launchWebWant(w http.ResponseWriter, r *http.Request) {
 	elemFile := filepath.Join(dir, "elements.json")
 	data, err := os.ReadFile(elemFile)
 	if err != nil {
-		http.Error(w, "elements.json not found for: "+name, http.StatusNotFound)
+		httpError(w, "elements.json not found for: "+name, http.StatusNotFound)
 		return
 	}
 
 	var allElems map[string][]WebWantElement
 	if err := json.Unmarshal(data, &allElems); err != nil {
-		http.Error(w, "failed to parse elements.json: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "failed to parse elements.json: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -1253,11 +1253,11 @@ func (s *Server) browserRun(w http.ResponseWriter, r *http.Request) {
 		TimeoutMs  int             `json:"timeout_ms,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	if req.URL == "" {
-		http.Error(w, "url is required", http.StatusBadRequest)
+		httpError(w, "url is required", http.StatusBadRequest)
 		return
 	}
 	timeoutMs := req.TimeoutMs
@@ -1402,7 +1402,7 @@ func nextPendingAction(device string, isHome bool) pendingActionResponse {
 func (s *Server) browserRunResultHandler(w http.ResponseWriter, r *http.Request) {
 	var res browserRunResult
 	if err := json.NewDecoder(r.Body).Decode(&res); err != nil {
-		http.Error(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "invalid JSON: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -1437,11 +1437,11 @@ func (s *Server) browserRunResultHandler(w http.ResponseWriter, r *http.Request)
 func (s *Server) serveCACert(w http.ResponseWriter, r *http.Request) {
 	p := s.config.WebInspectorCACertPath
 	if p == "" {
-		http.Error(w, "web_inspector_ca_cert_path not configured — set it from the Web Inspector modal's iPhone tab", http.StatusNotFound)
+		httpError(w, "web_inspector_ca_cert_path not configured — set it from the Web Inspector modal's iPhone tab", http.StatusNotFound)
 		return
 	}
 	if _, err := os.Stat(p); err != nil {
-		http.Error(w, "configured CA cert not found: "+err.Error(), http.StatusNotFound)
+		httpError(w, "configured CA cert not found: "+err.Error(), http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "application/x-x509-ca-cert")

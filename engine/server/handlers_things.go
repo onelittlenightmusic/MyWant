@@ -316,7 +316,7 @@ func (s *Server) createThing(w http.ResponseWriter, r *http.Request) {
 		Catalog string `json:"catalog"`
 		Value   string `json:"value"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
+	if err := DecodeDocument(r, &body, ws.ThingKind); err != nil {
 		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
 		return
 	}

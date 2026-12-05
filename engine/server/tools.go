@@ -158,14 +158,14 @@ var robotTools = []robotTool{
 
 func (s *Server) handleToolsList(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		httpError(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	// The type names are filled in per request, from the backend's list as it
 	// is now: a type registered a minute ago is choosable without a rebuild.
 	types, err := s.robotTypeNames()
 	if err != nil {
-		http.Error(w, "backend: "+err.Error(), http.StatusBadGateway)
+		httpError(w, "backend: "+err.Error(), http.StatusBadGateway)
 		return
 	}
 	// The board's capabilities as they are now (tools_capability.go); with none,
@@ -221,7 +221,7 @@ func robotLocaleText(locale string) string {
 
 func (s *Server) handleToolsCall(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		httpError(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var req struct {
@@ -235,11 +235,11 @@ func (s *Server) handleToolsCall(w http.ResponseWriter, r *http.Request) {
 		Body string `json:"body,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "bad request: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	if robotToolByName(req.Tool).Name == "" {
-		http.Error(w, "unknown tool: "+req.Tool, http.StatusNotFound)
+		httpError(w, "unknown tool: "+req.Tool, http.StatusNotFound)
 		return
 	}
 	if req.Arguments == nil {

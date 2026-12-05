@@ -201,11 +201,11 @@ func (s *Server) handleLayaTestAsks(w http.ResponseWriter, r *http.Request) {
 		n += len(a)
 	}
 	if n == 0 {
-		http.Error(w, "no asks to test: no type with a magic sentence says how it is asked for (want-spec asks)", http.StatusNotFound)
+		httpError(w, "no asks to test: no type with a magic sentence says how it is asked for (want-spec asks)", http.StatusNotFound)
 		return
 	}
 	if !layaAsksTesting.CompareAndSwap(false, true) {
-		http.Error(w, "a test is running", http.StatusConflict)
+		httpError(w, "a test is running", http.StatusConflict)
 		return
 	}
 	go func() {

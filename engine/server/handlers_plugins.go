@@ -61,7 +61,7 @@ func (s *Server) listPlugins(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode([]string{})
 			return
 		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		httpError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -87,20 +87,20 @@ func (s *Server) listPlugins(w http.ResponseWriter, r *http.Request) {
 func (s *Server) servePlugin(w http.ResponseWriter, r *http.Request) {
 	filename := mux.Vars(r)["filename"]
 	if !strings.HasSuffix(filename, ".js") {
-		http.Error(w, "not found", http.StatusNotFound)
+		httpError(w, "not found", http.StatusNotFound)
 		return
 	}
 	pluginID := strings.TrimSuffix(filename, ".js")
 
 	pluginFile, err := findPluginFile(pluginID)
 	if err != nil {
-		http.Error(w, "plugin not found: "+pluginID, http.StatusNotFound)
+		httpError(w, "plugin not found: "+pluginID, http.StatusNotFound)
 		return
 	}
 
 	source, err := os.ReadFile(pluginFile)
 	if err != nil {
-		http.Error(w, "failed to read plugin", http.StatusInternalServerError)
+		httpError(w, "failed to read plugin", http.StatusInternalServerError)
 		return
 	}
 
@@ -123,7 +123,7 @@ func (s *Server) servePlugin(w http.ResponseWriter, r *http.Request) {
 	})
 
 	if len(result.Errors) > 0 {
-		http.Error(w, "compilation error: "+result.Errors[0].Text, http.StatusBadRequest)
+		httpError(w, "compilation error: "+result.Errors[0].Text, http.StatusBadRequest)
 		return
 	}
 

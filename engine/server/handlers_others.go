@@ -754,7 +754,7 @@ func (s *Server) createAgent(w http.ResponseWriter, r *http.Request) {
 		Capabilities []string          `json:"capabilities"`
 		Labels       map[string]string `json:"labels"`
 	}
-	if err := DecodeRequest(r, &data); err != nil {
+	if err := DecodeDocument(r, &data, want_spec.AgentKind); err != nil {
 		s.JSONError(w, r, http.StatusBadRequest, "Invalid request", err.Error())
 		return
 	}
@@ -804,7 +804,7 @@ func (s *Server) deleteAgent(w http.ResponseWriter, r *http.Request) {
 // Capabilities
 func (s *Server) createCapability(w http.ResponseWriter, r *http.Request) {
 	var cap mywant.Capability
-	if err := DecodeRequest(r, &cap); err != nil {
+	if err := DecodeDocument(r, &cap, want_spec.CapabilityKind); err != nil {
 		s.JSONError(w, r, http.StatusBadRequest, "Invalid request", err.Error())
 		return
 	}

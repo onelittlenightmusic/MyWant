@@ -57,7 +57,7 @@ func broadcastSSE(eventType string, data any) {
 func (s *Server) sseEvents(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		httpError(w, "streaming unsupported", http.StatusInternalServerError)
 		return
 	}
 

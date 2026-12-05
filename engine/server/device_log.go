@@ -47,7 +47,7 @@ func (s *Server) handleDeviceLogPost(w http.ResponseWriter, r *http.Request) {
 		Entries []deviceLogEntry `json:"entries"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
+		httpError(w, "bad request: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	now := time.Now().Format(time.RFC3339)
@@ -60,7 +60,7 @@ func (s *Server) handleDeviceLogPost(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		httpError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	defer f.Close()

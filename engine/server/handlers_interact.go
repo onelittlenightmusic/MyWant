@@ -87,7 +87,7 @@ func (s *Server) interactMessage(w http.ResponseWriter, r *http.Request) {
 	sessionID := vars["id"]
 
 	if sessionID == "" {
-		http.Error(w, "Missing session ID", http.StatusBadRequest)
+		httpError(w, "Missing session ID", http.StatusBadRequest)
 		s.globalBuilder.LogAPIOperation("POST", r.URL.Path, "", "error", http.StatusBadRequest,
 			"Missing session ID", "missing_session_id")
 		return
@@ -96,14 +96,14 @@ func (s *Server) interactMessage(w http.ResponseWriter, r *http.Request) {
 	// Parse request body
 	var req InteractMessageRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request format", http.StatusBadRequest)
+		httpError(w, "Invalid request format", http.StatusBadRequest)
 		s.globalBuilder.LogAPIOperation("POST", r.URL.Path, sessionID, "error", http.StatusBadRequest,
 			fmt.Sprintf("Invalid request: %v", err), "invalid_request")
 		return
 	}
 
 	if req.Message == "" {
-		http.Error(w, "Message is required", http.StatusBadRequest)
+		httpError(w, "Message is required", http.StatusBadRequest)
 		s.globalBuilder.LogAPIOperation("POST", r.URL.Path, sessionID, "error", http.StatusBadRequest,
 			"Empty message", "empty_message")
 		return
@@ -116,7 +116,7 @@ func (s *Server) interactMessage(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "expired") {
 			statusCode = http.StatusNotFound
 		}
-		http.Error(w, err.Error(), statusCode)
+		httpError(w, err.Error(), statusCode)
 		s.globalBuilder.LogAPIOperation("POST", r.URL.Path, sessionID, "error", statusCode,
 			fmt.Sprintf("Failed to process message: %v", err), "message_processing_failed")
 		return
@@ -145,7 +145,7 @@ func (s *Server) interactDelete(w http.ResponseWriter, r *http.Request) {
 	sessionID := vars["id"]
 
 	if sessionID == "" {
-		http.Error(w, "Missing session ID", http.StatusBadRequest)
+		httpError(w, "Missing session ID", http.StatusBadRequest)
 		s.globalBuilder.LogAPIOperation("DELETE", r.URL.Path, "", "error", http.StatusBadRequest,
 			"Missing session ID", "missing_session_id")
 		return
@@ -169,7 +169,7 @@ func (s *Server) interactDeploy(w http.ResponseWriter, r *http.Request) {
 	sessionID := vars["id"]
 
 	if sessionID == "" {
-		http.Error(w, "Missing session ID", http.StatusBadRequest)
+		httpError(w, "Missing session ID", http.StatusBadRequest)
 		s.globalBuilder.LogAPIOperation("POST", r.URL.Path, "", "error", http.StatusBadRequest,
 			"Missing session ID", "missing_session_id")
 		return
@@ -178,14 +178,14 @@ func (s *Server) interactDeploy(w http.ResponseWriter, r *http.Request) {
 	// Parse request body
 	var req InteractDeployRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request format", http.StatusBadRequest)
+		httpError(w, "Invalid request format", http.StatusBadRequest)
 		s.globalBuilder.LogAPIOperation("POST", r.URL.Path, sessionID, "error", http.StatusBadRequest,
 			fmt.Sprintf("Invalid request: %v", err), "invalid_request")
 		return
 	}
 
 	if req.RecommendationID == "" {
-		http.Error(w, "Recommendation ID is required", http.StatusBadRequest)
+		httpError(w, "Recommendation ID is required", http.StatusBadRequest)
 		s.globalBuilder.LogAPIOperation("POST", r.URL.Path, sessionID, "error", http.StatusBadRequest,
 			"Missing recommendation ID", "missing_recommendation_id")
 		return
@@ -195,7 +195,7 @@ func (s *Server) interactDeploy(w http.ResponseWriter, r *http.Request) {
 	recommendation, err := s.interactionManager.GetRecommendation(sessionID, req.RecommendationID)
 	if err != nil {
 		statusCode := http.StatusNotFound
-		http.Error(w, err.Error(), statusCode)
+		httpError(w, err.Error(), statusCode)
 		s.globalBuilder.LogAPIOperation("POST", r.URL.Path, sessionID, "error", statusCode,
 			fmt.Sprintf("Failed to get recommendation: %v", err), "recommendation_not_found")
 		return
@@ -250,7 +250,7 @@ func (s *Server) interactDeploy(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		delete(s.wants, executionID)
 		errorMsg := fmt.Sprintf("Failed to deploy wants: %v", err)
-		http.Error(w, errorMsg, http.StatusInternalServerError)
+		httpError(w, errorMsg, http.StatusInternalServerError)
 		s.globalBuilder.LogAPIOperation("POST", r.URL.Path, sessionID, "error", http.StatusInternalServerError,
 			errorMsg, "deployment_failed")
 		return
