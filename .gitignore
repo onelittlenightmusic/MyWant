@@ -94,3 +94,8 @@ tools/mock/mock-flight-server
 engine/cmd/demos/*/demo_*
 mywant-server
 test_echo_want.yaml
+
+# Written from the engine's source by engine/apidoc (make apidoc) at each build
+# and in the docs' CI — not kept here.
+engine/server/openapi/openapi.yaml
+cli-docs/docs/api/

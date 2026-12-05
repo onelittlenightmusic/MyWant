@@ -612,6 +612,7 @@ func (s *Server) setupRoutes() {
 	api.HandleFunc("/notices/{id}/rate", s.rateNotice).Methods("POST", "OPTIONS")
 	api.HandleFunc("/converse", s.listConverses).Methods("GET", "OPTIONS")
 	api.HandleFunc("/hear/outside", s.listOutsideHearers).Methods("GET", "OPTIONS")
+	api.HandleFunc("/openapi.yaml", s.getOpenAPI).Methods("GET")
 	api.HandleFunc("/notices/{id}/mute", s.muteNotice).Methods("POST", "OPTIONS")
 
 	// Health check

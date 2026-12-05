@@ -2,6 +2,12 @@ version: 2
 
 project_name: mywant
 
+# The HTTP API as OpenAPI, written from the engine's source and embedded in the
+# binary (engine/apidoc; not kept in the repository).
+before:
+  hooks:
+    - go run -C engine ./cmd/apidoc
+
 builds:
   - id: mywant
     dir: client

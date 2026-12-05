@@ -10,6 +10,8 @@ on:
     paths:
       - 'site/**'
       - 'cli-docs/**'
+      - 'engine/server/**'
+      - 'engine/apidoc/**'
       - 'client/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
@@ -35,6 +37,8 @@ jobs:
       - name: Build the CLI the reference is read from
         working-directory: client
         run: go build -o ../bin/mywant ./cmd/mywant
+      - name: Write the HTTP API pages from the engine's source (engine/apidoc)
+        run: go run -C engine ./cmd/apidoc
       - uses: actions/setup-node@v4
         with:
           node-version: 20

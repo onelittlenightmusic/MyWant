@@ -36,11 +36,18 @@ test:
 	   go test -C client -v ./...) || (echo "⚠️  Some tests failed"; $(MAKE) clean; exit 1)
 	@$(MAKE) clean
 
+# The HTTP API, written down from the engine's source: engine/server/openapi/
+# openapi.yaml (embedded in the binary: GET /api/v1/openapi.yaml) and the
+# developer docs' API pages (cli-docs/docs/api). Not kept in the repository —
+# made before every build, and by the docs' CI.
+apidoc:
+	go run -C engine ./cmd/apidoc
+
 check: fmt vet test
 	@echo "✅ All code quality checks completed"
 
 # Build targets
-build-cli:
+build-cli: apidoc
 	@echo "🔨 Building mywant backend..."
 	@mkdir -p bin
 	go build -C client -ldflags "-X main.version=$(VERSION)" -o ../bin/mywant ./cmd/mywant

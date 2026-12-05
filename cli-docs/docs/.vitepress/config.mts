@@ -1,10 +1,12 @@
 import { defineConfig } from 'vitepress'
 import reference from './reference.json' with { type: 'json' }
+import api from './api.json' with { type: 'json' }
 
 // The command reference of `mywant`, in the developer docs' own look
 // (mywant-gui-dev): VitePress as it comes, its badges in the docs' colours.
-// The reference pages are generated from the CLI (gen.mjs); the guide pages
-// are written by hand.
+// The reference pages are generated from the CLI (gen.mjs), the HTTP API's
+// from the engine's source (engine/apidoc: make apidoc); the guide pages are
+// written by hand.
 export default defineConfig({
   title: 'mywant CLI',
   description: 'The command reference of mywant, the MyWant CLI',
@@ -17,6 +19,7 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/guide/getting-started' },
       { text: 'Command index', link: '/reference/' },
+      { text: 'HTTP API', link: '/api/' },
       {
         text: 'Guides',
         items: [
@@ -40,6 +43,11 @@ export default defineConfig({
       {
         text: 'Commands',
         items: [{ text: 'Command index', link: '/reference/' }, ...reference],
+      },
+      {
+        text: 'HTTP API',
+        collapsed: true,
+        items: [{ text: 'Overview', link: '/api/' }, ...api],
       },
     ],
     socialLinks: [{ icon: 'github', link: 'https://github.com/onelittlenightmusic/MyWant' }],
