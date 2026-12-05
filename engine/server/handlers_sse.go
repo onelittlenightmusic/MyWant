@@ -68,6 +68,14 @@ func (s *Server) sseEvents(w http.ResponseWriter, r *http.Request) {
 	ch, cancel := globalSSEHub.subscribe()
 	defer cancel()
 
+	// The robot's chat as it is now: this server tells when it changes
+	// (robot_chat, robot_chat.go), and a client that knows that stops asking.
+	if mark := s.currentRobotChatMark(); mark != "" {
+		payload, _ := json.Marshal(map[string]string{"mark": mark})
+		fmt.Fprintf(w, "event: robot_chat\ndata: %s\n\n", payload)
+		flusher.Flush()
+	}
+
 	keepalive := time.NewTicker(15 * time.Second)
 	defer keepalive.Stop()
 

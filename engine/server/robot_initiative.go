@@ -30,6 +30,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -354,6 +356,41 @@ func initiativeHeads() json.RawMessage {
 		initiativeHeadsCache.heads, initiativeHeadsCache.stamp = raw, st
 	}
 	return initiativeHeadsCache.heads
+}
+
+// headsVersion names a set of heads by what they are: the same heads, the
+// same name, on any server.
+func headsVersion(heads json.RawMessage) string {
+	sum := sha256.Sum256(heads)
+	return hex.EncodeToString(sum[:8])
+}
+
+// withHeldHeads is a decision as handed to a worker: its heads named
+// (heads_version) and, when the worker says it holds those already (`held`,
+// the poll's ?heads=), left out — they were a hundred kilobytes and more on
+// every decision, the same each time until the next training. A worker that
+// says nothing gets them as ever.
+func withHeldHeads(claim modelClaim, held string) modelClaim {
+	if claim.Op != modelOpDecide {
+		return claim
+	}
+	var in map[string]json.RawMessage
+	if err := json.Unmarshal(claim.Input, &in); err != nil {
+		return claim
+	}
+	heads, ok := in["heads"]
+	if !ok {
+		return claim
+	}
+	v := headsVersion(heads)
+	in["heads_version"], _ = json.Marshal(v)
+	if held == v {
+		delete(in, "heads")
+	}
+	if raw, err := json.Marshal(in); err == nil {
+		claim.Input = raw
+	}
+	return claim
 }
 
 // keepInitiativeHeads keeps the heads a training fitted beside the ones it

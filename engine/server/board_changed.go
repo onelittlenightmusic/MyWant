@@ -189,6 +189,9 @@ func (h *boardChangeHub) flush() {
 		change.Data, change.Hashes = s.boardChangeData(change.Wants)
 	}
 	broadcastSSE("board_changed", change)
+	if s != nil && (all || len(wants) > 0) {
+		s.tellRobotChat(wants, all)
+	}
 }
 
 // thingsNamedBy is, for each of these wants, the ids of the things it names —

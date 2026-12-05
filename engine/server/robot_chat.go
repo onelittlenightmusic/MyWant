@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -58,6 +60,62 @@ func (s *Server) robotChat(after int64) (robotChatResponse, error) {
 		return robotChatResponse{}, err
 	}
 	return wantChat(robot, after), nil
+}
+
+// The robot's chat changing, told on its own: `robot_chat` {"mark"} — sent
+// when a line is added or the chat cleared, and to each client as it connects
+// (so a client knows this server tells it). The robot's want changes far more
+// often than its chat (where it stands, what it suggests — every second on a
+// busy board), and a phone that asked again on each of those, or every three
+// seconds, kept its radio awake for nothing.
+var robotChatTold struct {
+	sync.Mutex
+	mark string
+}
+
+// robotChatMark names the chat as it is now: how many lines of each kind, the
+// last one's seq, and the last クリア.
+func robotChatMark(robot *mywant.Want) string {
+	var b strings.Builder
+	for _, key := range []string{"cc_messages", "cc_responses", "cc_traces", "cc_session_resets"} {
+		lines := mywant.GetCurrent(robot, key, []any{})
+		last := ""
+		if n := len(lines); n > 0 {
+			if m, ok := lines[n-1].(map[string]any); ok {
+				last = fmt.Sprint(m["seq"], m["timestamp"])
+			} else {
+				last = fmt.Sprint(lines[n-1])
+			}
+		}
+		fmt.Fprintf(&b, "%d:%s|", len(lines), last)
+	}
+	return b.String()
+}
+
+// currentRobotChatMark is the mark now, "" when there is no robot.
+func (s *Server) currentRobotChatMark() string {
+	robot, err := s.robotWantNow()
+	if err != nil || robot == nil {
+		return ""
+	}
+	return robotChatMark(robot)
+}
+
+// tellRobotChat sends robot_chat when the robot's want is among the changed
+// and its chat is not as last told.
+func (s *Server) tellRobotChat(wants map[string]bool, all bool) {
+	robot, err := s.robotWantNow()
+	if err != nil || robot == nil || (!all && !wants[robot.Metadata.ID]) {
+		return
+	}
+	mark := robotChatMark(robot)
+	robotChatTold.Lock()
+	changed := mark != robotChatTold.mark
+	robotChatTold.mark = mark
+	robotChatTold.Unlock()
+	if changed {
+		broadcastSSE("robot_chat", map[string]string{"mark": mark})
+	}
 }
 
 // isChatWant: a want with a chat — its type keeps what was said to it

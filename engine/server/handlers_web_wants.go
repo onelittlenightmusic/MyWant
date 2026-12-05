@@ -1359,6 +1359,8 @@ func (s *Server) pendingBrowserAction(w http.ResponseWriter, r *http.Request) {
 		go s.readPhotoFieldsSoon()
 	}
 	if claim, ok := takeModelWork(device, can); ok {
+		// A decision without the heads the worker already holds (?heads=).
+		claim = withHeldHeads(claim, r.URL.Query().Get("heads"))
 		s.JSONResponse(w, http.StatusOK, pendingActionResponse{Kind: "model", Model: &claim})
 		return
 	}
