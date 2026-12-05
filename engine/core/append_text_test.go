@@ -22,3 +22,19 @@ func TestAppendTextWritesALineOfItsOwnIntoADeclaredString(t *testing.T) {
 		t.Fatal("wrote nothing as a line")
 	}
 }
+
+func TestAppendItemPutsItOnADeclaredList(t *testing.T) {
+	w := &Want{Metadata: Metadata{ID: "c1", Name: "list", Type: "checklist"}}
+	w.WantTypeDefinition = &WantTypeDefinition{}
+	w.WantTypeDefinition.State = append(w.WantTypeDefinition.State, StateDef{Name: "items", Type: "array"})
+	if !AppendItem(w, "items", map[string]any{"text": "牛乳"}) || !AppendItem(w, "items", map[string]any{"text": "卵"}) {
+		t.Fatal("did not put items on the list")
+	}
+	list, _ := w.getState("items")
+	if items, _ := list.([]any); len(items) != 2 {
+		t.Fatalf("items = %v", list)
+	}
+	if AppendItem(w, "content", "x") {
+		t.Fatal("put an item on a field its type does not declare a list")
+	}
+}

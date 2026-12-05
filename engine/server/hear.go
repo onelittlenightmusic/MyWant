@@ -484,6 +484,12 @@ func (s *Server) actOn(w *mywant.Want, a mywant.Act) {
 		if mywant.AppendText(w, field, text) && s.globalBuilder != nil {
 			s.globalBuilder.TriggerSave()
 		}
+	case mywant.ActAppendItem:
+		// Put on the list it keeps (a checklist's items), and kept.
+		field, _ := a.Payload["field"].(string)
+		if mywant.AppendItem(w, field, a.Payload["value"]) && s.globalBuilder != nil {
+			s.globalBuilder.TriggerSave()
+		}
 	}
 }
 

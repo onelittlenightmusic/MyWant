@@ -36,6 +36,10 @@ const (
 	// Payload["field"] — a note's content — on a line of its own: a field its
 	// type declares, a string (AppendText).
 	ActAppendText = "append_text"
+	// ActAppendItem adds Payload["value"] to the list the hearer keeps in
+	// Payload["field"] — a checklist's items: a field its type declares, an
+	// array (AppendItem).
+	ActAppendItem = "append_item"
 )
 
 // Act is one thing a hearer does at once.
@@ -136,6 +140,11 @@ func HearOn(ctx context.Context, w *Want, m HeardMurmur, script string) HearerOu
 			if field != "" && strings.TrimSpace(text) != "" {
 				acts = append(acts, a)
 			}
+		case ActAppendItem:
+			field, _ := a.Payload["field"].(string)
+			if field != "" && a.Payload["value"] != nil {
+				acts = append(acts, a)
+			}
 		}
 	}
 	out.Do = acts
@@ -200,22 +209,37 @@ func AppendTo(w *Want, p Proposal) error {
 	return errUnknownProposal
 }
 
+// AppendItem adds value to the list the want keeps in field. Only a field its
+// type declares as an array is written; it says whether it wrote.
+func AppendItem(w *Want, field string, value any) bool {
+	if w == nil || field == "" || value == nil || !declaresState(w, field, "array") {
+		return false
+	}
+	list, _ := w.getState(field)
+	items, _ := list.([]any)
+	w.StoreState(field, append(append([]any{}, items...), value))
+	return true
+}
+
+// declaresState says whether the want's type declares field, of the type.
+func declaresState(w *Want, field, typ string) bool {
+	if w.WantTypeDefinition == nil {
+		return false
+	}
+	for _, sd := range w.WantTypeDefinition.State {
+		if sd.Name == field && sd.Type == typ {
+			return true
+		}
+	}
+	return false
+}
+
 // AppendText adds text to the string the want keeps in field, on a line of
 // its own after what is there. Only a field its type declares as a string is
 // written; it says whether it wrote.
 func AppendText(w *Want, field, text string) bool {
 	text = strings.TrimSpace(text)
-	if w == nil || field == "" || text == "" || w.WantTypeDefinition == nil {
-		return false
-	}
-	declared := false
-	for _, sd := range w.WantTypeDefinition.State {
-		if sd.Name == field && sd.Type == "string" {
-			declared = true
-			break
-		}
-	}
-	if !declared {
+	if w == nil || field == "" || text == "" || !declaresState(w, field, "string") {
 		return false
 	}
 	was, _ := w.GetStateString(field, "")
