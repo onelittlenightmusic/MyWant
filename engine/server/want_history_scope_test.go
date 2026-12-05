@@ -57,22 +57,24 @@ func TestWantHistoryScope(t *testing.T) {
 		t.Fatalf("%s: want not listed", path)
 		return nil
 	}
+	// What the engine says of it is its status (want_document.go).
+	status := func(w map[string]any) map[string]any { st, _ := w["status"].(map[string]any); return st }
 	states := func(w map[string]any) int {
-		h, _ := w["history"].(map[string]any)
+		h, _ := status(w)["history"].(map[string]any)
 		l, _ := h["stateHistory"].([]any)
 		return len(l)
 	}
 
-	if w := inList("/api/v1/wants"); states(w) != 0 || w["history_scope"] != "results" {
-		t.Errorf("list: %d state entries, scope %v", states(w), w["history_scope"])
+	if w := inList("/api/v1/wants"); states(w) != 0 || status(w)["historyScope"] != "results" {
+		t.Errorf("list: %d state entries, scope %v", states(w), status(w)["historyScope"])
 	}
-	if w := inList("/api/v1/wants?history=all"); states(w) == 0 || w["history_scope"] != nil {
-		t.Errorf("list ?history=all: %d state entries, scope %v", states(w), w["history_scope"])
+	if w := inList("/api/v1/wants?history=all"); states(w) == 0 || status(w)["historyScope"] != nil {
+		t.Errorf("list ?history=all: %d state entries, scope %v", states(w), status(w)["historyScope"])
 	}
-	if w := get("/api/v1/wants/" + id); states(w) == 0 || w["history_scope"] != nil {
-		t.Errorf("want: %d state entries, scope %v", states(w), w["history_scope"])
+	if w := get("/api/v1/wants/" + id); states(w) == 0 || status(w)["historyScope"] != nil {
+		t.Errorf("want: %d state entries, scope %v", states(w), status(w)["historyScope"])
 	}
-	if w := get("/api/v1/wants/" + id + "?history=results"); states(w) != 0 || w["history_scope"] != "results" {
-		t.Errorf("want ?history=results: %d state entries, scope %v", states(w), w["history_scope"])
+	if w := get("/api/v1/wants/" + id + "?history=results"); states(w) != 0 || status(w)["historyScope"] != "results" {
+		t.Errorf("want ?history=results: %d state entries, scope %v", states(w), status(w)["historyScope"])
 	}
 }

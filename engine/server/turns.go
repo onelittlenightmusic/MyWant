@@ -351,7 +351,7 @@ func (s *Server) robotAnswerCards(turn robotTurn) []robotCard {
 				Name string `json:"name"`
 				Type string `json:"type"`
 			} `json:"metadata"`
-			Status string `json:"status"`
+			Status mywant.WantStatus `json:"status"`
 			State  struct {
 				FinalResult any `json:"final_result"`
 			} `json:"state"`
@@ -363,7 +363,7 @@ func (s *Server) robotAnswerCards(turn robotTurn) []robotCard {
 			cards[i].Name = w.Metadata.Name
 		}
 		cards[i].Type = w.Metadata.Type
-		cards[i].Status = w.Status
+		cards[i].Status = string(w.Status)
 		cards[i].Summary = robotCardSummary(w.State.FinalResult)
 	}
 	return cards

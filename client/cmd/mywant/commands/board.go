@@ -101,7 +101,7 @@ answers "which constellation is this in?" without a second call.`,
 			}
 			entries = append(entries, entry{
 				Name: w.Metadata.Name, ID: w.Metadata.ID, Kind: "want", What: w.Metadata.Type,
-				X: x, Y: y, Status: w.Status,
+				X: x, Y: y, Status: string(w.Status),
 			})
 		}
 

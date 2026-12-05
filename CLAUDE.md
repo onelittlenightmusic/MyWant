@@ -109,7 +109,7 @@ builder.AddDynamicNode(Want{...}) / AddDynamicNodes([]Want{})  // Auto-connects 
 
 1. Max 7s sleep in build/test
 2. **Server modifications**: Edit `engine/server/handlers_*.go`
-3. Always `StoreState(k,v)` / `GetState(k)` for state access
+3. **State access goes through the functions, typed**: write with `StoreState(k, v)`; read with the generic `GetState[T](w, key, default)` (`engine/core/want_statelabel.go`; `GetCurrent` / `GetGoal` / `GetPlan` / `GetInternal` for a labelled field) or the typed getters (`GetStateString`, `GetStateInt`, `GetStateBool`, `GetStateTime`). Never touch `want.State` (the sync.Map) directly, and do not read with the untyped `getState` and cast it yourself (`list, _ := w.getState(k); items, _ := list.([]any)` → `GetState[[]any](w, k, nil)`).
 4. Initialize StateHistory: `if want.History.StateHistory == nil { want.History.StateHistory = make([]StateHistoryEntry, 0) }`
 5. **NEVER call `AddChildWant` from within a Want's `Progress()` or `Initialize()`**. Child Want creation is exclusively the responsibility of the Target (recipe deployment / ChainBuilder). Wants must not self-spawn children.
 

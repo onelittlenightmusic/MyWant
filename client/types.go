@@ -1,6 +1,8 @@
 package client
 
 import (
+	"encoding/json"
+
 	"time"
 
 	ws "github.com/onelittlenightmusic/want-spec"
@@ -19,11 +21,89 @@ type Config struct {
 	Wants []*Want `json:"wants"`
 }
 
+// WantPhase is where a want is in its life ("reaching"), read from its
+// status as the engine writes it — an object, {phase, …} (want-spec's
+// WantStatus) — or as it once did, the phase alone.
+type WantPhase string
+
+// UnmarshalJSON reads either form.
+func (p *WantPhase) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		*p = WantPhase(s)
+		return nil
+	}
+	var doc struct {
+		Phase string `json:"phase"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return err
+	}
+	*p = WantPhase(doc.Phase)
+	return nil
+}
+
+// UnmarshalJSON reads a want as the engine writes it — want-spec's document,
+// everything the engine says of it in status ({phase, state, stateLabels,
+// finalResult, hiddenState, connectivity, …}) — into the fields here: State as
+// it once was ({final_result, current, goal, plan, internal}). A want written
+// the old way is read as it is.
+func (w *Want) UnmarshalJSON(b []byte) error {
+	type plain Want
+	var doc struct {
+		plain
+		Status json.RawMessage `json:"status"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return err
+	}
+	*w = Want(doc.plain)
+	var st struct {
+		Phase        string                `json:"phase"`
+		State        map[string]any        `json:"state"`
+		StateLabels  map[string]string     `json:"stateLabels"`
+		FinalResult  any                   `json:"finalResult"`
+		HiddenState  map[string]any        `json:"hiddenState"`
+		Connectivity *ConnectivityMetadata `json:"connectivity"`
+	}
+	if len(doc.Status) == 0 || json.Unmarshal(doc.Status, &st) != nil {
+		// Its phase alone, a string (as the engine once wrote it).
+		return json.Unmarshal(doc.Status, &w.Status)
+	}
+	w.Status = WantPhase(st.Phase)
+	if st.State != nil || st.FinalResult != nil {
+		state := map[string]any{}
+		for k, v := range st.State {
+			label := st.StateLabels[k]
+			if label == "" {
+				label = "current"
+			}
+			bucket, _ := state[label].(map[string]any)
+			if bucket == nil {
+				bucket = map[string]any{}
+				state[label] = bucket
+			}
+			bucket[k] = v
+		}
+		if st.FinalResult != nil {
+			state["final_result"] = st.FinalResult
+		}
+		w.State = state
+	}
+	if st.HiddenState != nil {
+		w.HiddenState = st.HiddenState
+	}
+	if st.Connectivity != nil {
+		w.ConnectivityMetadata = st.Connectivity
+	}
+	return nil
+}
+
 // Want represents a single want definition
 type Want struct {
 	Metadata             Metadata              `json:"metadata"`
 	Spec                 WantSpec              `json:"spec"`
-	Status               string                `json:"status,omitempty"`
+	Status               WantPhase             `json:"status,omitempty"`
 	State                map[string]any        `json:"state,omitempty"`
 	HiddenState          map[string]any        `json:"hidden_state,omitempty"`
 	ConnectivityMetadata *ConnectivityMetadata `json:"connectivity_metadata,omitempty"`

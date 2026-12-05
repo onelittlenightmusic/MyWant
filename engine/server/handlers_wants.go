@@ -1,10 +1,10 @@
 package server
 
 import (
-	"hash/fnv"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"log"
 	"maps"
@@ -157,8 +157,8 @@ func (s *Server) createWant(w http.ResponseWriter, r *http.Request) {
 	var dtoWants []*want_spec.Want
 	var parseErr error
 	var list struct {
-		APIVersion string             `json:"apiVersion" yaml:"apiVersion"`
-		Kind       string             `json:"kind" yaml:"kind"`
+		APIVersion string            `json:"apiVersion" yaml:"apiVersion"`
+		Kind       string            `json:"kind" yaml:"kind"`
 		Items      []*want_spec.Want `json:"items" yaml:"items"`
 	}
 	if strings.Contains(contentType, "yaml") {
@@ -490,15 +490,17 @@ type apiMetadata struct {
 type wantAPIResponse struct {
 	// apiVersion and kind (resource_form.go): said by a want handed alone,
 	// left out of each want in a list (the list says it).
-	APIVersion      string               `json:"apiVersion,omitempty"`
-	Kind            string               `json:"kind,omitempty"`
-	Metadata        apiMetadata          `json:"metadata"`
-	Spec            mywant.WantSpec      `json:"spec"`
-	Status          mywant.WantStatus    `json:"status,omitempty"`
-	State           hierarchicalState    `json:"state"`
-	StateTimestamps map[string]time.Time `json:"state_timestamps,omitempty"`
-	HiddenState     map[string]any       `json:"hidden_state,omitempty"`
-	History         mywant.WantHistory   `json:"history"`
+	APIVersion string          `json:"apiVersion,omitempty"`
+	Kind       string          `json:"kind,omitempty"`
+	Metadata   apiMetadata     `json:"metadata"`
+	Spec       mywant.WantSpec `json:"spec"`
+	// Status is how it is going, as want-spec's WantStatus: an object, its
+	// phase ("reaching") — once the phase alone, a string.
+	Status          *want_spec.WantStatus `json:"status,omitempty"`
+	State           hierarchicalState     `json:"state"`
+	StateTimestamps map[string]time.Time  `json:"state_timestamps,omitempty"`
+	HiddenState     map[string]any        `json:"hidden_state,omitempty"`
+	History         mywant.WantHistory    `json:"history"`
 	// HistoryScope is "results" when History carries the answers alone — see
 	// historyScopeOf. Absent when it is all of it.
 	HistoryScope         string                      `json:"history_scope,omitempty"`
@@ -661,7 +663,7 @@ func (s *Server) buildWantAPIResponseWith(want *mywant.Want, includeConnectivity
 	resp := wantAPIResponse{
 		Metadata:         meta,
 		Spec:             *want.GetSpec(),
-		Status:           want.GetStatus(),
+		Status:           &want_spec.WantStatus{Phase: string(want.GetStatus())},
 		State:            hierarchicalState{FinalResult: finalResult, Current: current, Goal: goal, Plan: plan, Internal: internal},
 		StateTimestamps:  want.GetStateTimestamps(),
 		HiddenState:      want.GetHiddenState(),

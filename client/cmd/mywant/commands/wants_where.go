@@ -64,7 +64,7 @@ func findWantPlace(c *client.Client, name string) (wantPlace, error) {
 		y, errY := strconv.Atoi(w.Metadata.Labels[canvasYLabel])
 		return wantPlace{
 			id: w.Metadata.ID, name: w.Metadata.Name, wantType: w.Metadata.Type,
-			status: w.Status, x: x, y: y, placed: errX == nil && errY == nil,
+			status: string(w.Status), x: x, y: y, placed: errX == nil && errY == nil,
 		}
 	}
 

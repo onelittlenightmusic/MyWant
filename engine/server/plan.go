@@ -33,6 +33,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	mywant "mywant/engine/core"
 )
 
 const (
@@ -755,7 +757,7 @@ func (s *Server) robotWaitSettled(id string, max time.Duration) bool {
 	time.Sleep(700 * time.Millisecond)
 	for {
 		var resp struct {
-			Status string `json:"status"`
+			Status mywant.WantStatus `json:"status"`
 		}
 		if err := s.backend("GET", "/api/v1/wants/"+id, nil, &resp); err == nil {
 			switch resp.Status {

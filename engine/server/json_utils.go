@@ -1,11 +1,11 @@
 package server
 
 import (
-	ws "github.com/onelittlenightmusic/want-spec"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	ws "github.com/onelittlenightmusic/want-spec"
 	"io"
 	"log"
 	"net/http"

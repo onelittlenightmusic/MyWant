@@ -200,8 +200,7 @@ const (
 func AppendTo(w *Want, p Proposal) error {
 	switch p.Action {
 	case ProposeAppend:
-		list, _ := w.getState(p.Field)
-		items, _ := list.([]any)
+		items := GetState[[]any](w, p.Field, nil)
 		items = append(append([]any{}, items...), p.Value)
 		w.StoreState(p.Field, items)
 		return nil
@@ -215,8 +214,7 @@ func AppendItem(w *Want, field string, value any) bool {
 	if w == nil || field == "" || value == nil || !declaresState(w, field, "array") {
 		return false
 	}
-	list, _ := w.getState(field)
-	items, _ := list.([]any)
+	items := GetState[[]any](w, field, nil)
 	w.StoreState(field, append(append([]any{}, items...), value))
 	return true
 }

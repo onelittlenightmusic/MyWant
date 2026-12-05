@@ -391,6 +391,11 @@ func (s *Server) backend(method, path string, body any, out any) error {
 		return fmt.Errorf("%s %s: %d %s", method, path, rec.Code, firstLine(string(data), 200))
 	}
 	if out != nil {
+		// A want is want-spec's document now; the tools here read it as it
+		// was (want_document.go).
+		if method == "GET" && strings.HasPrefix(path, "/api/v1/wants") {
+			data = legacyWantJSON(data)
+		}
 		return json.Unmarshal(data, out)
 	}
 	return nil
@@ -1969,7 +1974,7 @@ func (s *Server) robotLook(args map[string]string) (string, error) {
 				Type   string            `json:"type"`
 				Labels map[string]string `json:"labels"`
 			} `json:"metadata"`
-			Status string `json:"status"`
+			Status mywant.WantStatus `json:"status"`
 			State  struct {
 				Current     map[string]any `json:"current"`
 				FinalResult any            `json:"final_result"`

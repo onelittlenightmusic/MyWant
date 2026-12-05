@@ -77,7 +77,7 @@ Quote a pattern, or the shell expands it against the files here first.`,
 				continue
 			}
 			if !anyMatch(names, w.Metadata.Name, false) || !anyMatch(types, w.Metadata.Type, true) ||
-				!anyMatch(statuses, w.Status, true) || !anyMatch(ids, w.Metadata.ID, true) {
+				!anyMatch(statuses, string(w.Status), true) || !anyMatch(ids, w.Metadata.ID, true) {
 				continue
 			}
 			if !allKV(params, func(k string) (any, bool) { v, ok := w.Spec.Params[k]; return v, ok }) ||

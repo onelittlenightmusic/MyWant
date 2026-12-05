@@ -7,6 +7,37 @@ from typing import Any, Iterable, Mapping, Optional, Union
 from .client import _csv, _q, _send
 
 
+_TOP = {"stateTimestamps": "state_timestamps", "hiddenState": "hidden_state", "history": "history",
+        "historyScope": "history_scope", "connectivity": "connectivity_metadata", "hash": "hash",
+        "exposableFields": "exposable_fields", "importableFields": "importable_fields"}
+
+
+def _with_phase(w: Any) -> Any:
+    """A want as scripts have long read it. The engine writes want-spec's
+    document — everything it says of a want in status ({phase, state,
+    stateLabels, finalResult, …}); here status is its phase ("reaching"),
+    state {final_result, current, goal, plan, internal}, and the rest at the
+    top (state_timestamps, history, …), as before — status_detail the status
+    object itself. A want already so is left as it is."""
+    if not (isinstance(w, dict) and isinstance(w.get("status"), dict) and w.get("metadata")):
+        return w
+    w = dict(w)
+    st = w["status"]
+    w["status_detail"] = st
+    w["status"] = st.get("phase")
+    labels = st.get("stateLabels") or {}
+    state: dict = {}
+    for k, v in (st.get("state") or {}).items():
+        state.setdefault(labels.get(k) or "current", {})[k] = v
+    if "finalResult" in st:
+        state["final_result"] = st["finalResult"]
+    w["state"] = state
+    for src, dst in _TOP.items():
+        if src in st:
+            w[dst] = st[src]
+    return w
+
+
 class Wants:
     def __init__(self, client):
         self._c = client
@@ -23,11 +54,11 @@ class Wants:
             query["includeSystemWants"] = True
         got = self._c.request("GET", "/api/v1/wants", query=query)
         if isinstance(got, dict):
-            return got.get("wants") or []
-        return got or []
+            return [_with_phase(w) for w in got.get("wants") or []]
+        return [_with_phase(w) for w in got or []]
 
     def get(self, id: str) -> dict:
-        return self._c.request("GET", f"/api/v1/wants/{_q(id)}")
+        return _with_phase(self._c.request("GET", f"/api/v1/wants/{_q(id)}"))
 
     def named(self, name: str) -> Optional[dict]:
         """One want, by name — None when there is none."""
