@@ -32,6 +32,10 @@ const (
 	// ActWebhook hands the hearer an action as a webhook would (its
 	// webhook_payload): a fireworks effect, trigger.
 	ActWebhook = "webhook"
+	// ActAppendText adds Payload["text"] to the text the hearer keeps in
+	// Payload["field"] — a note's content — on a line of its own: a field its
+	// type declares, a string (AppendText).
+	ActAppendText = "append_text"
 )
 
 // Act is one thing a hearer does at once.
@@ -121,8 +125,17 @@ func HearOn(ctx context.Context, w *Want, m HeardMurmur, script string) HearerOu
 	out.Proposals = kept
 	acts := out.Do[:0]
 	for _, a := range out.Do {
-		if a.Action == ActWebhook && a.Payload != nil {
-			acts = append(acts, a)
+		switch a.Action {
+		case ActWebhook:
+			if a.Payload != nil {
+				acts = append(acts, a)
+			}
+		case ActAppendText:
+			field, _ := a.Payload["field"].(string)
+			text, _ := a.Payload["text"].(string)
+			if field != "" && strings.TrimSpace(text) != "" {
+				acts = append(acts, a)
+			}
 		}
 	}
 	out.Do = acts
@@ -185,6 +198,33 @@ func AppendTo(w *Want, p Proposal) error {
 		return nil
 	}
 	return errUnknownProposal
+}
+
+// AppendText adds text to the string the want keeps in field, on a line of
+// its own after what is there. Only a field its type declares as a string is
+// written; it says whether it wrote.
+func AppendText(w *Want, field, text string) bool {
+	text = strings.TrimSpace(text)
+	if w == nil || field == "" || text == "" || w.WantTypeDefinition == nil {
+		return false
+	}
+	declared := false
+	for _, sd := range w.WantTypeDefinition.State {
+		if sd.Name == field && sd.Type == "string" {
+			declared = true
+			break
+		}
+	}
+	if !declared {
+		return false
+	}
+	was, _ := w.GetStateString(field, "")
+	was = strings.TrimRight(was, " \t\n")
+	if was != "" {
+		text = was + "\n" + text
+	}
+	w.StoreState(field, text)
+	return true
 }
 
 type proposalError string

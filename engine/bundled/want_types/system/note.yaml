@@ -15,6 +15,12 @@ wantType:
       type-icon: StickyNote
       form-type: button
       form-style: book
+  # What a want of this type does with a murmur it heard (spec.hear): what
+  # it heard is written at the end of its content, a line of its own
+  # (note.hear.py) — from a want on the board, or shared to it from off it.
+  hearing:
+    kind: act
+    description: 聞いたことをメモに書き足す
   # No parameters: what a note says is its `content` field, written on the
   # board (or by whatever writes the field) — never a parameter, which the
   # field never read from.

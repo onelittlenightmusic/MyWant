@@ -19,6 +19,26 @@ import (
 // HearSpec is one kind of murmur a want hears (spec.hear).
 type HearSpec = want_spec.HearSpec
 
+// HearOutside is spec.hear's type for what comes from off the board — shared
+// to the want from another app on a phone, say — not from a want on it: heard
+// whenever it comes, with no timings and no one nearest. No want type is named
+// so, so a murmur on the board never matches it. What it hears comes from
+// OutsideSpeakerType.
+const HearOutside = "any-outside"
+
+// OutsideSpeakerType is the speaker's type in a murmur from off the board.
+const OutsideSpeakerType = "outside"
+
+// HearsOutside says whether a want hears what comes from off the board.
+func HearsOutside(w *Want) bool {
+	for _, h := range w.GetSpec().Hear {
+		if h.Type == HearOutside {
+			return true
+		}
+	}
+	return false
+}
+
 // HeardMurmur is one murmur a want heard.
 type HeardMurmur struct {
 	// MurmurID is the murmur's own id (its notice's), the same everywhere it

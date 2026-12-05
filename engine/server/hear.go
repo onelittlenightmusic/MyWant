@@ -477,6 +477,13 @@ func (s *Server) actOn(w *mywant.Want, a mywant.Act) {
 		// which would put the payload back to nothing — its effect, if it is
 		// one, seen over it on every board.
 		mywant.TriggerWant(w, a.Payload)
+	case mywant.ActAppendText:
+		// Written into what it keeps (a note's content), and kept.
+		field, _ := a.Payload["field"].(string)
+		text, _ := a.Payload["text"].(string)
+		if mywant.AppendText(w, field, text) && s.globalBuilder != nil {
+			s.globalBuilder.TriggerSave()
+		}
 	}
 }
 
