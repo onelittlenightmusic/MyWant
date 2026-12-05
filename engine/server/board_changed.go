@@ -99,6 +99,10 @@ type boardChangeHub struct {
 	// The things each want named when it was last told, so a want that
 	// stops naming a thing tells that thing too.
 	named map[string][]string
+	// Each want's hash when it was last told (mywant.CalculateWantHash —
+	// without its volatile fields, without when an answer was last seen
+	// again): a want said to have changed that hashes the same is not told.
+	told map[string]string
 }
 
 var boardChanges = &boardChangeHub{}
@@ -181,6 +185,16 @@ func (h *boardChangeHub) flush() {
 		s.readPhotoFieldsSoon()
 	}
 
+	// Only the wants that changed as a page sees them. A want is said to
+	// have changed by every write to it, and most writes on a board left
+	// alone change nothing shown: a poll's own timestamp, an answer found
+	// again, an agent's bookkeeping. Told anyway, every page read the board's
+	// labels and hashes again for each — a phone showing one board ran four
+	// pages doing it thirty-six times a minute (2026-12-05).
+	if !all && s != nil {
+		wants = s.boardWantsReallyChanged(h, wants)
+	}
+
 	change := boardChange{Wants: boardSortedIDs(wants), Things: boardSortedIDs(things), All: all}
 	if !change.All && len(change.Wants) == 0 && len(change.Things) == 0 {
 		return
@@ -192,6 +206,35 @@ func (h *boardChangeHub) flush() {
 	if s != nil && (all || len(wants) > 0) {
 		s.tellRobotChat(wants, all)
 	}
+}
+
+// boardWantsReallyChanged is those of `wants` whose hash is not what it was
+// when last told (or which are new, or gone), and keeps each one's hash.
+func (s *Server) boardWantsReallyChanged(h *boardChangeHub, wants map[string]bool) map[string]bool {
+	if s.globalBuilder == nil {
+		return wants
+	}
+	out := map[string]bool{}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.told == nil {
+		h.told = map[string]string{}
+	}
+	for id := range wants {
+		want, _, found := s.globalBuilder.FindWantByID(id)
+		if !found {
+			delete(h.told, id)
+			out[id] = true
+			continue
+		}
+		hash := mywant.CalculateWantHash(want)
+		if h.told[id] == hash {
+			continue
+		}
+		h.told[id] = hash
+		out[id] = true
+	}
+	return out
 }
 
 // thingsNamedBy is, for each of these wants, the ids of the things it names —

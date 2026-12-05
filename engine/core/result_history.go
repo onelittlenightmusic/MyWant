@@ -325,6 +325,12 @@ func (n *Want) answerFields(resultField string) map[string]any {
 		if sd.Name == resultRoot || sd.Label == "goal" || engineOwned[sd.Name] {
 			continue
 		}
+		// Not what was found but where things stand this instant (a song's
+		// position, when the poll ran): kept with the answer, every poll was a
+		// new answer — Spotify's same song kept twice every six seconds.
+		if sd.Volatile || systemVolatileState[sd.Name] {
+			continue
+		}
 		if !sd.Exposable && !sd.Persistent {
 			continue
 		}

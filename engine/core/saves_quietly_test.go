@@ -60,9 +60,9 @@ func TestAnswerSeenAgainSavesQuietly(t *testing.T) {
 func TestKeptStateSavesItsChanges(t *testing.T) {
 	keep := false
 	w := &Want{Metadata: Metadata{ID: "w-kept", Name: "kept"}, Spec: WantSpec{ResetOnRestart: &keep}}
-	w.WantTypeDefinition = &WantTypeDefinition{State: []StateDef{{Name: "last_poll_at", Label: WantTypeStateLabelCurrent}}}
+	w.WantTypeDefinition = &WantTypeDefinition{State: []StateDef{{Name: "checked_at", Label: WantTypeStateLabelCurrent}}}
 	rev := w.persistRev.Load()
-	w.StoreState("last_poll_at", 1)
+	w.StoreState("checked_at", 1)
 	if w.persistRev.Load() == rev {
 		t.Fatal("a kept want's change did not ask for a write")
 	}

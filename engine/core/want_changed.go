@@ -66,8 +66,27 @@ func (n *Want) resetOnRestart(key string) bool {
 	return false
 }
 
-// isVolatileState: the type declares this field volatile.
+// systemVolatileState are the fields the engine itself writes as a record of
+// its own work, whatever the type: when a want was last polled, which agent
+// last touched it. Written every few seconds and shown nowhere, they are
+// volatile for every type — not a change to the want, not in its hash — or a
+// board sat still told every page about the robot's want every five seconds
+// (last_poll_at) and a weather want's (action_by_agent), each told page
+// reading the board's labels and hashes again for it.
+var systemVolatileState = map[string]bool{
+	"last_poll_at":          true,
+	StateFieldActionByAgent: true,
+}
+
+// IsSystemVolatileState: a field the engine keeps volatile for every type.
+func IsSystemVolatileState(key string) bool { return systemVolatileState[key] }
+
+// isVolatileState: the type declares this field volatile (or it is one the
+// engine keeps volatile for every type).
 func (n *Want) isVolatileState(key string) bool {
+	if systemVolatileState[key] {
+		return true
+	}
 	if n.WantTypeDefinition == nil {
 		return false
 	}

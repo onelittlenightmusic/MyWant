@@ -82,6 +82,9 @@ func FilterWants(wants []*Want, filters WantFilters) []*Want {
 // metadataMutex; GetAllStateDeep copies the nested state containers too.
 func CalculateWantHash(w *Want) string {
 	state := w.GetAllStateDeep()
+	for key := range systemVolatileState {
+		delete(state, key)
+	}
 	if w.WantTypeDefinition != nil {
 		for _, sd := range w.WantTypeDefinition.State {
 			if sd.Volatile {
