@@ -153,10 +153,26 @@ func (s *Server) createWant(w http.ResponseWriter, r *http.Request) {
 
 	contentType := r.Header.Get("Content-Type")
 
-	// Try to parse as []*want_spec.Want (bare array)
+	// A list as want-spec writes it: {apiVersion, kind: WantList, items}.
 	var dtoWants []*want_spec.Want
 	var parseErr error
+	var list struct {
+		APIVersion string             `json:"apiVersion" yaml:"apiVersion"`
+		Kind       string             `json:"kind" yaml:"kind"`
+		Items      []*want_spec.Want `json:"items" yaml:"items"`
+	}
 	if strings.Contains(contentType, "yaml") {
+		_ = yaml.Unmarshal(data, &list)
+	} else {
+		_ = json.Unmarshal(data, &list)
+	}
+	if list.Kind == want_spec.ListKind(want_spec.WantKind) {
+		if !s.checkKind(w, r, list.APIVersion, "", want_spec.WantKind) {
+			return
+		}
+		dtoWants = list.Items
+	} else if strings.Contains(contentType, "yaml") {
+		// Else a bare array of wants.
 		parseErr = yaml.Unmarshal(data, &dtoWants)
 	} else {
 		parseErr = json.Unmarshal(data, &dtoWants)
@@ -175,6 +191,13 @@ func (s *Server) createWant(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		dtoWants = []*want_spec.Want{singleDTO}
+	}
+
+	// Each is a Want: one that says it is something else is refused.
+	for _, d := range dtoWants {
+		if d != nil && !s.checkKind(w, r, d.APIVersion, d.Kind, want_spec.WantKind) {
+			return
+		}
 	}
 
 	// Convert DTOs to runtime wants
@@ -342,6 +365,21 @@ func (s *Server) listWants(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if specForm(r) {
+		docs := make([]want_spec.Want, 0, len(wantsByID))
+		for _, want := range wantsByID {
+			if shouldHideSystemWant(want, includeSystemWants) ||
+				(!includeCancelled && want.GetStatus() == mywant.WantStatusCancelled) ||
+				!want.MatchesFilters(filters) || (series != "" && want.Metadata.Series != series) {
+				continue
+			}
+			docs = append(docs, wantDocument(want))
+		}
+		sort.Slice(docs, func(i, j int) bool { return docs[i].Metadata.ID < docs[j].Metadata.ID })
+		s.writeDocument(w, r, http.StatusOK, specList(want_spec.WantKind, docs))
+		return
+	}
+
 	allWants := make([]wantAPIResponse, 0, len(wantsByID))
 	params := s.parameterCorrelationIndex()
 	for _, want := range wantsByID {
@@ -385,11 +423,11 @@ func (s *Server) listWants(w http.ResponseWriter, r *http.Request) {
 		return allWants[i].Metadata.ID < allWants[j].Metadata.ID
 	})
 
-	s.JSONResponse(w, http.StatusOK, map[string]any{
+	s.JSONResponse(w, http.StatusOK, typedList(want_spec.WantKind, map[string]any{
 		"timestamp":    time.Now().Format(time.RFC3339),
 		"execution_id": fmt.Sprintf("api-dump-%d", time.Now().Unix()),
 		"wants":        allWants,
-	})
+	}))
 }
 
 // hierarchicalState groups state fields by their label classification.
@@ -450,6 +488,10 @@ type apiMetadata struct {
 
 // wantAPIResponse is the API-level representation of a Want with hierarchical state.
 type wantAPIResponse struct {
+	// apiVersion and kind (resource_form.go): said by a want handed alone,
+	// left out of each want in a list (the list says it).
+	APIVersion      string               `json:"apiVersion,omitempty"`
+	Kind            string               `json:"kind,omitempty"`
 	Metadata        apiMetadata          `json:"metadata"`
 	Spec            mywant.WantSpec      `json:"spec"`
 	Status          mywant.WantStatus    `json:"status,omitempty"`
@@ -684,7 +726,12 @@ func (s *Server) getWant(w http.ResponseWriter, r *http.Request) {
 	asked := wantIncludes(r)
 
 	serveWantResponse := func(want *mywant.Want) {
+		if specForm(r) {
+			s.writeDocument(w, r, http.StatusOK, wantDocument(want))
+			return
+		}
 		resp := s.buildWantAPIResponse(want, includeConnectivity)
+		resp.APIVersion, resp.Kind = want_spec.ResourceAPIVersion, want_spec.WantKind
 		resp.keepHistory(scope)
 		etag := resp.Hash + s.include(&resp, want, asked)
 		w.Header().Set("ETag", `"`+etag+`"`)

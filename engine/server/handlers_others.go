@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	want_spec "github.com/onelittlenightmusic/want-spec"
 	"io"
 	"log"
 	"net"
@@ -326,7 +327,27 @@ func (s *Server) createRecipe(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listRecipes(w http.ResponseWriter, r *http.Request) {
-	s.JSONResponse(w, http.StatusOK, s.recipeRegistry.ListRecipes())
+	all := s.recipeRegistry.ListRecipes()
+	if specForm(r) {
+		items := make([]mywant.RecipeContent, 0, len(all))
+		for _, rec := range all {
+			if rec != nil {
+				items = append(items, recipeDocument(rec))
+			}
+		}
+		sort.Slice(items, func(i, j int) bool { return items[i].Metadata.Name < items[j].Metadata.Name })
+		s.writeDocument(w, r, http.StatusOK, specList(want_spec.RecipeKind, items))
+		return
+	}
+	// By id, as clients read it: a map, so it says nothing of itself.
+	s.JSONResponse(w, http.StatusOK, all)
+}
+
+// recipeDocument is a recipe as want-spec writes it: itself, saying it is one.
+func recipeDocument(rec *mywant.GenericRecipe) mywant.RecipeContent {
+	doc := rec.Recipe
+	doc.APIVersion, doc.Kind = want_spec.ResourceAPIVersion, want_spec.RecipeKind
+	return doc
 }
 
 func (s *Server) getRecipe(w http.ResponseWriter, r *http.Request) {
@@ -336,7 +357,11 @@ func (s *Server) getRecipe(w http.ResponseWriter, r *http.Request) {
 		s.JSONError(w, r, http.StatusNotFound, "Recipe not found", "")
 		return
 	}
-	s.JSONResponse(w, http.StatusOK, recipe)
+	if specForm(r) {
+		s.writeDocument(w, r, http.StatusOK, recipeDocument(recipe))
+		return
+	}
+	s.JSONResponse(w, http.StatusOK, typed(want_spec.RecipeKind, recipe))
 }
 
 func (s *Server) updateRecipe(w http.ResponseWriter, r *http.Request) {
@@ -751,13 +776,17 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request) {
 	for i, a := range agents {
 		res[i] = map[string]any{"name": a.GetName(), "type": a.GetType(), "capabilities": a.GetCapabilities(), "labels": a.GetLabels()}
 	}
-	s.JSONResponse(w, http.StatusOK, map[string]any{"agents": res})
+	if specForm(r) {
+		s.writeDocument(w, r, http.StatusOK, specList(want_spec.AgentKind, res))
+		return
+	}
+	s.JSONResponse(w, http.StatusOK, typedList(want_spec.AgentKind, map[string]any{"agents": res}))
 }
 
 func (s *Server) getAgent(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	if agent, ok := s.agentRegistry.GetAgent(vars["name"]); ok {
-		s.JSONResponse(w, http.StatusOK, map[string]any{"name": agent.GetName(), "type": agent.GetType(), "capabilities": agent.GetCapabilities(), "labels": agent.GetLabels()})
+		s.writeDocument(w, r, http.StatusOK, typed(want_spec.AgentKind, map[string]any{"name": agent.GetName(), "type": agent.GetType(), "capabilities": agent.GetCapabilities(), "labels": agent.GetLabels()}))
 		return
 	}
 	s.JSONError(w, r, http.StatusNotFound, "Not found", "")
@@ -784,12 +813,17 @@ func (s *Server) createCapability(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listCapabilities(w http.ResponseWriter, r *http.Request) {
-	s.JSONResponse(w, http.StatusOK, map[string]any{"capabilities": s.agentRegistry.GetAllCapabilities()})
+	all := s.agentRegistry.GetAllCapabilities()
+	if specForm(r) {
+		s.writeDocument(w, r, http.StatusOK, specList(want_spec.CapabilityKind, all))
+		return
+	}
+	s.JSONResponse(w, http.StatusOK, typedList(want_spec.CapabilityKind, map[string]any{"capabilities": all}))
 }
 
 func (s *Server) getCapability(w http.ResponseWriter, r *http.Request) {
 	if cap, ok := s.agentRegistry.GetCapability(mux.Vars(r)["name"]); ok {
-		s.JSONResponse(w, http.StatusOK, cap)
+		s.writeDocument(w, r, http.StatusOK, typed(want_spec.CapabilityKind, cap))
 		return
 	}
 	s.JSONError(w, r, http.StatusNotFound, "Not found", "")
@@ -881,7 +915,7 @@ func (s *Server) listWantTypes(w http.ResponseWriter, r *http.Request) {
 			res[i]["source"] = origin
 		}
 	}
-	s.JSONResponse(w, http.StatusOK, map[string]any{"wantTypes": res, "count": len(res)})
+	s.JSONResponse(w, http.StatusOK, typedList(want_spec.WantTypeKind, map[string]any{"wantTypes": res, "count": len(res)}))
 }
 
 // withSource returns the definition with its provenance added under "source".
@@ -907,7 +941,13 @@ func (s *Server) getWantType(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(r.URL.Path, "/")
 	name := parts[len(parts)-1]
 	if def := s.wantTypeLoader.GetDefinition(name); def != nil {
-		s.JSONResponse(w, http.StatusOK, withSource(def, s.wantTypeLoader.GetOrigin(name)))
+		if specForm(r) {
+			doc := *def
+			doc.APIVersion, doc.Kind = want_spec.ResourceAPIVersion, want_spec.WantTypeKind
+			s.writeDocument(w, r, http.StatusOK, &doc)
+			return
+		}
+		s.JSONResponse(w, http.StatusOK, typed(want_spec.WantTypeKind, withSource(def, s.wantTypeLoader.GetOrigin(name))))
 		return
 	}
 	s.JSONError(w, r, http.StatusNotFound, "Not found", "")
@@ -1196,7 +1236,6 @@ func (s *Server) deleteReactionQueue(w http.ResponseWriter, r *http.Request) {
 	}
 	s.JSONResponse(w, http.StatusOK, map[string]bool{"deleted": true})
 }
-
 
 // Screenshots
 func (s *Server) serveReplayScreenshot(w http.ResponseWriter, r *http.Request) {

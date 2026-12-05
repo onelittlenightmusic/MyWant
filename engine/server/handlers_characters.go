@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	ws "github.com/onelittlenightmusic/want-spec"
 	"math"
 	"net/http"
 	"reflect"
@@ -19,10 +20,18 @@ func (s *Server) listCharacters(w http.ResponseWriter, r *http.Request) {
 	if characters == nil {
 		characters = []mywant.Character{}
 	}
-	s.JSONResponse(w, http.StatusOK, map[string]any{
+	if specForm(r) {
+		docs := make([]ws.Character, 0, len(characters))
+		for _, c := range characters {
+			docs = append(docs, characterDocument(c))
+		}
+		s.writeDocument(w, r, http.StatusOK, specList(ws.CharacterKind, docs))
+		return
+	}
+	s.JSONResponse(w, http.StatusOK, typedList(ws.CharacterKind, map[string]any{
 		"characters": characters,
 		"count":      len(characters),
-	})
+	}))
 }
 
 // getCharacter returns a single character by ID.
@@ -33,12 +42,13 @@ func (s *Server) getCharacter(w http.ResponseWriter, r *http.Request) {
 		s.JSONError(w, r, http.StatusNotFound, "Character not found", id)
 		return
 	}
-	// ?format=yaml: as want-spec's Character document (character_timings.go).
-	if r.URL.Query().Get("format") == "yaml" {
-		writeCharacterDocument(w, *c)
+	// ?form=spec (?format=yaml): as want-spec's Character document
+	// (character_timings.go).
+	if specForm(r) {
+		s.writeDocument(w, r, http.StatusOK, characterDocument(*c))
 		return
 	}
-	s.JSONResponse(w, http.StatusOK, c)
+	s.JSONResponse(w, http.StatusOK, typed(ws.CharacterKind, c))
 }
 
 // createCharacter adds a new character.

@@ -1,6 +1,9 @@
 package server
 
 import (
+	"fmt"
+
+	ws "github.com/onelittlenightmusic/want-spec"
 	"net/http"
 	"sort"
 	"strings"
@@ -76,11 +79,16 @@ func legacyConstellationKey(name string) string { return legacyConstellationLabe
 // every existing caller reads it and because "what sort of constellation is
 // this" is still a fair question.
 type constellationDTO struct {
-	ID   string `json:"id" yaml:"id"`
-	Name string `json:"name" yaml:"name"`
-	// "thing", "want", or "mixed" — derived from the members.
-	Kind  string `json:"kind" yaml:"kind"`
-	Color string `json:"color,omitempty" yaml:"color,omitempty"`
+	// apiVersion and kind (want-spec's resource.go): said by one handed
+	// alone, left out of each in a list (the list says it).
+	APIVersion string `json:"apiVersion,omitempty" yaml:"apiVersion,omitempty"`
+	Kind       string `json:"kind,omitempty" yaml:"kind,omitempty"`
+	ID         string `json:"id" yaml:"id"`
+	Name       string `json:"name" yaml:"name"`
+	// "thing", "want", or "mixed" — derived from the members. Once its
+	// `kind`: kind now says what the document is.
+	MemberKind string `json:"memberKind" yaml:"memberKind"`
+	Color      string `json:"color,omitempty" yaml:"color,omitempty"`
 	// Art is the URL of a picture drawn for it (constellation_art.go), laid
 	// on the board's floor under it — carried by its members as the colour is.
 	Art string `json:"art,omitempty" yaml:"art,omitempty"`
@@ -181,7 +189,7 @@ func constellationsFromMap(byName map[string][]string, colorByName, artByName, c
 			kinds[m] = kind
 		}
 		out = append(out, constellationDTO{
-			ID: name, Name: name, Kind: kind,
+			ID: name, Name: name, MemberKind: kind,
 			Color: colorByName[name], Art: artByName[name], Capture: captureByName[name], CaptureAt: captureAtByName[name],
 			Members: members, MemberKinds: kinds, Labels: decodeConstellationLabels(labelsByName[name]),
 		})
@@ -218,8 +226,8 @@ func (s *Server) collectAllConstellations() []constellationDTO {
 			existing.MemberKinds[k] = v
 		}
 		// Both piles answered to this name, so it is neither one of them.
-		if existing.Kind != g.Kind {
-			existing.Kind = "mixed"
+		if existing.MemberKind != g.MemberKind {
+			existing.MemberKind = "mixed"
 		}
 		// A colour is recorded on every member, so either side's answer is the
 		// same answer — except when one side has none, which is what a
@@ -397,9 +405,12 @@ func (s *Server) setConstellationLabel(kind, name, key, value string) {
 	}
 }
 
-// GET /api/v1/constellations?kind=thing|want
+// GET /api/v1/constellations?memberKind=thing|want (?kind= as it was once asked)
 func (s *Server) getConstellations(w http.ResponseWriter, r *http.Request) {
-	kind := r.URL.Query().Get("kind")
+	kind := r.URL.Query().Get("memberKind")
+	if kind == "" {
+		kind = r.URL.Query().Get("kind")
+	}
 	var groups []constellationDTO
 	switch kind {
 	case "want":
@@ -412,16 +423,47 @@ func (s *Server) getConstellations(w http.ResponseWriter, r *http.Request) {
 		// Thing page's own list), but a name with both is one constellation.
 		groups = s.collectAllConstellations()
 	}
-	s.JSONResponse(w, http.StatusOK, map[string]any{"groups": groups})
+	if groups == nil {
+		groups = []constellationDTO{}
+	}
+	if specForm(r) {
+		s.writeDocument(w, r, http.StatusOK, specList(ws.ConstellationKind, groups))
+		return
+	}
+	s.JSONResponse(w, http.StatusOK, typedList(ws.ConstellationKind, map[string]any{"groups": groups}))
+}
+
+// typedConstellation is one constellation handed alone, saying what it is.
+func typedConstellation(c constellationDTO) constellationDTO {
+	c.APIVersion, c.Kind = ws.ResourceAPIVersion, ws.ConstellationKind
+	return c
+}
+
+// constellationMemberKind is what a body says its members are: memberKind,
+// else kind as it was once sent (thing, want, mixed) — kind Constellation, or
+// nothing, says nothing of them. Another kind is not a constellation.
+func constellationMemberKind(memberKind, kind string) (string, error) {
+	switch kind {
+	case "", ws.ConstellationKind:
+		return memberKind, nil
+	case "thing", "want", "mixed":
+		if memberKind == "" {
+			return kind, nil
+		}
+		return memberKind, nil
+	}
+	return "", fmt.Errorf("kind %q is not %q", kind, ws.ConstellationKind)
 }
 
 // POST /api/v1/constellations   body: {name, kind, members, color?}
 func (s *Server) createConstellation(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name    string   `json:"name"`
-		Kind    string   `json:"kind"`
-		Members []string `json:"members"`
-		Color   string   `json:"color"`
+		APIVersion string   `json:"apiVersion"`
+		Name       string   `json:"name"`
+		Kind       string   `json:"kind"`
+		MemberKind string   `json:"memberKind"`
+		Members    []string `json:"members"`
+		Color      string   `json:"color"`
 		// The tile it is a capture into (one of its members); none, an order.
 		Capture string `json:"capture"`
 		// Its own labels (constellation_labels.go).
@@ -440,17 +482,25 @@ func (s *Server) createConstellation(w http.ResponseWriter, r *http.Request) {
 	// and a thing together. It is still accepted — every existing caller sends
 	// it — and still validated when present, so a typo is an error rather than
 	// silently ignored.
-	if body.Kind != "" && body.Kind != "thing" && body.Kind != "want" && body.Kind != "mixed" {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid kind", "kind must be thing, want or mixed")
+	memberKind, err := constellationMemberKind(body.MemberKind, body.Kind)
+	if err == nil {
+		err = ws.CheckKind(body.APIVersion, "", ws.ConstellationKind)
+	}
+	if err != nil {
+		s.JSONError(w, r, http.StatusBadRequest, "not a Constellation", err.Error())
+		return
+	}
+	if memberKind != "" && memberKind != "thing" && memberKind != "want" && memberKind != "mixed" {
+		s.JSONError(w, r, http.StatusBadRequest, "invalid memberKind", "memberKind must be thing, want or mixed")
 		return
 	}
 	// One of a want's answers among them: the rest join the want's own
 	// constellation, marked for it (constellation_answers.go).
 	if hub, ok := s.joinAnswersIn(body.Members); ok {
-		s.JSONResponse(w, http.StatusOK, constellationDTO{
-			ID: hub, Name: hub, Kind: "thing", Capture: s.anyConstellationCapture(hub),
+		s.JSONResponse(w, http.StatusOK, typedConstellation(constellationDTO{
+			ID: hub, Name: hub, MemberKind: "thing", Capture: s.anyConstellationCapture(hub),
 			Members: s.allMembersOfConstellation(hub),
-		})
+		}))
 		return
 	}
 	kinds := make(map[string]string, len(body.Members))
@@ -474,11 +524,11 @@ func (s *Server) createConstellation(w http.ResponseWriter, r *http.Request) {
 		s.setConstellationLabelForMembers(constellationLabelsKey(body.Name), encodeConstellationLabels(labels), kinds)
 		s.setConstellationLabelsEverywhere(body.Name, labels)
 	}
-	s.JSONResponse(w, http.StatusOK, constellationDTO{
-		ID: body.Name, Name: body.Name, Kind: summariseKinds(kinds),
+	s.JSONResponse(w, http.StatusOK, typedConstellation(constellationDTO{
+		ID: body.Name, Name: body.Name, MemberKind: summariseKinds(kinds),
 		Color: body.Color, Capture: body.Capture, Members: body.Members, MemberKinds: kinds,
 		Labels: labels,
-	})
+	}))
 }
 
 // PUT /api/v1/constellations/{name}   body: {name?, members?, kind, color?}
@@ -487,10 +537,11 @@ func (s *Server) createConstellation(w http.ResponseWriter, r *http.Request) {
 func (s *Server) updateConstellation(w http.ResponseWriter, r *http.Request) {
 	oldName := mux.Vars(r)["name"]
 	var body struct {
-		Name    *string   `json:"name"`
-		Members *[]string `json:"members"`
-		Kind    string    `json:"kind"`
-		Color   *string   `json:"color"`
+		Name       *string   `json:"name"`
+		Members    *[]string `json:"members"`
+		Kind       string    `json:"kind"`
+		MemberKind string    `json:"memberKind"`
+		Color      *string   `json:"color"`
 		// The tile it is a capture into; "" makes it an order.
 		Capture *string `json:"capture"`
 		// Where its hub was last seen, "x,y"; "" forgets it.
@@ -504,8 +555,11 @@ func (s *Server) updateConstellation(w http.ResponseWriter, r *http.Request) {
 	}
 	// As on create, `kind` no longer decides anything — each member is written
 	// where it lives. Still validated when present so a typo is not silence.
-	if body.Kind != "" && body.Kind != "thing" && body.Kind != "want" && body.Kind != "mixed" {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid kind", "kind must be thing, want or mixed")
+	if memberKind, err := constellationMemberKind(body.MemberKind, body.Kind); err != nil {
+		s.JSONError(w, r, http.StatusBadRequest, "not a Constellation", err.Error())
+		return
+	} else if memberKind != "" && memberKind != "thing" && memberKind != "want" && memberKind != "mixed" {
+		s.JSONError(w, r, http.StatusBadRequest, "invalid memberKind", "memberKind must be thing, want or mixed")
 		return
 	}
 	newName := oldName
@@ -610,7 +664,7 @@ func (s *Server) getConstellation(w http.ResponseWriter, r *http.Request) {
 	name := mux.Vars(r)["name"]
 	for _, c := range s.collectAllConstellations() {
 		if c.Name == name {
-			s.JSONResponse(w, http.StatusOK, c)
+			s.writeDocument(w, r, http.StatusOK, typedConstellation(c))
 			return
 		}
 	}
@@ -755,9 +809,6 @@ type errConstellationName string
 func (e errConstellationName) Error() string { return string(e) }
 
 // ── Raw memo-label endpoints (general facility; groups ride on top) ──────────
-
-
-
 
 // As a want is a resource (handlers_wants.go), so is a constellation: besides
 // list, create, update and delete above, one read (getConstellation), PATCH as

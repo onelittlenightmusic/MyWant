@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	ws "github.com/onelittlenightmusic/want-spec"
 	"net/http"
 	"os"
 	"sort"
@@ -76,8 +77,13 @@ type ThingFull struct {
 // GET /api/v1/things
 // Every remembered value, whole: name, type, who named it, where it sits, and
 // which wants are naming it.
-func (s *Server) getThings(w http.ResponseWriter, _ *http.Request) {
-	s.JSONResponse(w, http.StatusOK, map[string]any{"things": s.thingFulls()})
+func (s *Server) getThings(w http.ResponseWriter, r *http.Request) {
+	all := s.thingFulls()
+	if specForm(r) {
+		s.writeDocument(w, r, http.StatusOK, specList(ws.ThingKind, all))
+		return
+	}
+	s.JSONResponse(w, http.StatusOK, typedList(ws.ThingKind, map[string]any{"things": all}))
 }
 
 // GET /api/v1/things/{id}
@@ -86,7 +92,7 @@ func (s *Server) getThing(w http.ResponseWriter, r *http.Request) {
 	id := mux.Vars(r)["id"]
 	for _, t := range s.thingFulls() {
 		if t.ID == id {
-			s.JSONResponse(w, http.StatusOK, t)
+			s.writeDocument(w, r, http.StatusOK, typed(ws.ThingKind, t))
 			return
 		}
 	}

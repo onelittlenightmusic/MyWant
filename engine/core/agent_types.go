@@ -39,19 +39,19 @@ const (
 
 // StateAccessField declares a state field that an agent with this capability can access.
 type StateAccessField struct {
-	Name        string     `yaml:"name"`
-	Type        string     `yaml:"type"`
-	Description string     `yaml:"description"`
-	AccessType  AccessType `yaml:"accessType,omitempty"` // default: readUpdate
+	Name        string     `yaml:"name" json:"name"`
+	Type        string     `yaml:"type" json:"type"`
+	Description string     `yaml:"description" json:"description"`
+	AccessType  AccessType `yaml:"accessType,omitempty" json:"accessType,omitempty"` // default: readUpdate
 }
 
 // Capability represents an agent's functional capability with its dependencies.
 type Capability struct {
-	Name              string             `yaml:"name"`
-	Gives             []string           `yaml:"gives"`
-	Description       string             `yaml:"description,omitempty"`
-	StateAccess       []StateAccessField `yaml:"stateAccess,omitempty"`
-	ParentStateAccess []StateAccessField `yaml:"parentStateAccess,omitempty"`
+	Name              string             `yaml:"name" json:"name"`
+	Gives             []string           `yaml:"gives" json:"gives"`
+	Description       string             `yaml:"description,omitempty" json:"description,omitempty"`
+	StateAccess       []StateAccessField `yaml:"stateAccess,omitempty" json:"stateAccess,omitempty"`
+	ParentStateAccess []StateAccessField `yaml:"parentStateAccess,omitempty" json:"parentStateAccess,omitempty"`
 	// Labels are its labels: key/value pairs to find and group it by.
 	Labels map[string]string `yaml:"labels,omitempty" json:"labels,omitempty"`
 }
