@@ -92,6 +92,21 @@ predefined:
       label: current
       persistent: true
       initialValue: ""
+    # At which of its timings it said it, and whether it notified too — so a
+    # bubble showing it says which moment it is (that timing's cube) and how
+    # it was told (blue when the devices were told too), as the panel does.
+    - name: last_murmur_timings
+      description: The timings it last murmured at (its type's timing names)
+      type: array
+      label: current
+      persistent: true
+      initialValue: []
+    - name: last_murmur_notify
+      description: Whether its last murmur was notified to the devices too
+      type: bool
+      label: current
+      persistent: true
+      initialValue: false
     - name: mood
       description: "How the want feels: joy, eager, calm, waiting, sad or worried (its voice's mood)"
       type: string

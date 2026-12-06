@@ -98,9 +98,17 @@ func (s *Server) RegisterOutputCallback() {
 			}
 			// Kept on the want: its last news, said again to whoever stands on
 			// it after the notice is read (predefined last_murmur).
+			// At which timings, and told to the devices too or not: the
+			// bubble that says it again shows which moment and how.
+			timings := tell.Timings
+			if timings == nil {
+				timings = []string{}
+			}
 			mywant.StoreStateMulti(w, map[string]any{
-				"last_murmur":    msg,
-				"last_murmur_at": time.Now().Format(time.RFC3339),
+				"last_murmur":         msg,
+				"last_murmur_at":      time.Now().Format(time.RFC3339),
+				"last_murmur_timings": timings,
+				"last_murmur_notify":  tell.Notify,
 			})
 			// Heard by the wants that listen for it (spec.hear, hear.go), with
 			// what it is about in set words (its time and place).
