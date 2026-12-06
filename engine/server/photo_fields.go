@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	ws "github.com/onelittlenightmusic/want-spec"
 	types "mywant/engine/types"
 )
 
@@ -53,16 +54,28 @@ type photoTypeSpec struct {
 // photoTypeSpecs are the types that read their photos into fields.
 func (s *Server) photoTypeSpecs() map[string]photoTypeSpec {
 	out := map[string]photoTypeSpec{}
-	wts, err := s.robotWantTypes()
-	if err != nil {
+	if s.wantTypeLoader == nil {
 		return out
 	}
-	for _, t := range wts {
-		raw := t.Labels[photoFieldsLabel]
-		if fields := types.ParsePhotoFields(raw); len(fields) > 0 {
-			about := strings.Join(strings.Fields(t.Labels[photoReadingLabel]), " ")
-			out[t.Name] = photoTypeSpec{About: about, Fields: fields, raw: raw}
+	// Its reading (want-spec ReadingDef), or its photo-* labels as they were
+	// written before (ReadingOf reads either).
+	for _, def := range s.wantTypeLoader.GetAll() {
+		rd := def.ReadingOf()
+		if !rd.Reads(ws.ReadingFromPhoto) || def.Metadata.SystemType {
+			continue
 		}
+		spec := photoTypeSpec{About: rd.About}
+		var raw strings.Builder
+		for _, f := range rd.Fields {
+			spec.Fields = append(spec.Fields, types.PhotoField{Name: f.Name, Words: f.Words, Rule: f.Rule})
+			raw.WriteString(f.Name + "|" + strings.Join(f.Words, ",") + "|" + f.Rule + "\n")
+		}
+		spec.raw = raw.String()
+		if def.Reading == nil {
+			// As the labels say it: the photos read by them are not read again.
+			spec.raw = def.Metadata.Labels[photoFieldsLabel]
+		}
+		out[def.Metadata.Name] = spec
 	}
 	return out
 }

@@ -10,19 +10,21 @@ package server
 // to a murmur is, and its timings notify as they do.
 //
 //	GET  /api/v1/hear/outside              the wants that hear it, the latest heard first
-//	POST /api/v1/wants/{id}/hear-outside  {text, url, from}: handed to that want
+//	POST /api/v1/wants/{id}/hear-outside  {text, url, from, reading}: handed to that want —
+//	                                       POST /api/v1/murmurs (murmurs.go) as it was first written
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/gorilla/mux"
 	mywant "mywant/engine/core"
+
+	"github.com/gorilla/mux"
+	ws "github.com/onelittlenightmusic/want-spec"
 )
 
 // outsideHeardAt is when each want last heard from outside, by id — for the
@@ -45,6 +47,12 @@ type outsideHearer struct {
 	Color string `json:"color,omitempty"`
 	// What it does with what it hears (its type's hearing).
 	Action string `json:"action,omitempty"`
+	// ReadsPhotos: its type reads fields from a photo (its reading), so a
+	// photo shared to it is read into them first (POST …/reading-prompt).
+	ReadsPhotos bool `json:"reads_photos,omitempty"`
+	// Timings: the moments from outside it hears (text, url, photo); none,
+	// every one.
+	Timings []string `json:"timings,omitempty"`
 	// LastHeardAt is when it last heard from outside (RFC3339), if since the
 	// server started.
 	LastHeardAt string `json:"last_heard_at,omitempty"`
@@ -74,6 +82,12 @@ func (s *Server) listOutsideHearers(w http.ResponseWriter, r *http.Request) {
 				h.Icon = def.Metadata.Labels["type-icon"]
 			}
 			_, h.Action = hearingOf(want)
+			h.ReadsPhotos = want.WantTypeDefinition.ReadingOf().Reads(ws.ReadingFromPhoto)
+			for _, hs := range want.GetSpec().Hear {
+				if hs.Type == mywant.HearOutside {
+					h.Timings = append(h.Timings, hs.Timings...)
+				}
+			}
 			if at, ok := outsideHeardAt[h.ID]; ok {
 				h.LastHeardAt = at.Format(time.RFC3339)
 			}
@@ -91,7 +105,8 @@ func (s *Server) listOutsideHearers(w http.ResponseWriter, r *http.Request) {
 	s.JSONResponse(w, http.StatusOK, map[string]any{"wants": out})
 }
 
-// outsideMessage is what is handed to a want from outside.
+// outsideMessage is what is handed to a want from outside, as hear-outside
+// was first written: a Murmur from Outside to the want, said shorter.
 type outsideMessage struct {
 	// Text is what was shared: words, or a link's own text.
 	Text string `json:"text"`
@@ -99,65 +114,42 @@ type outsideMessage struct {
 	URL string `json:"url,omitempty"`
 	// From is where it came from: the app it was shared from ("Safari").
 	From string `json:"from,omitempty"`
+	// Reading is what the phone read from a photo shared — never the photo.
+	Reading *ws.Reading `json:"reading,omitempty"`
+}
+
+// murmur is the message as the Murmur it is.
+func (msg outsideMessage) murmur(wantID string) ws.Murmur {
+	return ws.Murmur{Spec: ws.MurmurSpec{
+		From:    ws.MurmurParty{Kind: ws.MurmurPartyOutside, Name: strings.TrimSpace(msg.From)},
+		To:      &ws.MurmurParty{Kind: ws.MurmurPartyWant, ID: wantID},
+		Text:    msg.Text,
+		URL:     msg.URL,
+		Reading: msg.Reading,
+	}}
 }
 
 // hearFromOutside handles POST /api/v1/wants/{id}/hear-outside: what is handed to a
-// want from off the board. Only a want that hears it (HearOutside) takes it.
+// want from off the board — POST /murmurs, as it was first written. Answers
+// the murmur kept, with its id and the want's beside it as before.
 func (s *Server) hearFromOutside(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodOptions {
 		s.handleOptions(w, r)
 		return
 	}
 	id := mux.Vars(r)["id"]
-	want := s.findWantByIDInAll(id)
-	if want == nil {
-		s.JSONError(w, r, http.StatusNotFound, "want not found", id)
-		return
-	}
-	if !mywant.HearsOutside(want) {
-		s.JSONError(w, r, http.StatusConflict, "this want does not hear from outside",
-			fmt.Sprintf("add {type: %s} to its spec.hear", mywant.HearOutside))
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 	var msg outsideMessage
 	if err := json.NewDecoder(r.Body).Decode(&msg); err != nil {
 		s.JSONError(w, r, http.StatusBadRequest, "invalid body", err.Error())
 		return
 	}
-	msg.Text, msg.URL, msg.From = strings.TrimSpace(msg.Text), strings.TrimSpace(msg.URL), strings.TrimSpace(msg.From)
-	if msg.Text == "" && msg.URL == "" {
-		s.JSONError(w, r, http.StatusBadRequest, "nothing to hear", "text or url is required")
+	kept, code, why := s.sayFromOutside(msg.murmur(id))
+	if code != 0 {
+		s.JSONError(w, r, code, why, id)
 		return
 	}
-	m := outsideMurmur(msg, time.Now())
-	s.hearOutside(want, m)
-	s.JSONResponse(w, http.StatusAccepted, map[string]any{"murmur_id": m.MurmurID, "want_id": want.Metadata.ID})
-}
-
-// outsideMurmur is what came from outside as a murmur heard: said by
-// "outside", named by where it came from, its text the words and the link.
-func outsideMurmur(msg outsideMessage, now time.Time) mywant.HeardMurmur {
-	from := msg.From
-	if from == "" {
-		from = "外から"
-	}
-	text := msg.Text
-	if msg.URL != "" && !strings.Contains(text, msg.URL) {
-		text = strings.TrimSpace(text + "\n" + msg.URL)
-	}
-	fields := map[string]any{"text": msg.Text, "from": msg.From}
-	if msg.URL != "" {
-		fields["url"] = msg.URL
-	}
-	return mywant.HeardMurmur{
-		MurmurID: fmt.Sprintf("outside-%d", now.UnixNano()),
-		FromName: from,
-		FromType: mywant.OutsideSpeakerType,
-		Text:     text,
-		Fields:   fields,
-		At:       now,
-	}
+	s.JSONResponse(w, http.StatusAccepted, map[string]any{"murmur_id": kept.Metadata.ID, "want_id": kept.Spec.To.ID, "murmur": kept})
 }
 
 // hearOutside hands the murmur to the want, tells the pages it heard (a
@@ -168,6 +160,7 @@ func (s *Server) hearOutside(want *mywant.Want, m mywant.HeardMurmur) {
 	outsideHeardAt[id] = m.At
 	outsideHeardMu.Unlock()
 	mywant.DeliverHeard(id, m)
+	murmurHeard(m.MurmurID, ws.MurmurHearing{WantID: id, WantName: want.Metadata.Name, At: time.Now().Format(time.RFC3339)})
 	broadcastSSE(converseEvent, wantConverse{From: mywant.OutsideSpeakerType, To: id, MurmurID: m.MurmurID, At: m.At.Format(time.RFC3339)})
 	go s.answerHeard(id, m)
 }

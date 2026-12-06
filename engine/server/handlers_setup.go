@@ -46,6 +46,8 @@ func (s *Server) setupRoutes() {
 	wants.HandleFunc("/{id}/hear", s.hearWant).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/{id}/hear-candidates", s.hearCandidates).Methods("GET", "OPTIONS")
 	wants.HandleFunc("/{id}/hear-outside", s.hearFromOutside).Methods("POST", "OPTIONS")
+	wants.HandleFunc("/{id}/reading-prompt", s.readingPrompt).Methods("POST", "OPTIONS")
+	wants.HandleFunc("/{id}/murmurs", s.listWantMurmurs).Methods("GET", "OPTIONS")
 	wants.HandleFunc("/{id}/voice-event", s.wantVoiceEvent).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/{id}/tile.png", s.getTileImage).Methods("GET", "HEAD", "OPTIONS")
 	wants.HandleFunc("/{id}/tile.png", s.putTileImage).Methods("PUT")
@@ -612,6 +614,9 @@ func (s *Server) setupRoutes() {
 	api.HandleFunc("/notices/{id}/rate", s.rateNotice).Methods("POST", "OPTIONS")
 	api.HandleFunc("/converse", s.listConverses).Methods("GET", "OPTIONS")
 	api.HandleFunc("/hear/outside", s.listOutsideHearers).Methods("GET", "OPTIONS")
+	api.HandleFunc("/murmurs", s.listMurmurs).Methods("GET", "OPTIONS")
+	api.HandleFunc("/murmurs", s.postMurmur).Methods("POST")
+	api.HandleFunc("/murmurs/{id}", s.getMurmur).Methods("GET", "OPTIONS")
 	api.HandleFunc("/openapi.yaml", s.getOpenAPI).Methods("GET")
 	api.HandleFunc("/notices/{id}/mute", s.muteNotice).Methods("POST", "OPTIONS")
 

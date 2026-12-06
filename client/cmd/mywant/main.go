@@ -46,6 +46,7 @@ func main() {
 	rootCmd.AddCommand(commands.RecipesCmd)
 	rootCmd.AddCommand(commands.ConstCmd)
 	rootCmd.AddCommand(commands.PlansCmd)
+	rootCmd.AddCommand(commands.MurmursCmd)
 	rootCmd.AddCommand(commands.ActsCmd)
 	rootCmd.AddCommand(commands.StoryCmd)
 	rootCmd.AddCommand(commands.PatternsCmd)

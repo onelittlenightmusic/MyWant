@@ -13,8 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gorilla/mux"
+	ws "github.com/onelittlenightmusic/want-spec"
 	mywant "mywant/engine/core"
+
+	"github.com/gorilla/mux"
 )
 
 // Wants hearing each other (core/want_hear.go): a want's murmur reaches the
@@ -48,6 +50,7 @@ func (s *Server) hearMurmur(src *mywant.Want, murmurID, text string, out mywant.
 	}
 	wants := s.globalBuilder.GetWants()
 	srcType := src.Metadata.Type
+	keepMurmur(timingMurmur(src, murmurID, text, out, labels))
 	for _, w := range wants {
 		// A system want too (the robot, asking the person) — when it was
 		// given something to hear.
@@ -67,6 +70,7 @@ func (s *Server) hearMurmur(src *mywant.Want, murmurID, text string, out mywant.
 				Change: out.Change, Advice: out.Advice,
 			}
 			mywant.DeliverHeard(w.Metadata.ID, m)
+			murmurHeard(murmurID, ws.MurmurHearing{WantID: w.Metadata.ID, WantName: w.Metadata.Name, At: time.Now().Format(time.RFC3339)})
 			c := wantConverse{From: src.Metadata.ID, To: w.Metadata.ID, MurmurID: murmurID, At: time.Now().Format(time.RFC3339)}
 			noteConverse(c)
 			broadcastSSE(converseEvent, c)
@@ -253,7 +257,16 @@ func (s *Server) proposeToPerson(w *mywant.Want, p mywant.Proposal) {
 // labels saying why: it heard (reason), whose murmur (reply_to, from_want_id).
 // Not handed on to the wants that hear the hearer: a conversation is the two.
 func (s *Server) noteReply(w *mywant.Want, m mywant.HeardMurmur, line string) {
-	if s.notifications == nil || line == "" {
+	if line == "" {
+		return
+	}
+	// Said on the board, an answer to the one heard (a Murmur of its own).
+	reply := keepMurmur(ws.Murmur{
+		Metadata: ws.MurmurMetadata{Labels: map[string]string{ws.MurmurLabelReason: ws.MurmurReasonHeard}},
+		Spec:     ws.MurmurSpec{From: wantParty(w), Text: line, ReplyTo: m.MurmurID},
+	})
+	murmurAnswered(m.MurmurID, w.Metadata.ID, reply.Metadata.ID)
+	if s.notifications == nil {
 		return
 	}
 	_ = s.notifications.Record(NotificationEntry{

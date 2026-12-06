@@ -26,6 +26,7 @@ var resourceKinds = map[string]string{
 	"wants": "Want", "want-types": "WantType", "recipes": "Recipe", "things": "Thing",
 	"agents": "Agent", "capabilities": "Capability", "constellations": "Constellation",
 	"characters": "Character", "character-skills": "CharacterSkill", "plans": "Plan", "acts": "Act",
+	"murmurs": "Murmur",
 }
 
 // OpenAPI is the routes as an OpenAPI 3 document (YAML).

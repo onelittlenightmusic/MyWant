@@ -39,6 +39,28 @@ func HearsOutside(w *Want) bool {
 	return false
 }
 
+// HearsOutsideAt says whether a want hears a murmur from off the board at
+// these timings (what it holds: text, url, photo): an any-outside entry that
+// names none of them hears every one.
+func HearsOutsideAt(w *Want, timings []string) bool {
+	for _, h := range w.GetSpec().Hear {
+		if h.Type != HearOutside {
+			continue
+		}
+		if len(h.Timings) == 0 {
+			return true
+		}
+		for _, l := range h.Timings {
+			for _, t := range timings {
+				if l == t {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // HeardMurmur is one murmur a want heard.
 type HeardMurmur struct {
 	// MurmurID is the murmur's own id (its notice's), the same everywhere it
@@ -61,6 +83,9 @@ type HeardMurmur struct {
 	// Meaning: what Hear was asked to find in it ("when", "where", …), each
 	// with how likely each candidate is — its labels' when it has them.
 	Meaning map[string]HeardChoice `json:"meaning,omitempty"`
+	// Reading: what was read from a photo (or words) it carried — its words,
+	// what its file says, and the fields the hearer's type read from them.
+	Reading *want_spec.Reading `json:"reading,omitempty"`
 }
 
 // HeardChoice is what a murmur says for one thing asked of it: the likeliest
