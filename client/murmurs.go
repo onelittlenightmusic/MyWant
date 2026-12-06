@@ -4,8 +4,12 @@ package client
 // Murmur.
 
 import (
+	"bufio"
+	"encoding/json"
+	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	ws "github.com/onelittlenightmusic/want-spec"
 )
@@ -18,8 +22,7 @@ type MurmurQuery struct {
 	Limit    int
 }
 
-// ListMurmurs is the murmurs said, newest first.
-func (c *Client) ListMurmurs(q MurmurQuery) ([]ws.Murmur, error) {
+func (q MurmurQuery) values() url.Values {
 	v := url.Values{}
 	for k, s := range map[string]string{"from": q.From, "to": q.To, "type": q.Type, "timing": q.Timing, "since": q.Since, "as": q.As} {
 		if s != "" {
@@ -29,6 +32,12 @@ func (c *Client) ListMurmurs(q MurmurQuery) ([]ws.Murmur, error) {
 	if q.Limit > 0 {
 		v.Set("limit", strconv.Itoa(q.Limit))
 	}
+	return v
+}
+
+// ListMurmurs is the murmurs said, newest first.
+func (c *Client) ListMurmurs(q MurmurQuery) ([]ws.Murmur, error) {
+	v := q.values()
 	path := "/api/v1/murmurs"
 	if q.Want != "" {
 		path = "/api/v1/wants/" + url.PathEscape(q.Want) + "/murmurs"
@@ -52,12 +61,45 @@ func (c *Client) GetMurmur(id string) (*ws.Murmur, error) {
 	return &out, nil
 }
 
-// SayMurmur says a murmur from outside (from Outside, to a want or every want
+// CreateMurmur says a murmur from outside (from Outside, to a want or every want
 // that hears from outside); the murmur as the server kept it.
-func (c *Client) SayMurmur(m *ws.Murmur) (*ws.Murmur, error) {
+func (c *Client) CreateMurmur(m *ws.Murmur) (*ws.Murmur, error) {
 	var out ws.Murmur
 	if err := c.Request("POST", "/api/v1/murmurs", m, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
+}
+
+// WatchMurmurs hands each murmur said from now on that q asks for (its From,
+// To, Type, Timing — GET /api/v1/murmurs?watch=true), until the stream ends
+// or seen returns false.
+func (c *Client) WatchMurmurs(q MurmurQuery, seen func(ws.Murmur) bool) error {
+	v := q.values()
+	v.Del("limit")
+	v.Del("since")
+	v.Set("watch", "true")
+	stream := *c
+	stream.HTTPClient = &http.Client{} // no timeout: it stays open
+	resp, err := stream.doRequest("GET", "/api/v1/murmurs?"+v.Encode(), nil, "application/json")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64<<10), 4<<20)
+	for sc.Scan() {
+		data, ok := strings.CutPrefix(sc.Text(), "data: ")
+		if !ok {
+			continue
+		}
+		var m ws.Murmur
+		if json.Unmarshal([]byte(data), &m) != nil {
+			continue
+		}
+		if !seen(m) {
+			return nil
+		}
+	}
+	return sc.Err()
 }

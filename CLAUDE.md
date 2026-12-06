@@ -78,9 +78,9 @@ make release                                        # Build CLI only
 # Labels: every object type has them (want-spec) — plans/acts, recipes, agents, capabilities, constellations too
 
 # Murmurs (want-spec Murmur): what is said on the board — timings, answers to what was heard, what came from outside
-./bin/mywant murmurs list [--from X|--to X|--type T|--timing t|--want ID --as speaker|hearer] [-o yaml]
+./bin/mywant murmurs list [--from X|--to X|-t T|--timing t] [-w] [-o yaml]   # -w: each new one as it is said
 ./bin/mywant murmurs get <id>                        # YAML
-./bin/mywant murmurs say --to <want-id> --text "…"  # from Outside (POST /api/v1/murmurs)
+./bin/mywant murmurs create --to <want> --text "…"  # or -f murmur.yaml|- (alias say); from Outside (POST /api/v1/murmurs)
 
 # System
 ./bin/mywant types/agents/capabilities list
