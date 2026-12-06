@@ -857,6 +857,7 @@ func (s *Server) listWantTypes(w http.ResponseWriter, r *http.Request) {
 	}
 
 	defs := s.wantTypeLoader.GetAll()
+	colors := wantTypeColors(defs)
 	res := make([]map[string]any, len(defs))
 	for i, d := range defs {
 		// Distinct parameter subtypes — lets the client filter want types by the
@@ -900,6 +901,8 @@ func (s *Server) listWantTypes(w http.ResponseWriter, r *http.Request) {
 			"name":     d.Metadata.Name,
 			"title":    d.Metadata.Title,
 			"category": d.Metadata.Category,
+			// The colour its block is filled with (want_type_color.go).
+			"color": colors[d.Metadata.Name],
 			"pattern":  d.Metadata.Pattern,
 			// "version" is the author's hand-written metadata.version and is
 			// kept for compatibility; "source" carries the version derived from

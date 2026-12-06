@@ -41,6 +41,8 @@ type outsideHearer struct {
 	Category string `json:"category,omitempty"`
 	// Icon is its type's glyph (a lucide name, its type-icon label), if named.
 	Icon string `json:"icon,omitempty"`
+	// Color is its type's block colour, the board's tile's (want_type_color.go).
+	Color string `json:"color,omitempty"`
 	// What it does with what it hears (its type's hearing).
 	Action string `json:"action,omitempty"`
 	// LastHeardAt is when it last heard from outside (RFC3339), if since the
@@ -56,12 +58,16 @@ func (s *Server) listOutsideHearers(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []outsideHearer{}
 	if s.globalBuilder != nil {
+		var colors map[string]string
+		if s.wantTypeLoader != nil {
+			colors = wantTypeColors(s.wantTypeLoader.GetAll())
+		}
 		outsideHeardMu.Lock()
 		for _, want := range s.globalBuilder.GetWants() {
 			if !mywant.HearsOutside(want) {
 				continue
 			}
-			h := outsideHearer{ID: want.Metadata.ID, Name: want.Metadata.Name, Type: want.Metadata.Type}
+			h := outsideHearer{ID: want.Metadata.ID, Name: want.Metadata.Name, Type: want.Metadata.Type, Color: colors[want.Metadata.Type]}
 			if def := want.WantTypeDefinition; def != nil {
 				h.Title = def.Metadata.Title
 				h.Category = def.Metadata.Category
