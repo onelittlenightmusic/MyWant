@@ -214,20 +214,30 @@ func (s *Server) boardWantsReallyChanged(h *boardChangeHub, wants map[string]boo
 	if s.globalBuilder == nil {
 		return wants
 	}
+	// Each want's hash first, with the hub let go: the builder's lock is
+	// taken here, and its reconcile — holding it — adds to the hub (a want's
+	// status set), so taking the builder's under the hub's waits for ever
+	// (2026-12-06: every want read hung).
+	hashes := map[string]string{} // "" — gone
+	for id := range wants {
+		if want, _, found := s.globalBuilder.FindWantByID(id); found {
+			hashes[id] = mywant.CalculateWantHash(want)
+		} else {
+			hashes[id] = ""
+		}
+	}
 	out := map[string]bool{}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.told == nil {
 		h.told = map[string]string{}
 	}
-	for id := range wants {
-		want, _, found := s.globalBuilder.FindWantByID(id)
-		if !found {
+	for id, hash := range hashes {
+		if hash == "" {
 			delete(h.told, id)
 			out[id] = true
 			continue
 		}
-		hash := mywant.CalculateWantHash(want)
 		if h.told[id] == hash {
 			continue
 		}
