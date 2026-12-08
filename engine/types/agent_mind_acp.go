@@ -317,6 +317,7 @@ func acpSay(want *Want, self, text string) {
 		"text":       text,
 		"timestamp":  time.Now().Format(time.RFC3339),
 		"channel_id": acpChannel,
+		"own":        true,
 	}
 	messages = append(messages, msg)
 	if len(messages) > 20 {

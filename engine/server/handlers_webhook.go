@@ -72,15 +72,17 @@ func (s *Server) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 			Text:      text,
 			Timestamp: time.Now().Format(time.RFC3339),
 			Character: character,
+			// A person's chat holds what they say; a mind's, what is said to it.
+			Own: want.Metadata.Type == "character_chat" && !chatHasMind(want),
 		}, ccStateCfg)
 		if want.Metadata.Type == "character_chat" {
 			speaker := characterIDForChatWant(want)
 			// A character with a mind is spoken to, not speaking: what comes in
 			// is said by whoever typed it (their character, when known) and
 			// the mind's answer is the character's own (agent_mind_acp.go).
-			if c, ok := mywant.GetCharacter(speaker); ok && c.Mind != nil && c.Mind.Agent != "" {
+			if chatHasMind(want) {
 				speaker = ""
-				if character != "" && character != c.ID {
+				if character != "" && character != characterIDForChatWant(want) {
 					speaker = character
 				}
 			}
@@ -361,4 +363,11 @@ func (s *Server) listWebhookEndpoints(w http.ResponseWriter, r *http.Request) {
 		"endpoints": endpoints,
 		"count":     len(endpoints),
 	})
+}
+
+// chatHasMind: a character's chat whose character has a mind (an agent that
+// answers what is said to them).
+func chatHasMind(want *mywant.Want) bool {
+	c, ok := mywant.GetCharacter(characterIDForChatWant(want))
+	return ok && c.Mind != nil && c.Mind.Agent != ""
 }

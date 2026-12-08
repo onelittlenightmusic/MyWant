@@ -223,6 +223,7 @@ func (s *Server) appendToCharacterChat(characterID, text string) {
 		return
 	}
 	storeWebhookMessage(want, webhookMessage{
+		Own:       true,
 		Sender:    characterID,
 		Text:      text,
 		Timestamp: time.Now().Format(time.RFC3339),

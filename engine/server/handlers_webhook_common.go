@@ -8,6 +8,10 @@ import (
 
 // webhookMessage represents a parsed incoming webhook message from any platform.
 type webhookMessage struct {
+	// Own: said by the character whose chat this is (a person's own words, a
+	// mind's answer) — not said to them. Only these are murmured as theirs
+	// (character_chat's new_message timing: if cc_latest_message.own).
+	Own       bool   `json:"own,omitempty"`
 	Sender    string `json:"sender"`
 	Text      string `json:"text"`
 	Timestamp string `json:"timestamp"`
@@ -49,6 +53,9 @@ func storeWebhookMessage(want *mywant.Want, msg webhookMessage, cfg webhookState
 	}
 	if msg.Character != "" {
 		msgMap["character"] = msg.Character
+	}
+	if msg.Own {
+		msgMap["own"] = true
 	}
 	messages = append(messages, msgMap)
 	if len(messages) > 20 {

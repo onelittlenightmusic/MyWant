@@ -46,6 +46,9 @@ wantType:
       description: メッセージが増えたとき
       icon: message-circle
       onIncrease: cc_message_count
+      # Only what the character itself said (a person's words, a mind's
+      # answer) — not what was said to it.
+      if: cc_latest_message.own
       murmur: true
       notify: false
 
