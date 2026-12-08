@@ -124,3 +124,53 @@ wantType:
     persistent: false
     initialValue: 50
     label: current
+
+  # A mind's (CharacterMind: the agent its mouth requires, e.g.
+  # mind_claude_code) — none of these move for a person.
+  - name: mind_status
+    description: What its mind is doing — idle, thinking, waiting (asking leave), failed
+    type: string
+    persistent: true
+    initialValue: ""
+    label: current
+
+  - name: mind_doing
+    description: What its mind is at now (the tool it is using), while thinking
+    type: string
+    persistent: false
+    initialValue: ""
+    label: current
+
+  - name: mind_waiting
+    description: "What its mind asks leave for: {title, options [{id, name, kind}], at}; answered by mind_decision"
+    type: object
+    persistent: true
+    label: current
+
+  - name: mind_decision
+    description: The answer to mind_waiting — an option's id, or cancel
+    type: string
+    persistent: false
+    initialValue: ""
+    label: current
+
+  - name: mind_answered
+    description: How many messages its mind has taken (cc_message_count when it took the last)
+    type: int
+    persistent: true
+    initialValue: 0
+    label: current
+
+  - name: last_error
+    description: Why its mind last failed
+    type: string
+    persistent: false
+    initialValue: ""
+    label: current
+
+  - name: cc_activity
+    description: What its mind has been doing, newest last (the tools it used, what it asked leave for)
+    type: array
+    persistent: true
+    initialValue: []
+    label: current

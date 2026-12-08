@@ -103,13 +103,20 @@ func (s *Server) getAttention(w http.ResponseWriter, r *http.Request) {
 	paused := mywant.IsGloballyPaused()
 	held := map[string]bool{}
 	for _, want := range s.globalBuilder.GetAllWantStates() {
-		if want.Metadata.IsSystemWant && want.Metadata.Name != "robot" {
+		// A character's mouth is a system want, but its mind asking leave
+		// (mind_waiting, types/agent_mind_acp.go) waits on a person as an
+		// approval does.
+		asking := mindAsking(want)
+		if want.Metadata.IsSystemWant && want.Metadata.Name != "robot" && asking == "" {
 			continue
 		}
 		id := want.Metadata.ID
 		title := want.Metadata.Name
 		status := want.GetStatus()
 		pending := strings.TrimSpace(mywant.GetCurrent(want, "pending_command", ""))
+		if pending == "" {
+			pending = asking
+		}
 		switch {
 		case pending != "" || status == mywant.WantStatusWaitingUserAction:
 			items = append(items, AttentionItem{
@@ -176,4 +183,14 @@ func forgetAlertsNotIn(held map[string]bool) {
 			delete(alertSince, id)
 		}
 	}
+}
+
+// mindAsking is what a character's mind asks leave for (its mouth's
+// mind_waiting title), or "" when it asks nothing.
+func mindAsking(want *mywant.Want) string {
+	w, _ := mywant.GetCurrent(want, "mind_waiting", map[string]any(nil))["title"].(string)
+	if w == "" && mywant.GetCurrent(want, "mind_waiting", map[string]any(nil)) != nil {
+		return "?"
+	}
+	return w
 }

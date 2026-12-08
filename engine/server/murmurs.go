@@ -433,7 +433,31 @@ func (s *Server) sayFromOutside(m ws.Murmur) (ws.Murmur, int, string) {
 		m.Spec.Timings = outsideTimings(m.Spec)
 	}
 	var hearers []*mywant.Want
-	if m.Spec.To != nil && m.Spec.To.ID != "" {
+	if m.Spec.To != nil && m.Spec.To.Kind == ws.MurmurPartyCharacter {
+		// Said to a character: put in their mouth (their chat want), which
+		// holds what is said to them — and, a mind's, answers it.
+		c, ok := mywant.GetCharacter(m.Spec.To.ID)
+		if !ok {
+			return m, http.StatusNotFound, "character not found: " + m.Spec.To.ID
+		}
+		mouth := s.findWantByIDOrName(characterChatWantName(c.ID))
+		if c.ID == robotCharacterID {
+			mouth = s.findWantByIDOrName(robotWantName)
+		}
+		if mouth == nil {
+			return m, http.StatusConflict, "this character has no mouth yet: " + c.ID
+		}
+		text := m.Spec.Text
+		if m.Spec.URL != "" {
+			text = strings.TrimSpace(text + "\n" + m.Spec.URL)
+		}
+		sender := m.Spec.From.Name
+		if sender == "" {
+			sender = "outside"
+		}
+		storeWebhookMessage(mouth, webhookMessage{Sender: sender, Text: text, Timestamp: time.Now().Format(time.RFC3339)}, ccStateCfg)
+		m.Spec.To = &ws.MurmurParty{Kind: ws.MurmurPartyCharacter, ID: c.ID, Name: c.Name}
+	} else if m.Spec.To != nil && m.Spec.To.ID != "" {
 		want := s.findWantByIDInAll(m.Spec.To.ID)
 		if want == nil {
 			return m, http.StatusNotFound, "want not found: " + m.Spec.To.ID

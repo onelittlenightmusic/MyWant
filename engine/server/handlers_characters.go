@@ -62,6 +62,10 @@ func (s *Server) createCharacter(w http.ResponseWriter, r *http.Request) {
 		s.JSONError(w, r, http.StatusBadRequest, "name is required", "")
 		return
 	}
+	if c.Mind != nil && c.Mind.Agent != "" && !s.isMindAgent(c.Mind.Agent) {
+		s.JSONError(w, r, http.StatusBadRequest, "not a mind", c.Mind.Agent+" is no capability labelled mind (mywant capabilities list)")
+		return
+	}
 	created := mywant.AddCharacter(c)
 	// A character arrives with a mouth. Made here rather than left for the next
 	// restart so somebody can be talked to the moment they exist.
@@ -736,4 +740,11 @@ func (s *Server) importCharacters(w http.ResponseWriter, r *http.Request) {
 		go broadcastSSE("character_changed", added.ID)
 	}
 	s.JSONResponse(w, http.StatusOK, map[string]any{"imported": ids})
+}
+
+// isMindAgent: a capability that says it can be a character's mind (its
+// label mind) — what a character's mind is chosen from.
+func (s *Server) isMindAgent(name string) bool {
+	c, ok := s.agentRegistry.GetCapability(name)
+	return ok && c.Labels["mind"] != ""
 }

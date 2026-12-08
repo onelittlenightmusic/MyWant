@@ -110,6 +110,11 @@ type Character struct {
 	// CharacterStandardTimings) unless one here is named the same. Owned by
 	// SetTimings (POST /characters/apply).
 	Timings []TimingDef `yaml:"timings,omitempty" json:"timings,omitempty"`
+	// Mind is what answers what is said to this character: an agent its mouth
+	// (its chat want) requires, chosen when the character is made. None: a
+	// person — the plain chat, answering nothing. The robot's is the robot
+	// want, whatever this says.
+	Mind *CharacterMind `yaml:"mind,omitempty" json:"mind,omitempty"`
 }
 
 // CharacterDisplay carries one person's look-and-feel choices.
@@ -930,6 +935,14 @@ func SetCharacterCanvasBg(characterID, url string) bool {
 		return true
 	}
 	return false
+}
+
+// CharacterMind is a character's mind: the capability its mouth requires —
+// one an agent gives (mind_claude_code: Claude Code over ACP) — and what that
+// agent is to be started with (its cwd, its mode, …), read by the agent.
+type CharacterMind struct {
+	Agent  string         `yaml:"agent" json:"agent"`
+	Params map[string]any `yaml:"params,omitempty" json:"params,omitempty"`
 }
 
 func SetCharacterDisplay(characterID string, d CharacterDisplay) (*Character, bool) {

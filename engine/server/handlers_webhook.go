@@ -75,8 +75,19 @@ func (s *Server) receiveWebhook(w http.ResponseWriter, r *http.Request) {
 		}, ccStateCfg)
 		if want.Metadata.Type == "character_chat" {
 			speaker := characterIDForChatWant(want)
-			recordSpeech(speaker, text, "chat")
-			s.forwardToRobotIfAddressed(speaker, text)
+			// A character with a mind is spoken to, not speaking: what comes in
+			// is said by whoever typed it (their character, when known) and
+			// the mind's answer is the character's own (agent_mind_acp.go).
+			if c, ok := mywant.GetCharacter(speaker); ok && c.Mind != nil && c.Mind.Agent != "" {
+				speaker = ""
+				if character != "" && character != c.ID {
+					speaker = character
+				}
+			}
+			if speaker != "" {
+				recordSpeech(speaker, text, "chat")
+				s.forwardToRobotIfAddressed(speaker, text)
+			}
 		}
 		log.Printf("[CC-WEBHOOK] Received request for want %s: %s\n", wantID, text)
 		s.JSONResponse(w, http.StatusOK, map[string]string{"status": "received"})

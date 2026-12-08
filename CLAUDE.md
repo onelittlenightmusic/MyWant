@@ -82,6 +82,12 @@ make release                                        # Build CLI only
 ./bin/mywant murmurs get <id>                        # YAML
 ./bin/mywant murmurs create --to <want> --text "…"  # or -f murmur.yaml|- (alias say); from Outside (POST /api/v1/murmurs)
 
+# Characters and their minds: what answers what is said to a character — an agent its mouth requires, chosen when it is made
+./bin/mywant characters list|get|create|delete
+./bin/mywant characters minds                        # capabilities labelled mind (mind_claude_code: Claude Code over ACP)
+./bin/mywant characters create --name X --mind mind_claude_code --param cwd=~/work/repo   # the agent runs with MYWANT_CHARACTER=<its id>
+# A mind asking leave waits in its mouth's state (mind_waiting); answer it: mywant state set chat-<id> mind_decision <option id|cancel>
+
 # System
 ./bin/mywant types/agents/capabilities list
 ./bin/mywant logs

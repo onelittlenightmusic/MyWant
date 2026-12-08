@@ -1,0 +1,189 @@
+package commands
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/spf13/cobra"
+
+	"mywant/client"
+)
+
+// CharactersCmd is the characters: who is on the board, and what answers for
+// each (their mind — an agent, chosen when they are made).
+var CharactersCmd = &cobra.Command{
+	Use:     "characters",
+	Aliases: []string{"character", "chars"},
+	Short:   "Characters and their minds — who answers what is said to them",
+	Long: `A character is a face and a mouth. What answers what is said to them is
+their mind: an agent their mouth requires, chosen when they are made — a
+capability labelled mind (mywant characters minds), e.g. mind_claude_code,
+Claude Code over the Agent Client Protocol. A character with none is a person:
+what is said to them is kept, and nobody answers.`,
+}
+
+// findCharacter is a character's id from its id or its name.
+func findCharacter(c *client.Client, ref string) client.Character {
+	all, err := c.ListCharacters()
+	if err != nil {
+		exitErr("listing characters", err)
+	}
+	for _, ch := range all {
+		if ch.ID == ref {
+			return ch
+		}
+	}
+	for _, ch := range all {
+		if strings.EqualFold(ch.Name, ref) {
+			return ch
+		}
+	}
+	exitErr("finding character", fmt.Errorf("no character %q", ref))
+	return client.Character{}
+}
+
+func mindText(m *client.CharacterMind) string {
+	if m == nil || m.Agent == "" {
+		return "-"
+	}
+	return m.Agent
+}
+
+// mindFromFlags is the mind --mind and --param say; nil when --mind is none.
+func mindFromFlags(cmd *cobra.Command, flag string) *client.CharacterMind {
+	t, _ := cmd.Flags().GetString(flag)
+	if t == "" {
+		return nil
+	}
+	m := &client.CharacterMind{Agent: t}
+	params, _ := cmd.Flags().GetStringArray("param")
+	for _, kv := range params {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || k == "" {
+			exitErr("reading --param", fmt.Errorf("%q is not key=value", kv))
+		}
+		if m.Params == nil {
+			m.Params = map[string]any{}
+		}
+		m.Params[k] = v
+	}
+	return m
+}
+
+var charactersListCmd = &cobra.Command{
+	Use:     "list",
+	Aliases: []string{"l", "ls"},
+	Short:   "List characters and their minds",
+	Args:    cobra.NoArgs,
+	Run: func(cmd *cobra.Command, args []string) {
+		all, err := memoClient().ListCharacters()
+		if err != nil {
+			exitErr("listing characters", err)
+		}
+		if listOutput(cmd) {
+			printDoc(cmd, map[string]any{"characters": all})
+			return
+		}
+		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(w, "ID\tNAME\tAVATAR\tMIND")
+		for _, ch := range all {
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", ch.ID, ch.Name, orDash(ch.Avatar), mindText(ch.Mind))
+		}
+		w.Flush()
+	},
+}
+
+var charactersGetCmd = &cobra.Command{
+	Use:     "get <name-or-id>",
+	Aliases: []string{"g"},
+	Short:   "Show a character",
+	Args:    cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		c := memoClient()
+		ch, err := c.GetCharacter(findCharacter(c, args[0]).ID)
+		if err != nil {
+			exitErr("getting character", err)
+		}
+		printDoc(cmd, ch)
+	},
+}
+
+var charactersCreateCmd = &cobra.Command{
+	Use:     "create --name <name> [--avatar 🧙] [--color #6366f1] [--mind <mind> --param k=v ...]",
+	Aliases: []string{"c"},
+	Short:   "Make a character, with a mind when given",
+	Long: `Make a character. --mind gives them one (mywant characters minds) — it is
+theirs for good — and --param what it is started with:
+
+  mywant characters create --name Coder --avatar 🤖 --mind mind_claude_code \
+    --param cwd=~/work/repo [--param mode=default]
+
+An ACP mind's params: command (the agent to start), cwd, mode (the agent's
+session mode; default asks leave before it changes or runs anything).`,
+	Args:    cobra.NoArgs,
+	Run: func(cmd *cobra.Command, args []string) {
+		name, _ := cmd.Flags().GetString("name")
+		if name == "" {
+			exitErr("making character", fmt.Errorf("--name is required"))
+		}
+		avatar, _ := cmd.Flags().GetString("avatar")
+		color, _ := cmd.Flags().GetString("color")
+		ch, err := memoClient().CreateCharacter(client.Character{Name: name, Avatar: avatar, Color: color, Mind: mindFromFlags(cmd, "mind")})
+		if err != nil {
+			exitErr("making character", err)
+		}
+		if listOutput(cmd) {
+			printDoc(cmd, ch)
+			return
+		}
+		fmt.Printf("%s\t%s\t%s\n", ch.ID, ch.Name, mindText(ch.Mind))
+	},
+}
+
+var charactersMindsCmd = &cobra.Command{
+	Use:   "minds",
+	Short: "List what a character's mind can be (the capabilities labelled mind)",
+	Args:  cobra.NoArgs,
+	Run: func(cmd *cobra.Command, args []string) {
+		minds, err := memoClient().ListMinds()
+		if err != nil {
+			exitErr("listing minds", err)
+		}
+		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(w, "MIND\tPROTOCOL\tDESCRIPTION")
+		for _, m := range minds {
+			fmt.Fprintf(w, "%s\t%s\t%s\n", m.Name, m.Labels["mind"], m.Description)
+		}
+		w.Flush()
+	},
+}
+
+var charactersDeleteCmd = &cobra.Command{
+	Use:     "delete <name-or-id>",
+	Aliases: []string{"d", "rm"},
+	Short:   "Remove a character",
+	Args:    cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		c := memoClient()
+		ch := findCharacter(c, args[0])
+		if err := c.DeleteCharacter(ch.ID); err != nil {
+			exitErr("removing character", err)
+		}
+		fmt.Printf("%s removed\n", ch.Name)
+	},
+}
+
+func init() {
+	charactersListCmd.Flags().StringP("output", "o", "", "yaml or json: the documents, not the table")
+	charactersGetCmd.Flags().StringP("output", "o", "yaml", "yaml or json")
+	cf := charactersCreateCmd.Flags()
+	cf.String("name", "", "The character's name")
+	cf.String("avatar", "", "An emoji")
+	cf.String("color", "", "A hex colour")
+	cf.String("mind", "", "Its mind, for good (mywant characters minds)")
+	cf.StringArray("param", nil, "The mind's parameter, key=value (repeatable)")
+	cf.StringP("output", "o", "", "yaml or json: print the character made")
+	CharactersCmd.AddCommand(charactersListCmd, charactersGetCmd, charactersCreateCmd, charactersMindsCmd, charactersDeleteCmd)
+}

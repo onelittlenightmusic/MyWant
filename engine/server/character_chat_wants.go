@@ -125,6 +125,13 @@ func (s *Server) newCharacterChatWant(characterID, wantType string, at map[strin
 			}
 		}
 	}
+	// A mind: the agent that answers for the character, required of its
+	// mouth (want_agent.go starts it with the want). Its own settings stay
+	// on the character (CharacterMind.Params), where the agent reads them.
+	var requires []string
+	if c, ok := mywant.GetCharacter(characterID); ok && c.Mind != nil && c.Mind.Agent != "" && wantType == characterChatWantType {
+		requires = []string{c.Mind.Agent}
+	}
 	labels := map[string]string{canvasLabelNear: characterID}
 	if len(at) == 2 {
 		labels = at
@@ -155,7 +162,7 @@ func (s *Server) newCharacterChatWant(characterID, wantType string, at map[strin
 			// the server's to know, not this call's — see CanvasNearHook.
 			Labels: labels,
 		},
-		Spec: mywant.WantSpec{Params: params},
+		Spec: mywant.WantSpec{Params: params, Requires: requires},
 	}
 }
 
