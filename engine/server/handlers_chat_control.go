@@ -66,6 +66,14 @@ func (s *Server) clearWantChatSession(w http.ResponseWriter, r *http.Request) {
 		s.JSONError(w, r, http.StatusConflict, err.Error(), "")
 		return
 	}
+	// A character's mind (an ACP agent) holds its conversation in its live
+	// session: ended, it starts afresh.
+	if had, err := types.ClearMindSession(want.Metadata.ID); err != nil {
+		s.JSONError(w, r, http.StatusConflict, err.Error(), "")
+		return
+	} else if had {
+		cleared = true
+	}
 	if mywant.GetGoal(want, "session_id", "") != "" || mywant.GetCurrent(want, "session_id", "") != "" {
 		want.SetGoal("session_id", "")
 		want.SetCurrent("session_id", "")

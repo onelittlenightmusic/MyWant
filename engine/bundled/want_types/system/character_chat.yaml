@@ -177,3 +177,10 @@ wantType:
     persistent: true
     initialValue: []
     label: current
+
+  - name: cc_session_resets
+    description: When its mind was made to forget the conversation (the chat's eraser) — the thread shows a break there
+    type: array
+    persistent: true
+    initialValue: []
+    label: current

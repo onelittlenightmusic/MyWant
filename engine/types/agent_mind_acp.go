@@ -260,6 +260,21 @@ func acpSessionFor(want *Want, command, cwd, mode, self string) (*acpSession, er
 	return s, nil
 }
 
+// ClearMindSession makes a character's mind forget the conversation: its
+// session ended, the next message starting a new one (the chat's eraser,
+// DELETE /wants/{id}/chat/session). Not while it is in a turn — the session
+// is in use. Whether there was one to forget.
+func ClearMindSession(wantID string) (bool, error) {
+	if acpBusy(wantID) {
+		return false, fmt.Errorf("the mind is in the middle of a turn; stop it first")
+	}
+	acpMu.Lock()
+	_, had := acpSessions[wantID]
+	acpMu.Unlock()
+	acpDrop(wantID)
+	return had, nil
+}
+
 func acpDrop(wantID string) {
 	acpMu.Lock()
 	s := acpSessions[wantID]
