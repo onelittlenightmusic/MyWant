@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -37,6 +38,9 @@ type summonRequest struct {
 	// URL invites them onto a web page instead of a cell. Only meaningful
 	// alongside Invite — there is nothing to open without a browser.
 	URL string `json:"url,omitempty"`
+	// To names where instead of X/Y: a want or a thing on the board, found as
+	// the robot finds what it points to (robotFindTile) — `mywant-guiex i go`.
+	To string `json:"to,omitempty"`
 }
 
 type summonResponse struct {
@@ -44,6 +48,8 @@ type summonResponse struct {
 	Outcome string  `json:"outcome"`
 	X       float64 `json:"x"`
 	Y       float64 `json:"y"`
+	// To: what was gone to, when it was named.
+	To string `json:"to,omitempty"`
 }
 
 func (s *Server) summonCharacter(w http.ResponseWriter, r *http.Request) {
@@ -57,6 +63,26 @@ func (s *Server) summonCharacter(w http.ResponseWriter, r *http.Request) {
 	if err := DecodeRequest(r, &req); err != nil {
 		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
 		return
+	}
+
+	if to := strings.TrimSpace(req.To); to != "" {
+		found, near, err := s.robotFindTile(to, "")
+		if err != nil {
+			s.JSONError(w, r, http.StatusInternalServerError, "Could not read the board", err.Error())
+			return
+		}
+		if found == nil {
+			detail := to + " is not on the board"
+			if len(near) > robotNearMatches {
+				near = near[:robotNearMatches]
+			}
+			if len(near) > 0 {
+				detail += "; did you mean: " + strings.Join(near, ", ")
+			}
+			s.JSONError(w, r, http.StatusNotFound, "Not on the board", detail)
+			return
+		}
+		req.X, req.Y, req.To = float64(found.x), float64(found.y), found.name
 	}
 
 	// Asking is asking, whether or not anybody is there to hear it yet.
@@ -88,7 +114,7 @@ func (s *Server) summonCharacter(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.moveCharacterTo(id, req.X, req.Y)
-	s.JSONResponse(w, http.StatusOK, summonResponse{Outcome: "moved", X: req.X, Y: req.Y})
+	s.JSONResponse(w, http.StatusOK, summonResponse{Outcome: "moved", X: req.X, Y: req.Y, To: req.To})
 }
 
 // moveCharacterTo puts a character on a cell, and everything that follows from

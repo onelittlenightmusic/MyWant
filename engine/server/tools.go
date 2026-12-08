@@ -1844,19 +1844,56 @@ func (s *Server) robotPoint(args map[string]string) (string, error) {
 	if name == "" {
 		return "", fmt.Errorf("name is required")
 	}
-	tiles, err := s.robotTiles()
+	found, near, err := s.robotFindTile(name, args["id"])
 	if err != nil {
 		return "", err
+	}
+	if found == nil {
+		if w, ok := s.robotArchivedNamed(name); ok {
+			args[robotCardArg] = robotCardValue("want", w.Metadata.ID, w.Metadata.Name)
+			return fmt.Sprintf("%q (%s) is archived — put away, off the board, so there is nowhere to walk to. %s", w.Metadata.Name, w.Metadata.Type, robotAskRestore(w.Metadata.Name)), nil
+		}
+		if len(near) > robotNearMatches {
+			near = near[:robotNearMatches]
+		}
+		if len(near) > 0 {
+			return "", fmt.Errorf("%q is not on the board by that name; did you mean: %s", name, strings.Join(near, ", "))
+		}
+		// Not on the board is no answer by itself: 「戸塚への乗り換え」 stopped
+		// here and read out another want instead.
+		return "", fmt.Errorf("%q is not on the board — a want's parameter need not be: if it was asked for, deploy_want with it", name)
+	}
+	body := bodyFromArgs(args)
+	if err := s.walkBody(body, found.x, found.y); err != nil {
+		return "", fmt.Errorf("could not walk the robot there: %v", err)
+	}
+	if found.id != "" {
+		args[robotCardArg] = robotCardValue(found.cardKind, found.id, found.name)
+	}
+	words := fmt.Sprintf("「%s」はここです (%d, %d)", found.name, found.x, found.y)
+	if err := s.sayBody(body, words, ""); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("The robot is standing on %s and saying: %s", found, words), nil
+}
+
+// robotFindTile is what a name on the board stands for — a thing or a want,
+// by its id when given, its name, part of it, an alias, or a name its
+// constellation puts beside it — with the names it nearly matched. How the
+// robot finds where to point, and how a character finds where to go
+// (POST /characters/{id}/summon with to).
+func (s *Server) robotFindTile(name, id string) (found *robotTile, near []string, err error) {
+	tiles, err := s.robotTiles()
+	if err != nil {
+		return nil, nil, err
 	}
 	loose := func(v string) string {
 		return strings.NewReplacer(" ", "", "-", "", "_", "").Replace(strings.ToLower(v))
 	}
-	var found *robotTile
-	var near []string
 	// By its id when the caller knows which one it means (a want just brought
 	// back or found by its parameters): a route named 「戸塚」 and the station
 	// 戸塚 share a name, and by name the robot walked to the station.
-	if id := strings.TrimSpace(args["id"]); id != "" {
+	if id = strings.TrimSpace(id); id != "" {
 		for i, t := range tiles {
 			if t.id == id {
 				found = &tiles[i]
@@ -1915,33 +1952,7 @@ func (s *Server) robotPoint(args map[string]string) (string, error) {
 			near = append(near, tiles[i].name)
 		}
 	}
-	if found == nil {
-		if w, ok := s.robotArchivedNamed(name); ok {
-			args[robotCardArg] = robotCardValue("want", w.Metadata.ID, w.Metadata.Name)
-			return fmt.Sprintf("%q (%s) is archived — put away, off the board, so there is nowhere to walk to. %s", w.Metadata.Name, w.Metadata.Type, robotAskRestore(w.Metadata.Name)), nil
-		}
-		if len(near) > robotNearMatches {
-			near = near[:robotNearMatches]
-		}
-		if len(near) > 0 {
-			return "", fmt.Errorf("%q is not on the board by that name; did you mean: %s", name, strings.Join(near, ", "))
-		}
-		// Not on the board is no answer by itself: 「戸塚への乗り換え」 stopped
-		// here and read out another want instead.
-		return "", fmt.Errorf("%q is not on the board — a want's parameter need not be: if it was asked for, deploy_want with it", name)
-	}
-	body := bodyFromArgs(args)
-	if err := s.walkBody(body, found.x, found.y); err != nil {
-		return "", fmt.Errorf("could not walk the robot there: %v", err)
-	}
-	if found.id != "" {
-		args[robotCardArg] = robotCardValue(found.cardKind, found.id, found.name)
-	}
-	words := fmt.Sprintf("「%s」はここです (%d, %d)", found.name, found.x, found.y)
-	if err := s.sayBody(body, words, ""); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("The robot is standing on %s and saying: %s", found, words), nil
+	return found, near, nil
 }
 
 // robotWalkRobot stands the robot on a cell — how point shows where something is,

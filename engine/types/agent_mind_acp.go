@@ -162,6 +162,9 @@ type acpSession struct {
 	command string
 	cwd     string
 	mode    string
+	// told: whether it has been told who it is on the board (acpPreamble),
+	// once a session, with the first thing said to it.
+	told bool
 }
 
 var (
@@ -293,6 +296,10 @@ func acpTurn(want *Want, command, cwd, mode, self, text string) {
 		acpFail(want, err)
 		return
 	}
+	if !s.told {
+		s.told = true
+		text = acpPreamble(self) + "\n\n" + text
+	}
 	s.client.begin()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
@@ -306,6 +313,20 @@ func acpTurn(want *Want, command, cwd, mode, self, text string) {
 		acpSay(want, self, answer)
 	}
 	StoreStateMulti(want, map[string]any{"mind_status": ws_idle, "mind_doing": ""})
+}
+
+// acpPreamble tells a session who it is on the board and how it moves there:
+// as its character, with the mywant-guiex skill's `i` commands — not with
+// board_point, which walks the robot.
+func acpPreamble(self string) string {
+	name := self
+	if c, ok := GetCharacter(self); ok && c.Name != "" {
+		name = c.Name
+	}
+	return fmt.Sprintf("（前置き）あなたは MyWant の盤面にいるキャラクター「%s」（ID %s）として話しています。"+
+		"盤面で自分が動いたり話したりするときは mywant-guiex スキルの i 系コマンドを使ってください"+
+		"（i go <名前> で want や場所へ歩く、i say で話す）。あなたは最初からこのキャラクターなので i am は不要です。"+
+		"board_point はロボットを歩かせる道具なので、自分が行くのには使わないでください。返事は短く。", name, self)
 }
 
 func acpFail(want *Want, err error) {
