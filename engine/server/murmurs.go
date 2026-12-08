@@ -33,7 +33,6 @@ import (
 
 	"github.com/gorilla/mux"
 	ws "github.com/onelittlenightmusic/want-spec"
-	"gopkg.in/yaml.v3"
 
 	mywant "mywant/engine/core"
 	types "mywant/engine/types"
@@ -398,7 +397,7 @@ func (s *Server) postMurmur(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var m ws.Murmur
-	if err := yaml.Unmarshal(body, &m); err != nil {
+	if err := unmarshalDoc(body, &m); err != nil {
 		s.JSONError(w, r, http.StatusBadRequest, "invalid murmur", err.Error())
 		return
 	}

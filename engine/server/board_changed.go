@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	mywant "mywant/engine/core"
 
+	want_spec "github.com/onelittlenightmusic/want-spec"
+
 	"sort"
 	"sync"
 	"time"
@@ -73,6 +75,11 @@ func (s *Server) boardChangeData(ids []string) ([]wantAPIResponse, map[string]st
 			continue
 		}
 		resp := s.buildWantAPIResponse(want, false)
+		// A want handed alone, as GET /wants/{id} hands it: its apiVersion
+		// and kind said. An app keeps it as that read's answer (NativeStore),
+		// and a page reading it without them took it for the old shape — a
+		// card with no results ("検索中…") on the Mac app (2026-12-07).
+		resp.APIVersion, resp.Kind = want_spec.ResourceAPIVersion, want_spec.WantKind
 		resp.keepHistory(historyResults)
 		if b, err := json.Marshal(resp); err == nil {
 			if size+len(b) > boardChangeDataMaxBytes {

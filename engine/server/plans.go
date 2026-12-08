@@ -36,6 +36,8 @@ package server
 // where it is kept, robot_resources.go.
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -49,11 +51,22 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// readDoc reads a posted document, YAML or JSON (JSON is YAML).
+// readDoc reads a posted document, YAML or JSON.
 func readDoc(r *http.Request, into any) error {
 	data, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
 		return err
+	}
+	return unmarshalDoc(data, into)
+}
+
+// unmarshalDoc reads a document, JSON or YAML: JSON as JSON. JSON is YAML
+// nearly but not quite — an escaped slash (\/, as Swift's JSONEncoder writes
+// every "/") is no YAML escape, and a photo shared from a phone was refused
+// with "found unknown escape character" (2026-12-07).
+func unmarshalDoc(data []byte, into any) error {
+	if t := bytes.TrimSpace(data); len(t) > 0 && (t[0] == '{' || t[0] == '[') {
+		return json.Unmarshal(t, into)
 	}
 	return yaml.Unmarshal(data, into)
 }
