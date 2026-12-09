@@ -2003,6 +2003,9 @@ func (s *Server) robotLook(args map[string]string) (string, error) {
 				Type   string            `json:"type"`
 				Labels map[string]string `json:"labels"`
 			} `json:"metadata"`
+			Spec struct {
+				Params map[string]any `json:"params"`
+			} `json:"spec"`
 			Status mywant.WantStatus `json:"status"`
 			State  struct {
 				Current     map[string]any `json:"current"`
@@ -2018,56 +2021,22 @@ func (s *Server) robotLook(args map[string]string) (string, error) {
 	sort.SliceStable(resp.Wants, func(i, j int) bool {
 		return resp.Wants[i].Metadata.Labels[robotArchived] != "true" && resp.Wants[j].Metadata.Labels[robotArchived] == "true"
 	})
-	loose := robotLooseName
-	found, near := -1, []string{}
+	// Every want the name names, and how: its name, what it or its type is
+	// also called, a place its parameters name (a weather at nakano is
+	// 「Nakano」's), a name its constellation puts beside it. One by its very
+	// name, or only one at all, is looked at; several are listed, and which
+	// was meant is the asker's to say (robotLookMatches).
+	cands := make([]robotLookCandidate, len(resp.Wants))
 	for i, w := range resp.Wants {
-		if w.Metadata.Name == name || loose(w.Metadata.Name) == loose(name) {
-			found = i
-			break
-		}
-		if strings.Contains(loose(w.Metadata.Name), loose(name)) {
-			near = append(near, w.Metadata.Name)
-		}
+		cands[i] = robotLookCandidate{name: w.Metadata.Name, typ: w.Metadata.Type, labels: w.Metadata.Labels, params: w.Spec.Params}
 	}
-	// What a want was named on purpose (its own label aliases: "golf") comes
-	// before a name that only holds the word (smartgolf-…).
-	if found < 0 {
-		for i, w := range resp.Wants {
-			if robotOwnAlias(strings.Split(w.Metadata.Labels[robotAliasLabel], ","), name) {
-				found = i
-				break
-			}
-		}
+	matches, exact := s.robotLookMatches(name, cands)
+	found, near := exact, []string{}
+	if found < 0 && len(matches) == 1 {
+		found = matches[0].i
 	}
-	if found < 0 && len(near) == 1 {
-		for i, w := range resp.Wants {
-			if w.Metadata.Name == near[0] {
-				found = i
-			}
-		}
-	}
-	if found < 0 && len(near) == 0 {
-		// Not by its name — by what it, or its type, is also called (robotAliasLabel).
-		typeAliases := s.robotTypeAliases()
-		lists := make([][]string, len(resp.Wants))
-		for i, w := range resp.Wants {
-			lists[i] = robotWantAliases(w.Metadata.Labels, w.Metadata.Type, typeAliases)
-		}
-		hits := robotByAliasLists(name, lists)
-		if len(hits) == 0 {
-			// Nor by an alias — by a name its constellation puts beside it.
-			names := make([]string, len(resp.Wants))
-			for i, w := range resp.Wants {
-				names[i] = w.Metadata.Name
-			}
-			hits = robotByGlossary(name, names, s.robotGlossary())
-		}
-		if len(hits) == 1 {
-			found = hits[0]
-		}
-		for _, i := range hits {
-			near = append(near, resp.Wants[i].Metadata.Name)
-		}
+	for _, m := range matches {
+		near = append(near, resp.Wants[m.i].Metadata.Name)
 	}
 	if ref != nil {
 		// The want looked at is one the question named — or, not found by
@@ -2085,13 +2054,24 @@ func (s *Server) robotLook(args map[string]string) (string, error) {
 		}
 	}
 	if found < 0 {
-		if len(near) > robotNearMatches {
-			near = near[:robotNearMatches]
+		if len(matches) == 0 {
+			return "", fmt.Errorf("no want named %q; use board to see the names", name)
 		}
-		if len(near) > 0 {
-			return "", fmt.Errorf("no want named %q; did you mean: %s", name, strings.Join(near, ", "))
+		var b strings.Builder
+		fmt.Fprintf(&b, "Several wants answer to %q — say which was meant by looking again at its name:\n", name)
+		for k, m := range matches {
+			if k == robotLookListMax {
+				fmt.Fprintf(&b, "…and %d more\n", len(matches)-k)
+				break
+			}
+			w := resp.Wants[m.i]
+			put := ""
+			if w.Metadata.Labels[robotArchived] == "true" {
+				put = ", archived"
+			}
+			fmt.Fprintf(&b, "- %s (%s%s): %s\n", w.Metadata.Name, w.Metadata.Type, put, strings.Join(m.why, "; "))
 		}
-		return "", fmt.Errorf("no want named %q; use board to see the names", name)
+		return b.String(), nil
 	}
 	w := resp.Wants[found]
 	// The want it read, shown as its card under the answer: what the answer
@@ -2353,4 +2333,85 @@ func firstLine(s string, max int) string {
 		s = string(r[:max]) + "…"
 	}
 	return s
+}
+
+// robotLookListMax: how many of the wants a name matches look lists.
+const robotLookListMax = 12
+
+// robotLookCandidate is a want as look matches a name against it.
+type robotLookCandidate struct {
+	name, typ string
+	labels    map[string]string
+	params    map[string]any
+}
+
+// robotLookMatch is one want a name matches, and how.
+type robotLookMatch struct {
+	i   int
+	why []string
+}
+
+// robotLookMatches is every candidate the name matches — by its name (the one
+// it is wholly named, exact), what it or its type is also called, a place its
+// parameters name, or a name its constellation puts beside it — in the order
+// given, each with how. Words, not a model: which of them was meant is for
+// whoever asked (the robot's model, a mind) to say.
+func (s *Server) robotLookMatches(said string, cands []robotLookCandidate) (matches []robotLookMatch, exact int) {
+	loose := robotLooseName
+	l := loose(said)
+	exact = -1
+	typeAliases := s.robotTypeAliases()
+	var things struct {
+		Things []struct {
+			Value string `json:"value"`
+		} `json:"things"`
+	}
+	_ = s.backend("GET", "/api/v1/things", nil, &things)
+	places := map[string]bool{}
+	for _, t := range things.Things {
+		if v := loose(t.Value); v != "" {
+			places[v] = true
+		}
+	}
+	names := make([]string, len(cands))
+	for i, c := range cands {
+		names[i] = c.name
+	}
+	byGlossary := map[int]bool{}
+	for _, i := range robotByGlossary(said, names, s.robotGlossary()) {
+		byGlossary[i] = true
+	}
+	for i, c := range cands {
+		var why []string
+		n := loose(c.name)
+		switch {
+		case n == l:
+			if exact < 0 {
+				exact = i
+			}
+			why = append(why, "its name")
+		case n != "" && l != "" && (strings.Contains(n, l) || strings.Contains(l, n)):
+			why = append(why, "its name")
+		}
+		if robotOwnAlias(strings.Split(c.labels[robotAliasLabel], ","), said) ||
+			robotAliasScore(said, robotWantAliases(c.labels, c.typ, typeAliases)) > 0 {
+			why = append(why, "what it is called ("+strings.Join(robotWantAliases(c.labels, c.typ, typeAliases), ",")+")")
+		}
+		for k, v := range c.params {
+			str, ok := v.(string)
+			if !ok || !places[loose(str)] {
+				continue
+			}
+			if lp := loose(str); strings.Contains(l, lp) || strings.Contains(lp, l) {
+				why = append(why, "where it is about ("+k+": "+str+")")
+			}
+		}
+		if byGlossary[i] {
+			why = append(why, "its constellation")
+		}
+		if len(why) > 0 {
+			matches = append(matches, robotLookMatch{i: i, why: why})
+		}
+	}
+	return matches, exact
 }

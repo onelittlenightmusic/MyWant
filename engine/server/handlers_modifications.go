@@ -157,7 +157,6 @@ func (s *Server) removeLabelFromWant(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	key := vars["key"]
 
-
 	if err := s.globalBuilder.QueueWantRemoveLabel(vars["id"], key); err != nil {
 		httpError(w, err.Error(), http.StatusConflict)
 		return
