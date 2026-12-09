@@ -87,6 +87,8 @@ make release                                        # Build CLI only
 ./bin/mywant characters minds                        # capabilities labelled mind (mind_claude_code: Claude Code over ACP)
 ./bin/mywant characters create --name X --mind mind_claude_code --param cwd=~/work/repo   # the agent runs with MYWANT_CHARACTER=<its id>
 # A mind asking leave waits in its mouth's state (mind_waiting); answer it: mywant state set chat-<id> mind_decision <option id|cancel>
+# It changes a want with `mywant-guiex i change <want> k=v` (PATCH /wants/{id}?as=<character>), asking the person first unless:
+./bin/mywant characters label Claude ask-before-change=false   # --remove ask-before-change: asks again (default)
 
 # System
 ./bin/mywant types/agents/capabilities list

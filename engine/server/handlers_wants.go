@@ -990,6 +990,16 @@ func (s *Server) patchWant(w http.ResponseWriter, r *http.Request) {
 		s.JSONError(w, r, http.StatusBadRequest, "Invalid patch", err.Error())
 		return
 	}
+	// Changed by a character (?as=, `mywant-guiex i change`): asked first
+	// when theirs is a mind that asks, and kept in their story.
+	as := strings.TrimSpace(r.URL.Query().Get("as"))
+	if as != "" {
+		if status, why := s.changeAllowed(r, as, foundWant, paramsPatch, labelsPatch); status != 0 {
+			s.JSONError(w, r, status, "Not changed", why)
+			return
+		}
+		defer s.storyWantChange(as, foundWant, paramsPatch, labelsPatch)
+	}
 
 	foundLabels := foundWant.GetLabels()
 	labels := maps.Clone(foundLabels)

@@ -1769,8 +1769,23 @@ func (s *Server) robotTiles() ([]robotTile, error) {
 	wants := struct{ Wants []robotWant }{list}
 	aliases := s.robotTypeAliases()
 	var tiles []robotTile
+	// What a live want names is on the board as the GUI draws it
+	// (thingTileStore): pinned on ("true"), or named by a live want and not
+	// pinned off ("false") — a weather's place, never pinned, is there too.
+	named := map[string]bool{}
+	for _, w := range list {
+		if w.archived() {
+			continue
+		}
+		for _, v := range w.Spec.Params {
+			if str, ok := v.(string); ok && str != "" {
+				named[strings.ToLower(strings.TrimSpace(str))] = true
+			}
+		}
+	}
 	for _, t := range things.Things {
-		if t.Labels[robotCanvasOn] != "true" {
+		pin := t.Labels[robotCanvasOn]
+		if t.Labels[robotArchived] == "true" || pin == "false" || (pin != "true" && !named[strings.ToLower(t.Value)]) {
 			continue
 		}
 		kind := t.Subtype

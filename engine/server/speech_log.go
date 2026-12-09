@@ -65,6 +65,11 @@ func recordSpeechAs(characterID, text, source, kind string) {
 	if characterID == "" || text == "" {
 		return
 	}
+	// Said on the board, it is heard by the wants they come near while it
+	// is up (handlers_character_walk.go) — what they say, not a mind's answer.
+	if source == "say" || source == walkSpeechSource {
+		saidPassing(characterID, text)
+	}
 	at := time.Now().UnixMilli()
 	speechMu.Lock()
 	speechLog = append(speechLog, SpeechEntry{

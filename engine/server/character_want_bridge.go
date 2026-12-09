@@ -71,7 +71,12 @@ func (s *Server) applyCharacterCursorToWant(updates map[string]any) {
 		// a character who has no browser wrote a position nothing was reading
 		// and they stayed exactly where they were.
 		rememberCharacterPosition(charID, x, y)
+		carryCursor(charID, x, y)
 		s.moveCharacterWant(charID, x, y)
+		// And what standing there, and coming near what is there, means
+		// (intersection.go) — as for a cursor PUT: moved by an agent, called,
+		// gone somewhere by name, it is a move all the same.
+		s.syncButtonOccupancy(charID, x, y)
 	}
 }
 

@@ -41,6 +41,9 @@ type summonRequest struct {
 	// To names where instead of X/Y: a want or a thing on the board, found as
 	// the robot finds what it points to (robotFindTile) — `mywant-guiex i go`.
 	To string `json:"to,omitempty"`
+	// Saying: words said all the way there, heard by the wants passed near
+	// that they are about (handlers_character_walk.go).
+	Saying string `json:"saying,omitempty"`
 }
 
 type summonResponse struct {
@@ -50,7 +53,16 @@ type summonResponse struct {
 	Y       float64 `json:"y"`
 	// To: what was gone to, when it was named.
 	To string `json:"to,omitempty"`
+	// Heard: the wants that heard what was said on the way.
+	Heard []string `json:"heard,omitempty"`
+	// Overheard: what they heard on the way — the wants they came near, and
+	// the answers to what they said.
+	Overheard []overheardLine `json:"overheard,omitempty"`
 }
+
+// overhearWait: how long `i go` waits, once there, for the answers to what
+// was said on the way.
+const overhearWait = 15 * time.Second
 
 func (s *Server) summonCharacter(w http.ResponseWriter, r *http.Request) {
 	id := mux.Vars(r)["id"]
@@ -113,8 +125,29 @@ func (s *Server) summonCharacter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Gone to by name (i go): walked there a cell at a time, saying what they
+	// were given to say on the way (passingRule hears it).
+	// What they heard on the way, the other way round: what the wants they
+	// came near said, and their answers to what they said
+	// (handlers_character_overhear.go).
+	var heard []string
+	var overheard []overheardLine
+	if req.To != "" {
+		saying := strings.TrimSpace(req.Saying)
+		beginOverhearing(id)
+		s.walkTo(id, req.X, req.Y, saying)
+		time.Sleep(500 * time.Millisecond) // the last ones in reach, started
+		overheard = overheardSince(id, overhearWait)
+		if saying != "" {
+			for _, wid := range passingHeard(id) {
+				if w := s.findWantByIDInAll(wid); w != nil {
+					heard = append(heard, w.Metadata.Name)
+				}
+			}
+		}
+	}
 	s.moveCharacterTo(id, req.X, req.Y)
-	s.JSONResponse(w, http.StatusOK, summonResponse{Outcome: "moved", X: req.X, Y: req.Y, To: req.To})
+	s.JSONResponse(w, http.StatusOK, summonResponse{Outcome: "moved", X: req.X, Y: req.Y, To: req.To, Heard: heard, Overheard: overheard})
 }
 
 // moveCharacterTo puts a character on a cell, and everything that follows from
@@ -127,6 +160,15 @@ func (s *Server) summonCharacter(w http.ResponseWriter, r *http.Request) {
 // applyCharacterCursorToWant) is the same one an ordinary gui_state PUT goes
 // through, so a summon and a hand-written position cannot diverge.
 func (s *Server) moveCharacterTo(characterID string, x, y float64) {
+	s.placeCharacter(characterID, x, y)
+	// Into their story as any move is (story.go): summoned, taken, gone
+	// somewhere by name (i go) — where they went is what they did.
+	s.storyCursor(characterID, x, y, "", "")
+}
+
+// placeCharacter is moveCharacterTo but for the story: each cell of a walk
+// (handlers_character_walk.go), the walk itself told once, where it ends.
+func (s *Server) placeCharacter(characterID string, x, y float64) {
 	updates := map[string]any{
 		cursorStateXPrefix + characterID: x,
 		cursorStateYPrefix + characterID: y,

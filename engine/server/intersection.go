@@ -90,7 +90,11 @@ type intersectionContext struct {
 type intersectionRule struct {
 	name string
 	// quiet: not announced to the GUI (the story only records).
-	quiet   bool
+	quiet bool
+	// reach: 0, the want's own cell — standing on it; more, within that many
+	// cells of it (a straight line), entered when a move brings it in reach
+	// and left when one takes it out.
+	reach   float64
 	applies func(ctx intersectionContext, want *mywant.Want, m mover) bool
 	enter   func(ctx intersectionContext, want *mywant.Want, m mover)
 	leave   func(ctx intersectionContext, want *mywant.Want, m mover)
@@ -103,6 +107,9 @@ var (
 	// motion want (driven movement) and the thing motion ticker, so it needs
 	// its own lock.
 	intersectionOn = map[string][]string{}
+	// Which wants were within each reach of each mover as of its last
+	// position, by mover key and reach.
+	intersectionNear = map[string]map[float64][]string{}
 )
 
 // syncButtonOccupancy re-evaluates a character's intersections after their
@@ -177,7 +184,7 @@ func applyIntersections(
 			continue
 		}
 		for _, rule := range intersectionRules {
-			if rule.leave != nil && rule.applies(ctx, want, m) {
+			if rule.reach == 0 && rule.leave != nil && rule.applies(ctx, want, m) {
 				rule.leave(ctx, want, m)
 				if !rule.quiet {
 					announce(rule, want, m, "leave")
@@ -190,7 +197,7 @@ func applyIntersections(
 			continue // still standing where it was; not an arrival
 		}
 		for _, rule := range intersectionRules {
-			if rule.applies(ctx, want, m) {
+			if rule.reach == 0 && rule.applies(ctx, want, m) {
 				rule.enter(ctx, want, m)
 				if !rule.quiet {
 					announce(rule, want, m, "enter")
@@ -198,6 +205,8 @@ func applyIntersections(
 			}
 		}
 	}
+
+	applyReaches(ctx, m, newX, newY, allWants)
 
 	if len(now) == 0 {
 		delete(intersectionOn, m.key())
@@ -208,6 +217,66 @@ func applyIntersections(
 		ids = append(ids, w.Metadata.ID)
 	}
 	intersectionOn[m.key()] = ids
+}
+
+// applyReaches is applyIntersections for the rules with a reach: what came
+// within it by this move (within it now, not as of the last one — the crescent
+// a step sweeps), and what went out of it. Called with intersectionMu held.
+func applyReaches(ctx intersectionContext, m mover, x, y float64, allWants []*mywant.Want) {
+	for _, rule := range intersectionRules {
+		if rule.reach <= 0 {
+			continue
+		}
+		byReach := intersectionNear[m.key()]
+		if byReach == nil {
+			byReach = map[float64][]string{}
+			intersectionNear[m.key()] = byReach
+		}
+		was := map[string]bool{}
+		for _, id := range byReach[rule.reach] {
+			was[id] = true
+		}
+		now := wantsWithin(x, y, rule.reach, allWants)
+		ids := make([]string, 0, len(now))
+		nowIDs := map[string]bool{}
+		for _, w := range now {
+			ids = append(ids, w.Metadata.ID)
+			nowIDs[w.Metadata.ID] = true
+			if !was[w.Metadata.ID] && rule.applies(ctx, w, m) {
+				rule.enter(ctx, w, m)
+				if !rule.quiet {
+					announce(rule, w, m, "enter")
+				}
+			}
+		}
+		if rule.leave != nil {
+			for id := range was {
+				if w := wantByID(allWants, id); w != nil && !nowIDs[id] && rule.applies(ctx, w, m) {
+					rule.leave(ctx, w, m)
+				}
+			}
+		}
+		byReach[rule.reach] = ids
+	}
+}
+
+// wantsWithin returns every want on the board within reach cells of (x, y).
+func wantsWithin(x, y, reach float64, allWants []*mywant.Want) []*mywant.Want {
+	var out []*mywant.Want
+	for _, want := range allWants {
+		if want.IsArchived() {
+			continue
+		}
+		wx, err1 := strconv.ParseFloat(want.GetLabel(canvasLabelX), 64)
+		wy, err2 := strconv.ParseFloat(want.GetLabel(canvasLabelY), 64)
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		if math.Hypot(wx-x, wy-y) <= reach {
+			out = append(out, want)
+		}
+	}
+	return out
 }
 
 // intersectionEvent is a rule having fired, told to whoever is watching.
@@ -254,6 +323,7 @@ func announce(rule intersectionRule, want *mywant.Want, m mover, phase string) {
 func forgetIntersections(m mover) {
 	intersectionMu.Lock()
 	delete(intersectionOn, m.key())
+	delete(intersectionNear, m.key())
 	intersectionMu.Unlock()
 }
 
@@ -296,6 +366,8 @@ var intersectionRules = []intersectionRule{
 	goingRule,
 	trashRule,
 	storyRule,
+	passingRule,
+	overhearRule,
 }
 
 // occupancyRule keeps a want's target array equal to who is standing on it.

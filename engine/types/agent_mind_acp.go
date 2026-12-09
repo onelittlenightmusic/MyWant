@@ -325,7 +325,10 @@ func acpPreamble(self string) string {
 	}
 	return fmt.Sprintf("（前置き）あなたは MyWant の盤面にいるキャラクター「%s」（ID %s）として話しています。"+
 		"盤面で自分が動いたり話したりするときは mywant-guiex スキルの i 系コマンドを使ってください"+
-		"（i go <名前> で want や場所へ歩く、i say で話す）。あなたは最初からこのキャラクターなので i am は不要です。"+
+		"（i go <名前> で want や場所へ歩く、i say で話す、i change <want> key=value で want のパラメータを変える）。"+
+		"何かを探しに行くときは i go <場所> --saying \"<場所>の天気を探している\" のように呟きながら歩くと、通りがかった関係する want が聞いて答えます。i go の出力には、途中で聞こえた want の言葉（<want> said: …）が出ます。"+
+		"want を変えるときは必ず i change を使ってください。人の許可を待つことがあるので、タイムアウトは長め（10分）にしてください。"+
+		"あなたは最初からこのキャラクターなので i am は不要です。"+
 		"board_point はロボットを歩かせる道具なので、自分が行くのには使わないでください。返事は短く。", name, self)
 }
 
@@ -380,11 +383,6 @@ type acpClient struct {
 	want *Want
 	mu   sync.Mutex
 	text strings.Builder
-	// asking: one request for leave at a time. An agent asks for several at
-	// once (tools called in parallel), and mind_waiting holds one: asked
-	// together, each wrote over the last and those answered by nobody waited
-	// unseen.
-	asking sync.Mutex
 }
 
 var _ acp.Client = (*acpClient)(nil)
@@ -426,50 +424,19 @@ const acpWaitMax = 15 * time.Minute
 
 func (c *acpClient) RequestPermission(ctx context.Context, p acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
 	cancelled := acp.RequestPermissionResponse{Outcome: acp.RequestPermissionOutcome{Cancelled: &acp.RequestPermissionOutcomeCancelled{}}}
-	if len(p.Options) == 0 {
-		return cancelled, nil
-	}
-	c.asking.Lock()
-	defer c.asking.Unlock()
 	title, _ := p.ToolCall.Title.Value()
 	if title == "" {
 		title = string(p.ToolCall.ToolCallId)
 	}
-	options := make([]any, 0, len(p.Options))
+	opts := make([]MindOption, 0, len(p.Options))
 	for _, o := range p.Options {
-		options = append(options, map[string]any{"id": string(o.OptionId), "name": o.Name, "kind": string(o.Kind)})
+		opts = append(opts, MindOption{ID: string(o.OptionId), Name: o.Name, Kind: string(o.Kind)})
 	}
-	StoreStateMulti(c.want, map[string]any{
-		"mind_status":   ws_waiting,
-		"mind_waiting":  map[string]any{"title": title, "options": options, "at": time.Now().Format(time.RFC3339)},
-		"mind_decision": "",
-	})
-	RecordCCActivity(c.want, "waiting", title)
-	deadline := time.Now().Add(acpWaitMax)
-	for time.Now().Before(deadline) {
-		select {
-		case <-ctx.Done():
-			return cancelled, nil
-		case <-time.After(time.Second):
-		}
-		decision := strings.TrimSpace(GetCurrent(c.want, "mind_decision", ""))
-		if decision == "" {
-			continue
-		}
-		StoreStateMulti(c.want, map[string]any{"mind_status": ws_thinking, "mind_waiting": nil, "mind_decision": ""})
-		if decision == "cancel" {
-			return cancelled, nil
-		}
-		for _, o := range p.Options {
-			if string(o.OptionId) == decision {
-				return acp.RequestPermissionResponse{Outcome: acp.RequestPermissionOutcome{Selected: &acp.RequestPermissionOutcomeSelected{OptionId: o.OptionId}}}, nil
-			}
-		}
-		// Not one of its choices: asked again.
-		StoreStateMulti(c.want, map[string]any{"mind_status": ws_waiting, "mind_waiting": map[string]any{"title": title, "options": options}})
+	chosen, ok := MindAsk(ctx, c.want, title, opts)
+	if !ok {
+		return cancelled, nil
 	}
-	StoreStateMulti(c.want, map[string]any{"mind_status": ws_thinking, "mind_waiting": nil})
-	return cancelled, nil
+	return acp.RequestPermissionResponse{Outcome: acp.RequestPermissionOutcome{Selected: &acp.RequestPermissionOutcomeSelected{OptionId: acp.PermissionOptionId(chosen)}}}, nil
 }
 
 // Files and a terminal are the agent's own: none offered (ClientCapabilities

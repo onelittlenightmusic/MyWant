@@ -175,7 +175,43 @@ var charactersDeleteCmd = &cobra.Command{
 	},
 }
 
+// charactersLabelCmd sets and removes a character's labels, as `wants label`
+// does a want's — among them its settings: ask-before-change=false lets its
+// mind change wants without asking the person first.
+var charactersLabelCmd = &cobra.Command{
+	Use:   "label <name-or-id> [key=value]... [--remove key]...",
+	Short: "Set and remove a character's labels (ask-before-change=false, …)",
+	Example: `  mywant characters label Claude ask-before-change=false   # its mind changes wants without asking
+  mywant characters label Claude --remove ask-before-change  # it asks again (the default)`,
+	Args: cobra.MinimumNArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		remove, _ := cmd.Flags().GetStringArray("remove")
+		if len(args) < 2 && len(remove) == 0 {
+			exitErr("labelling", fmt.Errorf("say key=value or --remove key"))
+		}
+		c := memoClient()
+		ch := findCharacter(c, args[0])
+		for _, kv := range args[1:] {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok || k == "" {
+				exitErr("labelling", fmt.Errorf("write key=value (got %q)", kv))
+			}
+			if err := c.SetCharacterLabel(ch.ID, k, v); err != nil {
+				exitErr("labelling", err)
+			}
+			fmt.Printf("%s=%s\n", k, v)
+		}
+		for _, k := range remove {
+			if err := c.RemoveCharacterLabel(ch.ID, k); err != nil {
+				exitErr("labelling", err)
+			}
+			fmt.Printf("-%s\n", k)
+		}
+	},
+}
+
 func init() {
+	charactersLabelCmd.Flags().StringArray("remove", nil, "A label to take off (repeatable)")
 	charactersListCmd.Flags().StringP("output", "o", "", "yaml or json: the documents, not the table")
 	charactersGetCmd.Flags().StringP("output", "o", "yaml", "yaml or json")
 	cf := charactersCreateCmd.Flags()
@@ -185,5 +221,5 @@ func init() {
 	cf.String("mind", "", "Its mind, for good (mywant characters minds)")
 	cf.StringArray("param", nil, "The mind's parameter, key=value (repeatable)")
 	cf.StringP("output", "o", "", "yaml or json: print the character made")
-	CharactersCmd.AddCommand(charactersListCmd, charactersGetCmd, charactersCreateCmd, charactersMindsCmd, charactersDeleteCmd)
+	CharactersCmd.AddCommand(charactersListCmd, charactersGetCmd, charactersCreateCmd, charactersMindsCmd, charactersLabelCmd, charactersDeleteCmd)
 }

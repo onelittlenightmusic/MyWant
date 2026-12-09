@@ -680,7 +680,17 @@ const (
 	// puts it (the server's robot_body.go). Any other value, or none: a
 	// person, moved by their device.
 	LabelRobot = "robot"
+	// LabelAskBeforeChange: "false" lets a character's mind change a want
+	// without asking first. Any other value, or none: it asks the person
+	// (in its mouth's mind_waiting) before each change it makes.
+	LabelAskBeforeChange = "ask-before-change"
 )
+
+// MindAsksBeforeChange: the character has a mind, and that mind asks the
+// person before it changes a want. A person's own character never asks.
+func MindAsksBeforeChange(c Character) bool {
+	return c.Mind != nil && c.Labels[LabelAskBeforeChange] != "false"
+}
 
 // IsRobotCharacter: the character is labelled to act as a robot.
 func IsRobotCharacter(c Character) bool {

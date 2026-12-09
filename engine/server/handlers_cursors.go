@@ -207,13 +207,31 @@ func formatCanvasCoord(v float64) string {
 	return strconv.Itoa(int(math.Round(v)))
 }
 
-// hasLiveCursor reports whether someone is currently publishing for a character.
+// hasLiveCursor reports whether someone is currently publishing for a character
+// from a device — a tab that owns where they are. One with no device (the CLI's
+// `i say`) only carries words: it moves with the character (carryCursor).
 func hasLiveCursor(characterID string) bool {
 	cutoff := time.Now().Add(-cursorTTL).UnixMilli()
 	cursorsMu.RLock()
 	e, ok := cursors[characterID]
 	cursorsMu.RUnlock()
-	return ok && e.LastSeen >= cutoff
+	return ok && e.LastSeen >= cutoff && e.DeviceID != ""
+}
+
+// carryCursor moves a character's device-less cursor entry (its words, said
+// from the CLI) to where they now are, so the board draws them there.
+func carryCursor(characterID string, x, y float64) {
+	cursorsMu.Lock()
+	e, ok := cursors[characterID]
+	if !ok || e.DeviceID != "" {
+		cursorsMu.Unlock()
+		return
+	}
+	e.X, e.Y = x, y
+	cursors[characterID] = e
+	lastCursorPos[characterID] = e
+	cursorsMu.Unlock()
+	go broadcastSSE("cursor", snapshotCursors())
 }
 
 // cursorResponse is returned by GET /api/v1/cursors.

@@ -53,6 +53,16 @@ func (c *Client) CreateCharacter(ch Character) (*Character, error) {
 }
 
 // DeleteCharacter removes a character.
+// SetCharacterLabel sets one of a character's labels (ask-before-change=false, …).
+func (c *Client) SetCharacterLabel(id, key, value string) error {
+	return c.Request("POST", "/api/v1/characters/"+url.PathEscape(id)+"/labels", map[string]string{"key": key, "value": value}, nil)
+}
+
+// RemoveCharacterLabel takes one of a character's labels off.
+func (c *Client) RemoveCharacterLabel(id, key string) error {
+	return c.Request("DELETE", "/api/v1/characters/"+url.PathEscape(id)+"/labels/"+url.PathEscape(key), nil, nil)
+}
+
 func (c *Client) DeleteCharacter(id string) error {
 	return c.Request("DELETE", "/api/v1/characters/"+url.PathEscape(id), nil, nil)
 }
