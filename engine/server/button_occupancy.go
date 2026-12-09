@@ -103,7 +103,7 @@ func reconcileOccupants(wants []*mywant.Want, cells map[string][2]string) {
 		if len(ids) == 0 {
 			continue
 		}
-		x, y := w.GetLabel(canvasLabelX), w.GetLabel(canvasLabelY)
+		x, y := w.GetAnnotation(canvasLabelX), w.GetAnnotation(canvasLabelY)
 		for _, id := range ids {
 			key := mover{moverCharacter, id}.key()
 			if c, ok := cells[id]; ok && c[0] == x && c[1] == y && !w.IsArchived() {

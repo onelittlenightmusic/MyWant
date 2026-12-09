@@ -16,8 +16,8 @@ import (
 // The thing side of this (thing_where.go) came first and the question turned
 // out to be the same one: somebody looking at a board of forty tiles asks where
 // one of them is, and a cell named in words is only a place once you have found
-// it. A want keeps its position the way a thing does — mywant.io/canvas-x / -y
-// on its own metadata — so the answer is the same shape.
+// it. A want keeps its position as a thing does — mywant.io/canvas-x / -y, its
+// annotations — so the answer is the same shape.
 //
 //	mywant wants where weather-instance   the cell, in words
 //	mywant wants point weather            the robot goes and stands beside it
@@ -60,8 +60,8 @@ func findWantPlace(c *client.Client, name string) (wantPlace, error) {
 	looseNeedle := looseName(needle)
 
 	place := func(w *client.Want) wantPlace {
-		x, errX := strconv.Atoi(w.Metadata.Labels[canvasXLabel])
-		y, errY := strconv.Atoi(w.Metadata.Labels[canvasYLabel])
+		x, errX := strconv.Atoi(w.Metadata.Annotations[canvasXLabel])
+		y, errY := strconv.Atoi(w.Metadata.Annotations[canvasYLabel])
 		return wantPlace{
 			id: w.Metadata.ID, name: w.Metadata.Name, wantType: w.Metadata.Type,
 			status: string(w.Status), x: x, y: y, placed: errX == nil && errY == nil,
@@ -156,7 +156,7 @@ Nothing is changed except where the robot is standing and what it is saying.`,
 			return
 		}
 
-		if err := c.SetWantLabels(robotWantName, map[string]string{
+		if err := c.SetWantAnnotations(robotWantName, map[string]string{
 			canvasXLabel: strconv.Itoa(place.x),
 			canvasYLabel: strconv.Itoa(place.y),
 		}); err != nil {

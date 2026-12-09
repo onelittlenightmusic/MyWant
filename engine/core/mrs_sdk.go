@@ -259,8 +259,8 @@ func MRSApplyDirective(want *Want, obj map[string]any) {
 		x, okX := t["x"].(float64)
 		y, okY := t["y"].(float64)
 		if cb != nil && okX && okY {
-			_ = cb.QueueWantAddLabel(want.Metadata.ID, "mywant.io/canvas-x", fmt.Sprintf("%d", int(x)))
-			_ = cb.QueueWantAddLabel(want.Metadata.ID, "mywant.io/canvas-y", fmt.Sprintf("%d", int(y)))
+			_ = cb.QueueWantSetAnnotation(want.Metadata.ID, "mywant.io/canvas-x", fmt.Sprintf("%d", int(x)))
+			_ = cb.QueueWantSetAnnotation(want.Metadata.ID, "mywant.io/canvas-y", fmt.Sprintf("%d", int(y)))
 		}
 	}
 }

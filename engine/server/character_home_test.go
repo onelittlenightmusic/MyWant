@@ -72,7 +72,7 @@ func TestRobotDeployIsAskedByWhoeverIsAtTheControls(t *testing.T) {
 	putCursor(robotCharacterID, cursorEntry{X: 9, Y: 9, LastSeen: 2000})
 
 	run := func(owner string) string {
-		w := &mywant.Want{Metadata: mywant.Metadata{Name: "r", Labels: map[string]string{canvasLabelNear: canvasNearCursor}}}
+		w := &mywant.Want{Metadata: mywant.Metadata{Name: "r", Annotations: map[string]string{canvasLabelNear: canvasNearCursor}}}
 		if owner != "" {
 			w.SetLabel(wantLabelOwnerCharacter, owner)
 		}

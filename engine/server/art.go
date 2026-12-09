@@ -73,7 +73,7 @@ func (s *Server) artOf(kind, id string) (string, bool) {
 		if !found {
 			return "", false
 		}
-		return want.GetLabels()[artLabel], true
+		return want.GetAnnotation(artLabel), true
 	case "constellation":
 		if len(s.allMembersOfConstellation(id)) == 0 {
 			return "", false
@@ -117,9 +117,9 @@ func (s *Server) setArt(kind, id, url string) error {
 		return s.thingLabels.Set(id, artLabel, url)
 	case "want":
 		if url == "" {
-			return s.globalBuilder.QueueWantRemoveLabel(id, artLabel)
+			return s.globalBuilder.QueueWantSetAnnotation(id, artLabel, "")
 		}
-		return s.globalBuilder.QueueWantAddLabel(id, artLabel, url)
+		return s.globalBuilder.QueueWantSetAnnotation(id, artLabel, url)
 	case "constellation":
 		s.setConstellationArtEverywhere(id, url)
 		boardThingsChanged(s.membersOfConstellation("thing", id)...)
@@ -381,8 +381,11 @@ func (s *Server) artInUse(url string) bool {
 	}
 	if s.globalBuilder != nil {
 		for _, w := range s.globalBuilder.GetWants() {
+			if same(w.GetAnnotation(artLabel)) {
+				return true
+			}
 			for k, v := range w.GetLabels() {
-				if (k == artLabel || strings.HasPrefix(k, constellationArtPrefix)) && same(v) {
+				if strings.HasPrefix(k, constellationArtPrefix) && same(v) {
 					return true
 				}
 			}

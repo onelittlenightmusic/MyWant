@@ -461,7 +461,7 @@ func (s *Server) wantByAlias(said string) *mywant.Want {
 		}
 		var last *mywant.Want
 		for _, w := range live {
-			if w.Metadata.Type == t.Name && (last == nil || w.Metadata.Labels["mywant.io/created-at"] > last.Metadata.Labels["mywant.io/created-at"]) {
+			if w.Metadata.Type == t.Name && (last == nil || w.Metadata.Annotations["mywant.io/created-at"] > last.Metadata.Annotations["mywant.io/created-at"]) {
 				last = w
 			}
 		}

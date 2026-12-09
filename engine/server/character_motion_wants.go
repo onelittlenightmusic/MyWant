@@ -60,7 +60,7 @@ func (s *Server) ensureCharacterMotionWant(characterID string) {
 			// would stop being able to move the first time anybody
 			// travelled.
 			IsSystemWant: true,
-			Labels: map[string]string{
+			Annotations: map[string]string{
 				canvasLabelNear: characterID,
 			},
 		},

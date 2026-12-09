@@ -2250,6 +2250,9 @@ func cloneMetadata(m Metadata) Metadata {
 	if m.Labels != nil {
 		m.Labels = maps.Clone(m.Labels)
 	}
+	if m.Annotations != nil {
+		m.Annotations = maps.Clone(m.Annotations)
+	}
 	if m.OwnerReferences != nil {
 		m.OwnerReferences = append([]OwnerReference(nil), m.OwnerReferences...)
 	}
@@ -2321,8 +2324,47 @@ func (n *Want) GetLabel(key string) string {
 	return v
 }
 
+// LabelOrType is one of the want's labels, or — not its own — its type's:
+// what a type says of every want of it is read there, not copied onto each.
+func (n *Want) LabelOrType(key string) string {
+	if v, ok := n.labelSet().Get(key); ok {
+		return v
+	}
+	if d := n.WantTypeDefinition; d != nil {
+		return d.Metadata.Labels[key]
+	}
+	return ""
+}
+
 // LookupLabel reads one label and reports whether it was present.
 func (n *Want) LookupLabel(key string) (string, bool) { return n.labelSet().Get(key) }
+
+// annotationSet guards the want's annotations as labelSet does its labels.
+func (n *Want) annotationSet() labels.Guarded {
+	return labels.Guard(&n.metadataMutex, &n.Metadata.Annotations, func() { n.persistTouched(); bumpStateEpoch(); n.changed() })
+}
+
+// GetAnnotations returns a copy of the want's annotations.
+func (n *Want) GetAnnotations() map[string]string { return n.annotationSet().All() }
+
+// GetAnnotation reads one annotation.
+func (n *Want) GetAnnotation(key string) string {
+	v, _ := n.annotationSet().Get(key)
+	return v
+}
+
+// SetAnnotation sets one annotation.
+func (n *Want) SetAnnotation(key, value string) { n.annotationSet().Set(key, value) }
+
+// SetAnnotations merges the given annotations in.
+func (n *Want) SetAnnotations(a map[string]string) { n.annotationSet().SetMany(a) }
+
+// DeleteAnnotation removes one annotation.
+func (n *Want) DeleteAnnotation(key string) { n.annotationSet().Delete(key) }
+
+// UpdateAnnotations applies several annotation changes as one, under the
+// write lock.
+func (n *Want) UpdateAnnotations(fn func(m map[string]string)) { n.annotationSet().Update(fn) }
 
 // MatchesLabels reports whether the want carries every key=value in selector.
 func (n *Want) MatchesLabels(selector map[string]string) bool {

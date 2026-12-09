@@ -877,6 +877,9 @@ func (s *Server) updateWant(w http.ResponseWriter, r *http.Request) {
 	if updatedWant.Metadata.Labels == nil {
 		updatedWant.Metadata.Labels = foundLabels
 	}
+	if updatedWant.Metadata.Annotations == nil {
+		updatedWant.Metadata.Annotations = foundWant.GetAnnotations()
+	}
 	if updatedWant.Metadata.OwnerReferences == nil {
 		updatedWant.Metadata.OwnerReferences = foundWant.Metadata.OwnerReferences
 	}
@@ -905,8 +908,9 @@ func (s *Server) updateWant(w http.ResponseWriter, r *http.Request) {
 	// values actually changed (many unrelated PUTs, e.g. `params set`,
 	// re-send the untouched canvas-x/-y labels as part of the full metadata).
 	if s.config.InteractionMode == "game" {
-		if foundLabels[canvasLabelX] != updatedWant.Metadata.Labels[canvasLabelX] ||
-			foundLabels[canvasLabelY] != updatedWant.Metadata.Labels[canvasLabelY] {
+		at := foundWant.GetAnnotations()
+		if at[canvasLabelX] != updatedWant.Metadata.Annotations[canvasLabelX] ||
+			at[canvasLabelY] != updatedWant.Metadata.Annotations[canvasLabelY] {
 			s.JSONError(w, r, http.StatusConflict, "Tile movement is disabled in game mode", "")
 			return
 		}
@@ -985,7 +989,7 @@ func (s *Server) patchWant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	labelsPatch, paramsPatch, err := decodeWantPatch(r)
+	labelsPatch, annotationsPatch, paramsPatch, err := decodeWantPatch(r)
 	if err != nil {
 		s.JSONError(w, r, http.StatusBadRequest, "Invalid patch", err.Error())
 		return
@@ -1028,56 +1032,74 @@ func (s *Server) patchWant(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	foundAnnotations := foundWant.GetAnnotations()
+	annotations := maps.Clone(foundAnnotations)
+	if annotations == nil {
+		annotations = map[string]string{}
+	}
+	for k, v := range annotationsPatch {
+		if v == nil {
+			delete(annotations, k)
+		} else {
+			annotations[k] = *v
+		}
+	}
+
 	// Game mode locks canvas tile positions, as for PUT.
 	if s.config.InteractionMode == "game" &&
-		(foundLabels[canvasLabelX] != labels[canvasLabelX] || foundLabels[canvasLabelY] != labels[canvasLabelY]) {
+		(foundAnnotations[canvasLabelX] != annotations[canvasLabelX] || foundAnnotations[canvasLabelY] != annotations[canvasLabelY]) {
 		s.JSONError(w, r, http.StatusConflict, "Tile movement is disabled in game mode", "")
 		return
 	}
 
 	updatedWant := &mywant.Want{Metadata: foundWant.GetMetadata(), Spec: *spec}
 	updatedWant.Metadata.Labels = labels
+	updatedWant.Metadata.Annotations = annotations
 	s.commitWantUpdate(w, r, "PATCH", wantID, updatedWant)
 }
 
 // decodeWantPatch reads a want's merge patch: label values are strings or
 // null, param values anything or null. Any other field is refused rather than
 // dropped, so a client that meant to change it hears that it did not.
-func decodeWantPatch(r *http.Request) (labels map[string]*string, params map[string]any, err error) {
+func decodeWantPatch(r *http.Request) (labels, annotations map[string]*string, params map[string]any, err error) {
 	var body map[string]json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	for top, raw := range body {
 		var section map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &section); err != nil {
-			return nil, nil, fmt.Errorf("%s: %v", top, err)
+			return nil, nil, nil, fmt.Errorf("%s: %v", top, err)
 		}
 		for field, value := range section {
 			switch top + "." + field {
 			case "metadata.labels":
 				if err := json.Unmarshal(value, &labels); err != nil {
-					return nil, nil, fmt.Errorf("metadata.labels: values are strings, or null to remove one: %v", err)
+					return nil, nil, nil, fmt.Errorf("metadata.labels: values are strings, or null to remove one: %v", err)
+				}
+			case "metadata.annotations":
+				if err := json.Unmarshal(value, &annotations); err != nil {
+					return nil, nil, nil, fmt.Errorf("metadata.annotations: values are strings, or null to remove one: %v", err)
 				}
 			case "spec.params":
 				var raw map[string]json.RawMessage
 				if err := json.Unmarshal(value, &raw); err != nil {
-					return nil, nil, fmt.Errorf("spec.params: %v", err)
+					return nil, nil, nil, fmt.Errorf("spec.params: %v", err)
 				}
 				params = make(map[string]any, len(raw))
 				for k, v := range raw {
 					var val any
 					if err := json.Unmarshal(v, &val); err != nil {
-						return nil, nil, fmt.Errorf("spec.params.%s: %v", k, err)
+						return nil, nil, nil, fmt.Errorf("spec.params.%s: %v", k, err)
 					}
 					params[k] = val // nil for null: removed
 				}
 			default:
-				return nil, nil, fmt.Errorf("%s.%s cannot be patched: only metadata.labels and spec.params (PUT replaces the rest)", top, field)
+				return nil, nil, nil, fmt.Errorf("%s.%s cannot be patched: only metadata.labels, metadata.annotations and spec.params (PUT replaces the rest)", top, field)
 			}
 		}
 	}
-	return labels, params, nil
+	return labels, annotations, params, nil
 }
 
 func (s *Server) deleteWant(w http.ResponseWriter, r *http.Request) {

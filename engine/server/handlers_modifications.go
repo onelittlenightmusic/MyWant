@@ -145,15 +145,6 @@ func (s *Server) addLabelToWant(w http.ResponseWriter, r *http.Request) {
 	var req struct{ Key, Value string }
 	json.NewDecoder(r.Body).Decode(&req)
 
-	// Game mode locks canvas tile positions — reject only if the value
-	// actually changes (mirrors the guard in updateWant).
-	if s.config.InteractionMode == "game" && (req.Key == canvasLabelX || req.Key == canvasLabelY) {
-		if want, _, found := s.globalBuilder.FindWantByID(wantID); found && want.GetLabels()[req.Key] != req.Value {
-			httpError(w, "Tile movement is disabled in game mode", http.StatusConflict)
-			return
-		}
-	}
-
 	if err := s.globalBuilder.QueueWantAddLabel(wantID, req.Key, req.Value); err != nil {
 		httpError(w, err.Error(), http.StatusConflict)
 		return
@@ -166,12 +157,6 @@ func (s *Server) removeLabelFromWant(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	key := vars["key"]
 
-	// Game mode locks canvas tile positions — removing the x/y label would
-	// reset placement back to auto-layout, so block it same as a move.
-	if s.config.InteractionMode == "game" && (key == canvasLabelX || key == canvasLabelY) {
-		httpError(w, "Tile movement is disabled in game mode", http.StatusConflict)
-		return
-	}
 
 	if err := s.globalBuilder.QueueWantRemoveLabel(vars["id"], key); err != nil {
 		httpError(w, err.Error(), http.StatusConflict)
@@ -349,7 +334,7 @@ func (s *Server) getWantCluster(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		labels := want.GetLabels() // a live want's map is written under its lock
+		labels := want.GetAnnotations() // a live want's map is written under its lock
 		x, _ := strconv.Atoi(labels["mywant.io/canvas-x"])
 		y, _ := strconv.Atoi(labels["mywant.io/canvas-y"])
 		members = append(members, ClusterMember{

@@ -355,7 +355,7 @@ func (t *Target) CreateChildWants() []*Want {
 		// and enable AutoExpose so its exposable state fields are automatically
 		// propagated to this coordinator want when they change.
 		for _, w := range planWants {
-			if w.GetLabel("child-role") == "monitor" && t.isSatisfiedCheckWant == nil {
+			if w.LabelOrType("child-role") == "monitor" && t.isSatisfiedCheckWant == nil {
 				t.isSatisfiedCheckWant = w
 				w.Spec.AutoExpose = true
 			}
@@ -711,7 +711,7 @@ func (t *Target) Progress() {
 	// Also try to wire up isSatisfiedCheckWant after restart if not yet set.
 	if t.RecipeIsSatisfied != nil && t.isSatisfiedCheckWant == nil && t.builder != nil {
 		for _, child := range t.builder.FindChildWantsByOwnerID(t.Metadata.ID) {
-			if child.GetLabel("child-role") == "monitor" {
+			if child.LabelOrType("child-role") == "monitor" {
 				t.isSatisfiedCheckWant = child
 				break
 			}
@@ -1510,10 +1510,10 @@ func (t *Target) aggregateChildFinalResults(childWants []*Want) {
 		if prefix := t.Metadata.Name + "-"; strings.HasPrefix(name, prefix) {
 			name = strings.TrimPrefix(name, prefix)
 		}
-		role := child.Metadata.Labels["child-role"]
+		role := child.LabelOrType("child-role")
 
 		y := 0
-		if yStr, ok := child.Metadata.Labels["mywant.io/canvas-y"]; ok {
+		if yStr, ok := child.Metadata.Annotations["mywant.io/canvas-y"]; ok {
 			fmt.Sscanf(yStr, "%d", &y)
 		}
 		entries = append(entries, entry{name: name, role: role, result: fr, canvasY: y})

@@ -30,7 +30,7 @@ length から求まる全セル）が埋まっていれば、チェビシェフ�
 
 ```yaml
 metadata:
-  labels:
+  annotations:   # 位置は labels ではなく annotations（選ぶための値ではないため）
     mywant.io/canvas-near: chr-9eca4b3d   # キャラクターID、または "cursor"
 ```
 

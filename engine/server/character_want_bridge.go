@@ -95,7 +95,7 @@ func (s *Server) moveCharacterWant(characterID string, x, y float64) {
 		return
 	}
 	nx, ny := formatCanvasCoord(x), formatCanvasCoord(y)
-	if want.GetLabel(canvasLabelX) == nx && want.GetLabel(canvasLabelY) == ny {
+	if want.GetAnnotation(canvasLabelX) == nx && want.GetAnnotation(canvasLabelY) == ny {
 		return // already there; don't churn a save and a broadcast
 	}
 	// Through SetLabels, not a direct map write: this used to write
@@ -108,7 +108,7 @@ func (s *Server) moveCharacterWant(characterID string, x, y float64) {
 	// one) now hits a real "concurrent map read and map write" crash rather
 	// than a theoretical one. SetLabels takes the same metadataMutex every
 	// label reader already respects.
-	want.SetLabels(map[string]string{canvasLabelX: nx, canvasLabelY: ny})
+	want.SetAnnotations(map[string]string{canvasLabelX: nx, canvasLabelY: ny})
 	s.globalBuilder.UpdateWant(want)
 	s.globalBuilder.TriggerSave()
 	boardWantsChanged(want.Metadata.ID)

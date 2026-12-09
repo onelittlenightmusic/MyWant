@@ -914,7 +914,7 @@ func (s *Server) robotDeployWant(args map[string]string) (string, error) {
 			"type": typ,
 			// Next to whoever is at the controls, not in the next free cell
 			// somewhere off screen.
-			"labels": map[string]string{"mywant.io/canvas-near": "cursor"},
+			"annotations": map[string]string{"mywant.io/canvas-near": "cursor"},
 		},
 		"spec": map[string]any{"params": params},
 	}
@@ -969,8 +969,8 @@ func (s *Server) robotWantOnBoard(name string) bool {
 	}
 	for _, w := range wants {
 		if w.Metadata.Name == name {
-			_, x := w.Metadata.Labels[robotCanvasX]
-			_, y := w.Metadata.Labels[robotCanvasY]
+			_, x := w.Metadata.Annotations[robotCanvasX]
+			_, y := w.Metadata.Annotations[robotCanvasY]
 			return x && y
 		}
 	}
@@ -1384,6 +1384,8 @@ type robotWant struct {
 		Name   string            `json:"name"`
 		Type   string            `json:"type"`
 		Labels map[string]string `json:"labels"`
+		// Where it stands (mywant.io/canvas-x, -y, …).
+		Annotations map[string]string `json:"annotations"`
 	} `json:"metadata"`
 	Spec struct {
 		Params map[string]any `json:"params"`
@@ -1406,6 +1408,7 @@ func (s *Server) robotWantList() ([]robotWant, error) {
 			var rw robotWant
 			rw.Metadata.ID, rw.Metadata.Name, rw.Metadata.Type = w.Metadata.ID, w.Metadata.Name, w.Metadata.Type
 			rw.Metadata.Labels = w.Metadata.Labels
+			rw.Metadata.Annotations = w.Metadata.Annotations
 			rw.Spec.Params = w.Spec.Params
 			out = append(out, rw)
 		}
@@ -1804,10 +1807,10 @@ func (s *Server) robotTiles() ([]robotTile, error) {
 		if w.Metadata.Name == robotWantName || w.Metadata.Type == "robot" || w.Metadata.Labels[robotArchived] == "true" {
 			continue
 		}
-		if tile, ok := robotTileAt(w.Metadata.Name, "want "+w.Metadata.Type, w.Metadata.Labels); ok {
+		if tile, ok := robotTileAt(w.Metadata.Name, "want "+w.Metadata.Type, w.Metadata.Annotations); ok {
 			tile.id, tile.cardKind = w.Metadata.ID, "want"
-			tile.rotation, _ = strconv.Atoi(w.Metadata.Labels["mywant.io/canvas-rotation"])
-			tile.length, _ = strconv.Atoi(w.Metadata.Labels["mywant.io/canvas-length"])
+			tile.rotation, _ = strconv.Atoi(w.Metadata.Annotations["mywant.io/canvas-rotation"])
+			tile.length, _ = strconv.Atoi(w.Metadata.Annotations["mywant.io/canvas-length"])
 			tile.typ = w.Metadata.Type
 			tile.aliases = robotWantAliases(w.Metadata.Labels, w.Metadata.Type, aliases)
 			tile.aliasesOwn = strings.Split(w.Metadata.Labels[robotAliasLabel], ",")

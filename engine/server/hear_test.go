@@ -14,7 +14,7 @@ func TestHearsAt(t *testing.T) {
 
 func TestAmongNearest(t *testing.T) {
 	at := func(id, typ, x, y string) *mywant.Want {
-		w := &mywant.Want{Metadata: mywant.Metadata{ID: id, Type: typ, Labels: map[string]string{
+		w := &mywant.Want{Metadata: mywant.Metadata{ID: id, Type: typ, Annotations: map[string]string{
 			"mywant.io/canvas-x": x, "mywant.io/canvas-y": y}}}
 		return w
 	}

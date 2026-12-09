@@ -385,11 +385,11 @@ for, and usually not near what it has to do with. Say where, when you know.`,
 		}
 		if placing {
 			for _, want := range config.Wants {
-				if want.Metadata.Labels == nil {
-					want.Metadata.Labels = map[string]string{}
+				if want.Metadata.Annotations == nil {
+					want.Metadata.Annotations = map[string]string{}
 				}
-				want.Metadata.Labels[canvasXLabel] = strconv.Itoa(atX)
-				want.Metadata.Labels[canvasYLabel] = strconv.Itoa(atY)
+				want.Metadata.Annotations[canvasXLabel] = strconv.Itoa(atX)
+				want.Metadata.Annotations[canvasYLabel] = strconv.Itoa(atY)
 			}
 		}
 

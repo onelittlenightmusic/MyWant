@@ -95,7 +95,7 @@ type APILogEntry struct {
 
 // WantOperation represents a unified operation request (add, delete, suspend, resume, etc.)
 type WantOperation struct {
-	Type       string         // "add", "delete", "suspend", "resume", "stop", "start", "update", "addLabel", "removeLabel", "addUsing", "removeUsing"
+	Type       string         // "add", "delete", "suspend", "resume", "stop", "start", "update", "addLabel", "removeLabel", "setAnnotation", "addUsing", "removeUsing"
 	EntityType string         // "want", "recipe", "agent", "capability", "label"
 	Wants      []*Want        // For add/update operations
 	IDs        []string       // For delete/suspend/resume/stop/start operations (want/recipe IDs)
@@ -1222,6 +1222,9 @@ func (cb *ChainBuilder) addWant(wantConfig *Want) {
 		delete(cb.wantNameToID, wantConfig.Metadata.Name)
 	}
 
+	// A want saved when where it stood was a label (want_annotations.go).
+	MoveAnnotations(&wantConfig.Metadata)
+
 	var wantPtr *Want
 	var typeDef *WantTypeDefinition
 
@@ -1243,17 +1246,9 @@ func (cb *ChainBuilder) addWant(wantConfig *Want) {
 			if wantConfig.Spec.FinalResultField == "" && typeDef.FinalResultField != "" {
 				wantConfig.Spec.FinalResultField = typeDef.FinalResultField
 			}
-			// Apply Labels from want type definition (instance labels take precedence)
-			if len(typeDef.Metadata.Labels) > 0 {
-				if wantConfig.Metadata.Labels == nil {
-					wantConfig.Metadata.Labels = make(map[string]string)
-				}
-				for k, v := range typeDef.Metadata.Labels {
-					if _, exists := wantConfig.Metadata.Labels[k]; !exists {
-						wantConfig.Metadata.Labels[k] = v
-					}
-				}
-			}
+			// Its type's labels are the type's: read there (LabelOrType), not
+			// copied onto the want — and those copied once are let go.
+			dropTypeLabels(wantConfig, typeDef)
 		}
 	}
 
@@ -1544,6 +1539,12 @@ func (cb *ChainBuilder) UpdateWant(wantConfig *Want) {
 		}
 		cb.addDynamicWantUnsafe(wantConfig)
 		return
+	}
+
+	// A want sent back whole (a page's PUT) carries what it was given: its
+	// type's labels, once copied onto it, are let go again.
+	if td, ok := cb.wantTypeDefinitions[wantConfig.Metadata.Type]; ok {
+		dropTypeLabels(wantConfig, td)
 	}
 
 	// Update label registry
@@ -2086,4 +2087,18 @@ func GetGlobalGoalThinkerUseStub() bool {
 		return globalChainBuilder.goalThinkerUseStub
 	}
 	return false
+}
+
+// dropTypeLabels lets go of the labels a want carries that are its type's, as
+// its type says them: copied onto every want of it once, they are read from
+// the type now (Want.LabelOrType). One the want says otherwise stays its own.
+func dropTypeLabels(w *Want, typeDef *WantTypeDefinition) {
+	if typeDef == nil || len(w.Metadata.Labels) == 0 {
+		return
+	}
+	for k, v := range typeDef.Metadata.Labels {
+		if own, ok := w.Metadata.Labels[k]; ok && own == v {
+			delete(w.Metadata.Labels, k)
+		}
+	}
 }

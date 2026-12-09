@@ -119,7 +119,7 @@ wantType:
         metadata:
           name: door-1
           type: door
-          labels:
+          annotations:
             mywant.io/canvas-x: "5"
             mywant.io/canvas-y: "2"
         spec:
@@ -132,7 +132,7 @@ wantType:
         metadata:
           name: door-stage1-door1
           type: door
-          labels:
+          annotations:
             mywant.io/canvas-x: "5"
             mywant.io/canvas-y: "2"
         spec:

@@ -123,7 +123,7 @@ wantType:
         metadata:
           name: stage1-to-stage2
           type: next_stage
-          labels:
+          annotations:
             mywant.io/canvas-x: "4"
             mywant.io/canvas-y: "2"
         spec:

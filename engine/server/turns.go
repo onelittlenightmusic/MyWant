@@ -506,7 +506,7 @@ func (s *Server) robotAlignPlace(turn robotTurn) *robotStep {
 	if err != nil {
 		return nil
 	}
-	labels := robot.GetLabels()
+	labels := robot.GetAnnotations()
 	if labels[robotCanvasX] == fmt.Sprint(tiles[named].x) && labels[robotCanvasY] == fmt.Sprint(tiles[named].y) {
 		return nil
 	}

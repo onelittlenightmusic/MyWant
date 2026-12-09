@@ -263,7 +263,7 @@ both of which change anyway, whenever it speaks or follows somebody.`,
 		}
 
 		api := client.NewClient(viper.GetString("server"))
-		if err := api.SetWantLabels(robotWantName, map[string]string{
+		if err := api.SetWantAnnotations(robotWantName, map[string]string{
 			canvasXLabel: strconv.Itoa(place.x),
 			canvasYLabel: strconv.Itoa(place.y),
 		}); err != nil {

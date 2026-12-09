@@ -125,6 +125,9 @@ type Metadata struct {
 	Name   string            `json:"name"`
 	Type   string            `json:"type"`
 	Labels map[string]string `json:"labels,omitempty"`
+	// Annotations: what is said of it that chooses nothing — where it
+	// stands on the board (mywant.io/canvas-x, -y, …), when it was made.
+	Annotations map[string]string `json:"annotations,omitempty"`
 }
 
 // ExposeEntry represents a single expose declaration in WantSpec

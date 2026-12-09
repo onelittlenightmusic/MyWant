@@ -88,11 +88,18 @@ class Wants:
         return _send(self._c, "PUT", f"/api/v1/wants/{_q(id)}", want if isinstance(want, str) else dict(want))
 
     def patch(self, id: str, *, params: Optional[Mapping[str, Any]] = None,
-              labels: Optional[Mapping[str, Optional[str]]] = None) -> Any:
-        """Change only these params and labels; a value of None takes it away."""
+              labels: Optional[Mapping[str, Optional[str]]] = None,
+              annotations: Optional[Mapping[str, Optional[str]]] = None) -> Any:
+        """Change only these params, labels and annotations (where it stands:
+        mywant.io/canvas-x, -y, …); a value of None takes it away."""
         body: dict = {}
+        meta: dict = {}
         if labels is not None:
-            body["metadata"] = {"labels": dict(labels)}
+            meta["labels"] = dict(labels)
+        if annotations is not None:
+            meta["annotations"] = dict(annotations)
+        if meta:
+            body["metadata"] = meta
         if params is not None:
             body["spec"] = {"params": dict(params)}
         return self._c.request("PATCH", f"/api/v1/wants/{_q(id)}", body)

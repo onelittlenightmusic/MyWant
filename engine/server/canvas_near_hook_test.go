@@ -22,20 +22,20 @@ func guiStateWant(kv map[string]any) *mywant.Want {
 
 func tileAt(id string, x, y int) *mywant.Want {
 	w := &mywant.Want{Metadata: mywant.Metadata{ID: id, Type: "wall"}}
-	w.SetLabel(canvasLabelX, strconv.Itoa(x))
-	w.SetLabel(canvasLabelY, strconv.Itoa(y))
+	w.SetAnnotation(canvasLabelX, strconv.Itoa(x))
+	w.SetAnnotation(canvasLabelY, strconv.Itoa(y))
 	return w
 }
 
 func nearWant(target string) *mywant.Want {
 	w := &mywant.Want{Metadata: mywant.Metadata{ID: "new-1", Type: "rpg_try_keys"}}
-	w.SetLabel(canvasLabelNear, target)
+	w.SetAnnotation(canvasLabelNear, target)
 	return w
 }
 
 func cellOf(t *testing.T, w *mywant.Want) (string, string) {
 	t.Helper()
-	return w.GetLabel(canvasLabelX), w.GetLabel(canvasLabelY)
+	return w.GetAnnotation(canvasLabelX), w.GetAnnotation(canvasLabelY)
 }
 
 // Beside, never underneath: a want on the exact cell a player stands on reads
@@ -142,8 +142,8 @@ func TestCanvasNearYieldsToExplicitCoordinates(t *testing.T) {
 	setLiveCursor(t, "chr-hero", 25, 64)
 
 	w := nearWant("chr-hero")
-	w.SetLabel(canvasLabelX, "1")
-	w.SetLabel(canvasLabelY, "2")
+	w.SetAnnotation(canvasLabelX, "1")
+	w.SetAnnotation(canvasLabelY, "2")
 	if err := (&CanvasNearHook{}).Run(w, nil, []*mywant.Want{w}); err != nil {
 		t.Fatalf("hook returned %v", err)
 	}

@@ -123,6 +123,20 @@ func (cb *ChainBuilder) QueueWantAddLabel(wantID, key, value string) error {
 	})
 }
 
+// QueueWantSetAnnotation queues setting one of a want's annotations (value
+// "": removing it).
+func (cb *ChainBuilder) QueueWantSetAnnotation(wantID, key, value string) error {
+	if wantID == "" || key == "" {
+		return fmt.Errorf("want ID and annotation key cannot be empty")
+	}
+	return cb.QueueOperation(&WantOperation{
+		Type:       "setAnnotation",
+		EntityType: "want",
+		IDs:        []string{wantID},
+		Data:       map[string]any{"key": key, "value": value},
+	})
+}
+
 // QueueWantRemoveLabel queues a label removal operation
 func (cb *ChainBuilder) QueueWantRemoveLabel(wantID, key string) error {
 	if wantID == "" || key == "" {
@@ -293,6 +307,25 @@ func (cb *ChainBuilder) processWantOperation(op *WantOperation) {
 				sendError(fmt.Errorf("want with ID %s not found", wantID))
 				return
 			}
+		}
+
+	case "setAnnotation":
+		if len(op.IDs) > 0 && op.Data != nil {
+			key, _ := op.Data["key"].(string)
+			value, _ := op.Data["value"].(string)
+			want, _, found := cb.FindWantByID(op.IDs[0])
+			if !found || want == nil {
+				sendError(fmt.Errorf("want with ID %s not found", op.IDs[0]))
+				return
+			}
+			want.UpdateAnnotations(func(m map[string]string) {
+				if value == "" {
+					delete(m, key)
+				} else {
+					m[key] = value
+				}
+				want.Metadata.UpdatedAt = time.Now().Unix()
+			})
 		}
 
 	default:

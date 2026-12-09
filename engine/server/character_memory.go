@@ -244,7 +244,7 @@ func (m *characterMemories) get(character string) CharacterMemory {
 
 // wantCell is where a want stands on the board, if it does.
 func wantCell(w *mywant.Want) (int, int, bool) {
-	labels := w.GetLabels()
+	labels := w.GetAnnotations()
 	x, errX := strconv.Atoi(labels["mywant.io/canvas-x"])
 	y, errY := strconv.Atoi(labels["mywant.io/canvas-y"])
 	return x, y, errX == nil && errY == nil

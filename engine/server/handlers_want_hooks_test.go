@@ -18,10 +18,10 @@ func TestCanvasTileSizeHookDefaultsToSingleCell(t *testing.T) {
 		if err := hook.Run(w, nil, nil); err != nil {
 			t.Fatalf("%s: hook returned %v", wantType, err)
 		}
-		if got := w.GetLabel(canvasLabelLength); got != "0" {
+		if got := w.GetAnnotation(canvasLabelLength); got != "0" {
 			t.Errorf("%s: canvas-length = %q, want \"0\" (a single cell)", wantType, got)
 		}
-		if got := w.GetLabel(canvasLabelRotation); got != "0" {
+		if got := w.GetAnnotation(canvasLabelRotation); got != "0" {
 			t.Errorf("%s: canvas-rotation = %q, want \"0\"", wantType, got)
 		}
 	}
@@ -31,16 +31,16 @@ func TestCanvasTileSizeHookDefaultsToSingleCell(t *testing.T) {
 // survive — this is what keeps a deliberately stretched tile stretched.
 func TestCanvasTileSizeHookKeepsExplicitValues(t *testing.T) {
 	w := &mywant.Want{Metadata: mywant.Metadata{ID: "id-wall", Type: "wall"}}
-	w.SetLabel(canvasLabelLength, "4")
-	w.SetLabel(canvasLabelRotation, "90")
+	w.SetAnnotation(canvasLabelLength, "4")
+	w.SetAnnotation(canvasLabelRotation, "90")
 
 	if err := hookRun(t, w); err != nil {
 		t.Fatalf("hook returned %v", err)
 	}
-	if got := w.GetLabel(canvasLabelLength); got != "4" {
+	if got := w.GetAnnotation(canvasLabelLength); got != "4" {
 		t.Errorf("canvas-length = %q, want it left at \"4\"", got)
 	}
-	if got := w.GetLabel(canvasLabelRotation); got != "90" {
+	if got := w.GetAnnotation(canvasLabelRotation); got != "90" {
 		t.Errorf("canvas-rotation = %q, want it left at \"90\"", got)
 	}
 }
@@ -97,9 +97,9 @@ func TestRingCellsPutEdgesBeforeCorners(t *testing.T) {
 func TestHiddenWantsDoNotOccupyTheirCell(t *testing.T) {
 	hidden := &mywant.Want{}
 	hidden.Metadata.ID = "chat-chr-1"
-	hidden.SetLabel(canvasLabelX, "4")
-	hidden.SetLabel(canvasLabelY, "7")
-	hidden.SetLabel(canvasLabelHidden, "true")
+	hidden.SetAnnotation(canvasLabelX, "4")
+	hidden.SetAnnotation(canvasLabelY, "7")
+	hidden.SetAnnotation(canvasLabelHidden, "true")
 
 	occupied := map[[2]int]bool{}
 	markWantOccupied(hidden, occupied)
@@ -110,8 +110,8 @@ func TestHiddenWantsDoNotOccupyTheirCell(t *testing.T) {
 	// And a visible one still does.
 	visible := &mywant.Want{}
 	visible.Metadata.ID = "gate"
-	visible.SetLabel(canvasLabelX, "4")
-	visible.SetLabel(canvasLabelY, "7")
+	visible.SetAnnotation(canvasLabelX, "4")
+	visible.SetAnnotation(canvasLabelY, "7")
 	markWantOccupied(visible, occupied)
 	if !occupied[[2]int{4, 7}] {
 		t.Fatal("a visible want failed to claim its cell")

@@ -68,7 +68,7 @@ wantType:
         metadata:
           name: wall-1
           type: wall
-          labels:
+          annotations:
             mywant.io/canvas-x: "3"
             mywant.io/canvas-y: "2"
         spec:

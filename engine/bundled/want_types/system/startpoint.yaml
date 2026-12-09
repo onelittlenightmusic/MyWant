@@ -129,7 +129,7 @@ wantType:
         metadata:
           name: stage2-start
           type: startpoint
-          labels:
+          annotations:
             mywant.io/canvas-x: "8"
             mywant.io/canvas-y: "12"
         spec:
@@ -142,7 +142,7 @@ wantType:
         metadata:
           name: stage2-start
           type: startpoint
-          labels:
+          annotations:
             mywant.io/canvas-x: "8"
             mywant.io/canvas-y: "12"
         spec:

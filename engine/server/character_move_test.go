@@ -10,10 +10,10 @@ import (
 // wallAt builds a wall want occupying `length+1` cells from (x, y).
 func wallAt(id string, x, y, rotation, length int) *mywant.Want {
 	w := &mywant.Want{Metadata: mywant.Metadata{ID: id, Type: "wall"}}
-	w.SetLabel(canvasLabelX, strconv.Itoa(x))
-	w.SetLabel(canvasLabelY, strconv.Itoa(y))
-	w.SetLabel(canvasLabelRotation, strconv.Itoa(rotation))
-	w.SetLabel(canvasLabelLength, strconv.Itoa(length))
+	w.SetAnnotation(canvasLabelX, strconv.Itoa(x))
+	w.SetAnnotation(canvasLabelY, strconv.Itoa(y))
+	w.SetAnnotation(canvasLabelRotation, strconv.Itoa(rotation))
+	w.SetAnnotation(canvasLabelLength, strconv.Itoa(length))
 	return w
 }
 
@@ -23,8 +23,8 @@ func wallAt(id string, x, y, rotation, length int) *mywant.Want {
 func doorAt(id string, x, y int, locked bool) *mywant.Want {
 	w := &mywant.Want{Metadata: mywant.Metadata{ID: id, Type: "door"}}
 	w.StateLabels.Replace(map[string]mywant.StateLabel{"locked": mywant.LabelCurrent})
-	w.SetLabel(canvasLabelX, strconv.Itoa(x))
-	w.SetLabel(canvasLabelY, strconv.Itoa(y))
+	w.SetAnnotation(canvasLabelX, strconv.Itoa(x))
+	w.SetAnnotation(canvasLabelY, strconv.Itoa(y))
 	w.SetCurrent("locked", locked)
 	return w
 }

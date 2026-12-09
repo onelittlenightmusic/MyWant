@@ -256,11 +256,11 @@ type CanvasTileSizeHook struct{}
 func (h *CanvasTileSizeHook) Name() string { return "canvas-tile-size" }
 
 func (h *CanvasTileSizeHook) Run(want *mywant.Want, _ []*mywant.Want, _ []*mywant.Want) error {
-	if want.GetLabel(canvasLabelRotation) == "" {
-		want.SetLabel(canvasLabelRotation, "0")
+	if want.GetAnnotation(canvasLabelRotation) == "" {
+		want.SetAnnotation(canvasLabelRotation, "0")
 	}
-	if want.GetLabel(canvasLabelLength) == "" {
-		want.SetLabel(canvasLabelLength, "0")
+	if want.GetAnnotation(canvasLabelLength) == "" {
+		want.SetAnnotation(canvasLabelLength, "0")
 	}
 	return nil
 }
@@ -289,7 +289,7 @@ func tileFootprint(ax, ay, rotation, length int) [][2]int {
 func markWantOccupied(w *mywant.Want, occupied map[[2]int]bool) {
 	// One snapshot under the read lock: reading label-by-label would let a
 	// concurrent move land between the x and y reads.
-	labels := w.GetLabels()
+	labels := w.GetAnnotations()
 	// A cell is taken by something you can see standing in it. A hidden want
 	// has coordinates for its own bookkeeping and draws nothing, so treating it
 	// as furniture pushed real tiles out of the way for no visible reason.
@@ -322,10 +322,10 @@ func markWantOccupied(w *mywant.Want, occupied map[[2]int]bool) {
 
 // tileGeometry reads a want's own rotation/length (set by CanvasTileSizeHook).
 func tileGeometry(w *mywant.Want) (rot, length int) {
-	if v, err := strconv.Atoi(w.GetLabel(canvasLabelRotation)); err == nil {
+	if v, err := strconv.Atoi(w.GetAnnotation(canvasLabelRotation)); err == nil {
 		rot = v
 	}
-	if v, err := strconv.Atoi(w.GetLabel(canvasLabelLength)); err == nil {
+	if v, err := strconv.Atoi(w.GetAnnotation(canvasLabelLength)); err == nil {
 		length = v
 	}
 	return rot, length
@@ -389,13 +389,13 @@ type CanvasNearHook struct{}
 func (h *CanvasNearHook) Name() string { return "canvas-near" }
 
 func (h *CanvasNearHook) Run(want *mywant.Want, allWants []*mywant.Want, newBatch []*mywant.Want) error {
-	target := want.GetLabel(canvasLabelNear)
+	target := want.GetAnnotation(canvasLabelNear)
 	if target == "" {
 		return nil
 	}
 	// An explicit position wins. Somebody said exactly where; "near someone" is
 	// the vaguer of the two answers and has no business overruling it.
-	if want.GetLabel(canvasLabelX) != "" && want.GetLabel(canvasLabelY) != "" {
+	if want.GetAnnotation(canvasLabelX) != "" && want.GetAnnotation(canvasLabelY) != "" {
 		return nil
 	}
 	// Asked for by whoever is at the controls: theirs, as the GUI stamps what
@@ -421,8 +421,8 @@ func (h *CanvasNearHook) Run(want *mywant.Want, allWants []*mywant.Want, newBatc
 	if !found {
 		return nil
 	}
-	want.SetLabel(canvasLabelX, strconv.Itoa(x))
-	want.SetLabel(canvasLabelY, strconv.Itoa(y))
+	want.SetAnnotation(canvasLabelX, strconv.Itoa(x))
+	want.SetAnnotation(canvasLabelY, strconv.Itoa(y))
 	return nil
 }
 
@@ -621,8 +621,8 @@ func (h *CanvasCoordinateHook) Run(want *mywant.Want, allWants []*mywant.Want, n
 	myRot, myLen := tileGeometry(want)
 	occupied, isFreeAt := canvasOccupancy(want, allWants, newBatch)
 	placeAt := func(x, y int) {
-		want.SetLabel(canvasLabelX, strconv.Itoa(x))
-		want.SetLabel(canvasLabelY, strconv.Itoa(y))
+		want.SetAnnotation(canvasLabelX, strconv.Itoa(x))
+		want.SetAnnotation(canvasLabelY, strconv.Itoa(y))
 		for _, c := range tileFootprint(x, y, myRot, myLen) {
 			occupied[c] = true
 		}
@@ -630,9 +630,9 @@ func (h *CanvasCoordinateHook) Run(want *mywant.Want, allWants []*mywant.Want, n
 
 	// If a requested position was provided by the frontend (e.g. cursorman position),
 	// try it first; if occupied spiral outward (Chebyshev rings) to find nearest free cell.
-	if want.GetLabel(canvasLabelX) != "" && want.GetLabel(canvasLabelY) != "" {
-		reqX, errX := strconv.Atoi(want.GetLabel(canvasLabelX))
-		reqY, errY := strconv.Atoi(want.GetLabel(canvasLabelY))
+	if want.GetAnnotation(canvasLabelX) != "" && want.GetAnnotation(canvasLabelY) != "" {
+		reqX, errX := strconv.Atoi(want.GetAnnotation(canvasLabelX))
+		reqY, errY := strconv.Atoi(want.GetAnnotation(canvasLabelY))
 		if errX == nil && errY == nil {
 			if x, y, ok := spiralFreeCell(reqX, reqY, 0, isFreeAt); ok {
 				placeAt(x, y)
@@ -640,8 +640,8 @@ func (h *CanvasCoordinateHook) Run(want *mywant.Want, allWants []*mywant.Want, n
 			}
 		}
 		// Clear labels so the fallback scan can reassign.
-		want.SetLabel(canvasLabelX, "")
-		want.SetLabel(canvasLabelY, "")
+		want.SetAnnotation(canvasLabelX, "")
+		want.SetAnnotation(canvasLabelY, "")
 	}
 
 	// Fallback: scan left-to-right, top-to-bottom from (0,0).
@@ -671,8 +671,8 @@ type CreatedAtHook struct{}
 func (h *CreatedAtHook) Name() string { return "created-at" }
 
 func (h *CreatedAtHook) Run(want *mywant.Want, _ []*mywant.Want, _ []*mywant.Want) error {
-	if want.GetLabel(wantLabelCreatedAt) == "" {
-		want.SetLabel(wantLabelCreatedAt, time.Now().Format(time.RFC3339))
+	if want.GetAnnotation(wantLabelCreatedAt) == "" {
+		want.SetAnnotation(wantLabelCreatedAt, time.Now().Format(time.RFC3339))
 	}
 	return nil
 }

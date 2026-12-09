@@ -89,7 +89,7 @@ func (s *Server) swapCharacterChatWant(characterID string, old *mywant.Want) {
 	name := old.Metadata.Name
 	at := map[string]string{}
 	for _, k := range []string{robotCanvasX, robotCanvasY} {
-		if v := old.GetLabels()[k]; v != "" {
+		if v := old.GetAnnotation(k); v != "" {
 			at[k] = v
 		}
 	}
@@ -132,9 +132,9 @@ func (s *Server) newCharacterChatWant(characterID, wantType string, at map[strin
 	if c, ok := mywant.GetCharacter(characterID); ok && c.Mind != nil && c.Mind.Agent != "" && wantType == characterChatWantType {
 		requires = []string{c.Mind.Agent}
 	}
-	labels := map[string]string{canvasLabelNear: characterID}
+	place := map[string]string{canvasLabelNear: characterID}
 	if len(at) == 2 {
-		labels = at
+		place = at
 	}
 	return &mywant.Want{
 		Metadata: mywant.Metadata{
@@ -160,7 +160,7 @@ func (s *Server) newCharacterChatWant(characterID, wantType string, at map[strin
 			// they are seen (moveCharacterWant). Asking for "near" rather than
 			// a coordinate because at creation the character's position is
 			// the server's to know, not this call's — see CanvasNearHook.
-			Labels: labels,
+			Annotations: place,
 		},
 		Spec: mywant.WantSpec{Params: params, Requires: requires},
 	}

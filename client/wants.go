@@ -271,21 +271,14 @@ func (c *Client) PatchWant(wantID string, p WantPatch) error {
 	return c.Request("PATCH", "/api/v1/wants/"+wantID, body, nil)
 }
 
-// SetWantLabels sets several labels on a want at once — a tile's x and y in
-// one step rather than two, so it never stands at one with the other unset.
-func (c *Client) SetWantLabels(wantID string, labels map[string]string) error {
-	p := WantPatch{Labels: make(map[string]*string, len(labels))}
-	for k, v := range labels {
-		p.Labels[k] = &v
-	}
-	return c.PatchWant(wantID, p)
+// SetWantAnnotations sets several of a want's annotations at once — where it
+// stands (mywant.io/canvas-x and -y in one step, so it never stands at one
+// with the other unset), when it was made.
+func (c *Client) SetWantAnnotations(wantID string, annotations map[string]string) error {
+	return c.Request("PATCH", "/api/v1/wants/"+wantID, map[string]any{"metadata": map[string]any{"annotations": annotations}}, nil)
 }
 
 // AddWantLabel attaches (or replaces) one label on a want.
-//
-// The canvas keeps a tile's position in labels, so this is also how a want is
-// moved: set mywant.io/canvas-x and -y. See `thing point`, which walks the
-// robot over to a thing this way.
 func (c *Client) AddWantLabel(wantID, key, value string) error {
 	return c.Request("POST", "/api/v1/wants/"+wantID+"/labels",
 		map[string]string{"key": key, "value": value}, nil)

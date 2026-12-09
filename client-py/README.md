@@ -27,7 +27,7 @@ c.wants.list(type="treasure")                  # every want, or by type / labels
 c.wants.get(id); c.wants.named("帳簿")
 c.wants.create({"metadata": {"name": "e", "type": "enemy"}, "spec": {"params": {}}})  # or a list, or YAML text
 c.wants.patch(id, params={"target": "帳簿"})    # only these params / labels; None removes
-c.wants.set_label(id, "mywant.io/canvas-x", "3")
+c.wants.patch(id, annotations={"mywant.io/canvas-x": "3", "mywant.io/canvas-y": "2"})  # where it stands
 c.wants.suspend(id, id2); c.wants.resume(id); c.wants.restart(id)
 c.wants.delete(id)                             # several ids: one request
 c.wants.expose(id, "strike", "西の砲台.attack")  # publish a state field under a global key

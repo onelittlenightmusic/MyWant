@@ -20,8 +20,8 @@ func wantAt(id, typeName string, x, y int) *mywant.Want {
 		targetsCharacters: mywant.LabelCurrent,
 		targetsThings:     mywant.LabelCurrent,
 	})
-	w.SetLabel(canvasLabelX, strconv.Itoa(x))
-	w.SetLabel(canvasLabelY, strconv.Itoa(y))
+	w.SetAnnotation(canvasLabelX, strconv.Itoa(x))
+	w.SetAnnotation(canvasLabelY, strconv.Itoa(y))
 	return w
 }
 

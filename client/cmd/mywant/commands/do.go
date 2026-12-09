@@ -80,8 +80,7 @@ values — and a surprising answer is almost always a surprising question.`,
 			}},
 		}
 		if placing {
-			want.Metadata.Labels[canvasXLabel] = strconv.Itoa(x)
-			want.Metadata.Labels[canvasYLabel] = strconv.Itoa(y)
+			want.Metadata.Annotations = map[string]string{canvasXLabel: strconv.Itoa(x), canvasYLabel: strconv.Itoa(y)}
 		}
 
 		resp, err := api.CreateWant(client.Config{Wants: []*client.Want{want}})

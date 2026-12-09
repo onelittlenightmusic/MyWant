@@ -185,10 +185,8 @@ func (n *Want) MergeParentState(updates map[string]any) {
 
 // GetRole returns the ChildRole assigned to this want via its labels.
 func (n *Want) GetRole() ChildRole {
-	if n.Metadata.Labels != nil {
-		if role, ok := n.Metadata.Labels["child-role"]; ok {
-			return ChildRole(role)
-		}
+	if role := n.LabelOrType("child-role"); role != "" {
+		return ChildRole(role)
 	}
 	return RoleUnknown
 }

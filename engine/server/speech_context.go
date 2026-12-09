@@ -101,7 +101,7 @@ func (s *Server) tilesAround(x, y int) []tileNear {
 			if want == nil || want.Metadata.IsSystemWant {
 				continue
 			}
-			labels := want.GetLabels() // a live want's map is written under its lock
+			labels := want.GetAnnotations() // a live want's map is written under its lock
 			wx, errX := strconv.Atoi(labels[canvasXLabelKey])
 			wy, errY := strconv.Atoi(labels[canvasYLabelKey])
 			if errX != nil || errY != nil {

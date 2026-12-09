@@ -94,8 +94,8 @@ answers "which constellation is this in?" without a second call.`,
 		}
 
 		for _, w := range resp.Wants {
-			x, errX := strconv.Atoi(w.Metadata.Labels[canvasXLabel])
-			y, errY := strconv.Atoi(w.Metadata.Labels[canvasYLabel])
+			x, errX := strconv.Atoi(w.Metadata.Annotations[canvasXLabel])
+			y, errY := strconv.Atoi(w.Metadata.Annotations[canvasYLabel])
 			if errX != nil || errY != nil {
 				continue
 			}

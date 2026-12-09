@@ -751,7 +751,7 @@ var storyRule = intersectionRule{
 // storyWantPlace is a want as a story place, with its cell when it has one.
 func storyWantPlace(w *mywant.Want) *ws.StoryPlace {
 	p := &ws.StoryPlace{Kind: "want", ID: w.Metadata.ID, Name: w.Metadata.Name, Type: w.Metadata.Type}
-	labels := w.GetLabels()
+	labels := w.GetAnnotations()
 	if x, err := strconv.Atoi(labels[canvasXLabelKey]); err == nil {
 		if y, err := strconv.Atoi(labels[canvasYLabelKey]); err == nil {
 			p.X, p.Y = &x, &y

@@ -321,8 +321,7 @@ func (s *Server) boardFinders(except string) []*mywant.Want {
 		if w.Metadata.ID == except || characterWantTypes[w.Metadata.Type] || w.Metadata.Name == robotWantName {
 			continue
 		}
-		l := w.GetLabels()
-		if l[robotArchived] == "true" || l[robotCanvasX] == "" {
+		if w.GetLabel(robotArchived) == "true" || w.GetAnnotation(robotCanvasX) == "" {
 			continue
 		}
 		if def := s.wantTypeLoader.GetDefinition(w.Metadata.Type); def == nil || def.FinalResultField == "" {

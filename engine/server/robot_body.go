@@ -121,7 +121,7 @@ func (s *Server) bodyWant(b robotBody) (*mywant.Want, error) {
 
 // walkBody stands the body on a cell: x and y in one step.
 func (s *Server) walkBody(b robotBody, x, y int) error {
-	walk := map[string]any{"metadata": map[string]any{"labels": map[string]string{
+	walk := map[string]any{"metadata": map[string]any{"annotations": map[string]string{
 		robotCanvasX: fmt.Sprint(x), robotCanvasY: fmt.Sprint(y),
 	}}}
 	return s.backend("PATCH", "/api/v1/wants/"+b.Want, walk, nil)

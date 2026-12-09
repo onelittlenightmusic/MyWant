@@ -162,7 +162,7 @@ func amongNearest(src, hearer *mywant.Want, wants []*mywant.Want, typ string, n 
 
 // canvasCell is a want's cell on the board, if it has one.
 func canvasCell(w *mywant.Want) (float64, float64, bool) {
-	labels := w.GetLabels()
+	labels := w.GetAnnotations()
 	x, errX := strconv.ParseFloat(labels["mywant.io/canvas-x"], 64)
 	y, errY := strconv.ParseFloat(labels["mywant.io/canvas-y"], 64)
 	return x, y, errX == nil && errY == nil
@@ -540,10 +540,10 @@ func (s *Server) carryOut(hearer *mywant.Want, p mywant.Proposal) error {
 				"name": freeWantName(s.globalBuilder.GetWants(), name),
 				"type": p.Want.Type,
 				"labels": map[string]string{
-					"mywant.io/canvas-near": "cursor",
-					mywant.MadeByLabel:      hearer.Metadata.ID,
-					mywant.AboutLabel:       p.About,
+					mywant.MadeByLabel: hearer.Metadata.ID,
+					mywant.AboutLabel:  p.About,
 				},
+				"annotations": map[string]string{"mywant.io/canvas-near": "cursor"},
 			},
 			"spec": map[string]any{"params": p.Want.Params},
 		}

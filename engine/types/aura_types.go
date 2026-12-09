@@ -355,13 +355,13 @@ func wantFootprint(w *Want) [][2]int {
 	if w.Metadata.Labels == nil {
 		return nil
 	}
-	x, errX := strconv.Atoi(w.Metadata.Labels["mywant.io/canvas-x"])
-	y, errY := strconv.Atoi(w.Metadata.Labels["mywant.io/canvas-y"])
+	x, errX := strconv.Atoi(w.Metadata.Annotations["mywant.io/canvas-x"])
+	y, errY := strconv.Atoi(w.Metadata.Annotations["mywant.io/canvas-y"])
 	if errX != nil || errY != nil {
 		return nil
 	}
-	rotation, _ := strconv.Atoi(w.Metadata.Labels["mywant.io/canvas-rotation"])
-	length, _ := strconv.Atoi(w.Metadata.Labels["mywant.io/canvas-length"])
+	rotation, _ := strconv.Atoi(w.Metadata.Annotations["mywant.io/canvas-rotation"])
+	length, _ := strconv.Atoi(w.Metadata.Annotations["mywant.io/canvas-length"])
 	span := length + 1
 	cells := make([][2]int, span)
 	for i := range span {

@@ -47,7 +47,7 @@ func (n *Want) putAway(from WantStatus) {
 		return
 	}
 	if finishedStatus(from) {
-		n.SetLabel(archivedStatusLabel, string(from))
+		n.SetAnnotation(archivedStatusLabel, string(from))
 	}
 	n.StoreLog("[ARCHIVE] Want '%s' archived (was %s)", n.Metadata.Name, from)
 	n.SetStatus(WantStatusArchived)
@@ -56,8 +56,8 @@ func (n *Want) putAway(from WantStatus) {
 // takeOut returns an archived want to where it was: the finished status it had,
 // or idle — which the start phase picks up and runs.
 func (n *Want) takeOut() {
-	prior := WantStatus(n.GetLabel(archivedStatusLabel))
-	n.DeleteLabel(archivedStatusLabel)
+	prior := WantStatus(n.GetAnnotation(archivedStatusLabel))
+	n.DeleteAnnotation(archivedStatusLabel)
 	n.StoreLog("[ARCHIVE] Want '%s' unarchived", n.Metadata.Name)
 	if finishedStatus(prior) {
 		n.SetStatus(prior)

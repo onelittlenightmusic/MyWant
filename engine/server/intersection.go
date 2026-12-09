@@ -267,8 +267,8 @@ func wantsWithin(x, y, reach float64, allWants []*mywant.Want) []*mywant.Want {
 		if want.IsArchived() {
 			continue
 		}
-		wx, err1 := strconv.ParseFloat(want.GetLabel(canvasLabelX), 64)
-		wy, err2 := strconv.ParseFloat(want.GetLabel(canvasLabelY), 64)
+		wx, err1 := strconv.ParseFloat(want.GetAnnotation(canvasLabelX), 64)
+		wy, err2 := strconv.ParseFloat(want.GetAnnotation(canvasLabelY), 64)
 		if err1 != nil || err2 != nil {
 			continue
 		}
@@ -340,7 +340,7 @@ func wantsAtCell(x, y string, allWants []*mywant.Want) []*mywant.Want {
 		if want.IsArchived() {
 			continue
 		}
-		if want.GetLabel(canvasLabelX) == x && want.GetLabel(canvasLabelY) == y {
+		if want.GetAnnotation(canvasLabelX) == x && want.GetAnnotation(canvasLabelY) == y {
 			out = append(out, want)
 		}
 	}

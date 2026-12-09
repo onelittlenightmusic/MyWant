@@ -12,7 +12,7 @@ import (
 
 func newFollowingRobot(id string, params map[string]any) *RobotWant {
 	return &RobotWant{Want: Want{
-		Metadata: Metadata{ID: id, Name: id, Type: "robot", Labels: map[string]string{
+		Metadata: Metadata{ID: id, Name: id, Type: "robot", Annotations: map[string]string{
 			"mywant.io/canvas-x": "0",
 			"mywant.io/canvas-y": "0",
 		}},
@@ -21,8 +21,8 @@ func newFollowingRobot(id string, params map[string]any) *RobotWant {
 }
 
 func robotCell(w *RobotWant) (int, int) {
-	x, _ := strconv.Atoi(w.GetLabel("mywant.io/canvas-x"))
-	y, _ := strconv.Atoi(w.GetLabel("mywant.io/canvas-y"))
+	x, _ := strconv.Atoi(w.GetAnnotation("mywant.io/canvas-x"))
+	y, _ := strconv.Atoi(w.GetAnnotation("mywant.io/canvas-y"))
 	return x, y
 }
 

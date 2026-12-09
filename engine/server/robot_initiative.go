@@ -698,7 +698,7 @@ func (s *Server) robotSituation(ri *robotInitiative, ev initiativeEvent) (initia
 	if err != nil {
 		return sit, false
 	}
-	labels := robot.GetLabels()
+	labels := robot.GetAnnotations()
 	rx, errX := strconv.Atoi(labels[robotCanvasX])
 	ry, errY := strconv.Atoi(labels[robotCanvasY])
 	if errX != nil || errY != nil {
@@ -721,10 +721,10 @@ func (s *Server) robotSituation(ri *robotInitiative, ev initiativeEvent) (initia
 	}
 	if ev.WantID != "" {
 		if w := s.findWantByIDOrName(ev.WantID); w != nil {
-			l := w.GetLabels()
+			l := w.GetAnnotations()
 			x, errX := strconv.Atoi(l[robotCanvasX])
 			y, errY := strconv.Atoi(l[robotCanvasY])
-			if errX == nil && errY == nil && l[robotArchived] != "true" {
+			if errX == nil && errY == nil && w.GetLabel(robotArchived) != "true" {
 				sit.TileX, sit.TileY, sit.HasTile = x, y, true
 			}
 		}

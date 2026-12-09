@@ -46,7 +46,7 @@ wantType:
         metadata:
           name: to-room2
           type: world
-          labels:
+          annotations:
             mywant.io/canvas-x: "6"
             mywant.io/canvas-y: "2"
         spec:

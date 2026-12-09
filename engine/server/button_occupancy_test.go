@@ -16,8 +16,8 @@ func buttonWantAt(id string, x, y int) *mywant.Want {
 	// (SetStateLabels), which is what makes SetCurrent/GetCurrent("characters")
 	// work at all — SetCurrent silently no-ops on an undeclared key.
 	w.StateLabels.Replace(map[string]mywant.StateLabel{"characters": mywant.LabelCurrent})
-	w.SetLabel(canvasLabelX, strconv.Itoa(x))
-	w.SetLabel(canvasLabelY, strconv.Itoa(y))
+	w.SetAnnotation(canvasLabelX, strconv.Itoa(x))
+	w.SetAnnotation(canvasLabelY, strconv.Itoa(y))
 	return w
 }
 
@@ -30,8 +30,8 @@ func buttonWantAt(id string, x, y int) *mywant.Want {
 func goingWantAt(id string, x, y int) *mywant.Want {
 	w := &mywant.Want{Metadata: mywant.Metadata{ID: id, Type: "going"}}
 	w.StateLabels.Replace(map[string]mywant.StateLabel{"characters": mywant.LabelCurrent})
-	w.SetLabel(canvasLabelX, strconv.Itoa(x))
-	w.SetLabel(canvasLabelY, strconv.Itoa(y))
+	w.SetAnnotation(canvasLabelX, strconv.Itoa(x))
+	w.SetAnnotation(canvasLabelY, strconv.Itoa(y))
 	return w
 }
 
@@ -53,8 +53,8 @@ func isGoingButtonType(typeName string) bool { return typeName == "going" }
 
 func nonButtonWantAt(id string, x, y int) *mywant.Want {
 	w := &mywant.Want{Metadata: mywant.Metadata{ID: id, Type: "weather"}}
-	w.SetLabel(canvasLabelX, strconv.Itoa(x))
-	w.SetLabel(canvasLabelY, strconv.Itoa(y))
+	w.SetAnnotation(canvasLabelX, strconv.Itoa(x))
+	w.SetAnnotation(canvasLabelY, strconv.Itoa(y))
 	return w
 }
 
