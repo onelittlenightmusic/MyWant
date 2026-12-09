@@ -90,6 +90,12 @@ make release                                        # Build CLI only
 # It changes a want with `mywant-guiex i change <want> k=v` (PATCH /wants/{id}?as=<character>), asking the person first unless:
 ./bin/mywant characters label Claude ask-before-change=false   # --remove ask-before-change: asks again (default)
 
+# What wants and characters hear of each other (each want's spec.hear, the board's Hear); a character hears
+# through its mouth: what a want it hears says is said to it, for its mind to answer
+./bin/mywant hear list [--want W | --character C]
+./bin/mywant hear create reminder --character Claude [--timings a,b] [--nearest n]   # a type, a want (its type) or any-outside
+./bin/mywant hear get|delete reminder --character Claude       # neither --want nor --character: $MYWANT_CHARACTER
+
 # System
 ./bin/mywant types/agents/capabilities list
 ./bin/mywant logs

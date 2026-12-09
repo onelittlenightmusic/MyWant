@@ -3,6 +3,8 @@ package client
 import (
 	"encoding/json"
 	"fmt"
+
+	ws "github.com/onelittlenightmusic/want-spec"
 )
 
 // ListWants retrieves all wants from the server, optionally filtered by type, labels, and using selectors.
@@ -287,4 +289,36 @@ func (c *Client) SetWantLabels(wantID string, labels map[string]string) error {
 func (c *Client) AddWantLabel(wantID, key, value string) error {
 	return c.Request("POST", "/api/v1/wants/"+wantID+"/labels",
 		map[string]string{"key": key, "value": value}, nil)
+}
+
+// WantHear is what a want hears (its spec.hear).
+func (c *Client) WantHear(wantID string) ([]ws.HearSpec, error) {
+	var w struct {
+		Spec struct {
+			Hear []ws.HearSpec `json:"hear"`
+		} `json:"spec"`
+	}
+	if err := c.Request("GET", "/api/v1/wants/"+wantID, nil, &w); err != nil {
+		return nil, err
+	}
+	return w.Spec.Hear, nil
+}
+
+// SetWantHear writes a want's spec.hear, the rest of the want as it is — as
+// the board's Hear does (the whole want, its hear replaced).
+func (c *Client) SetWantHear(wantID string, hear []ws.HearSpec) error {
+	var w map[string]any
+	if err := c.Request("GET", "/api/v1/wants/"+wantID, nil, &w); err != nil {
+		return err
+	}
+	spec, _ := w["spec"].(map[string]any)
+	if spec == nil {
+		spec = map[string]any{}
+	}
+	if len(hear) == 0 {
+		delete(spec, "hear")
+	} else {
+		spec["hear"] = hear
+	}
+	return c.Request("PUT", "/api/v1/wants/"+wantID, map[string]any{"metadata": w["metadata"], "spec": spec}, nil)
 }

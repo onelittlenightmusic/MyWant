@@ -69,14 +69,33 @@ func (s *Server) hearMurmur(src *mywant.Want, murmurID, text string, out mywant.
 				Timings: out.Timings, Text: text, Result: out.Result, Fields: out.Fields, Labels: labels, At: time.Now(),
 				Change: out.Change, Advice: out.Advice,
 			}
-			mywant.DeliverHeard(w.Metadata.ID, m)
+			if w.Metadata.Type == characterChatWantType {
+				s.hearInMouth(w, src, text)
+			} else {
+				mywant.DeliverHeard(w.Metadata.ID, m)
+				go s.answerHeard(w.Metadata.ID, m)
+			}
 			murmurHeard(murmurID, ws.MurmurHearing{WantID: w.Metadata.ID, WantName: w.Metadata.Name, At: time.Now().Format(time.RFC3339)})
 			c := wantConverse{From: src.Metadata.ID, To: w.Metadata.ID, MurmurID: murmurID, At: time.Now().Format(time.RFC3339)}
 			noteConverse(c)
 			broadcastSSE(converseEvent, c)
-			go s.answerHeard(w.Metadata.ID, m)
 			break // heard once, however many of its hear entries match
 		}
+	}
+}
+
+// hearInMouth: a character's mouth (their chat want) hearing a want — its
+// spec.hear naming the want's type, as any want's does. What the want said is
+// said to the character: put in their mouth as a murmur to them is
+// (murmurs.go), for their mind to answer, with who said it; and they remember
+// it as they remember what they overhear.
+func (s *Server) hearInMouth(mouth, src *mywant.Want, text string) {
+	storeWebhookMessage(mouth, webhookMessage{
+		Sender: src.Metadata.Name, Text: text, Timestamp: time.Now().Format(time.RFC3339),
+		Context: fmt.Sprintf("（盤面の「%s」(%s) が言ったのが聞こえた）", src.Metadata.Name, src.Metadata.Type),
+	}, ccStateCfg)
+	if character := mouth.GetStringParam("character_id", ""); character != "" {
+		s.heardSaying(character, src, text, mywant.GetCurrent(src, "mood", ""))
 	}
 }
 
