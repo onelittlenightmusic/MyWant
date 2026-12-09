@@ -659,6 +659,7 @@ class _Runner:
                     return False
             deadline = time.monotonic() + float(params.get("timeout") or 120) + 2
             buf = b""
+            answers = []
             while True:
                 left = deadline - time.monotonic()
                 ready = select.select([r.sock, conn], [], [], max(left, 0))[0] if left > 0 else []
@@ -680,7 +681,10 @@ class _Runner:
                         self._drop(key)
                     if not sent_any:
                         return False
-                    send({"status": "failed", "error": "skill ended without answering (killed by a limit?)"})
+                    for held in answers:
+                        send(held)
+                    if not answers:
+                        send({"status": "failed", "error": "skill ended without answering (killed by a limit?)"})
                     return True
                 buf += chunk
                 while b"\n" in buf:
@@ -689,8 +693,19 @@ class _Runner:
                         continue
                     obj = json.loads(line)
                     if obj.get("_end"):
+                        # Free before the answer goes: the caller, answered,
+                        # may call again at once, and found this one still
+                        # busy, that call ran as a one-off of its own.
+                        r.busy = False
+                        r.used = time.monotonic()
+                        for held in answers:
+                            if not send(held):
+                                break
                         return True
                     sent_any = True
+                    if "_progress" not in obj:
+                        answers.append(obj)  # sent once the resident is free
+                        continue
                     if not send(obj):
                         with self._res_lock:
                             self._drop(key)

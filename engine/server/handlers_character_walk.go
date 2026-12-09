@@ -55,7 +55,12 @@ var passingRule = intersectionRule{
 	},
 	enter: func(ctx intersectionContext, w *mywant.Want, m mover) {
 		// Off the intersection lock: what it is about is read off the things.
-		go ctx.s.hearPassing(m.id, w)
+		// Counted as under way at once, so whoever waits for it (i go) does.
+		hearingStarted(m.id)
+		go func() {
+			defer hearingDone(m.id)
+			ctx.s.hearPassing(m.id, w)
+		}()
 	},
 }
 
@@ -73,16 +78,33 @@ var (
 )
 
 // saidPassing is a character saying something on the board: up for sayTTL.
-// The same words again keep it up, the same murmur.
+// The same words again while they are up keep them up, the same murmur; said
+// again once they are gone, they are said anew.
 func saidPassing(characterID, text string) {
 	text = strings.TrimSpace(text)
 	passingMu.Lock()
 	defer passingMu.Unlock()
-	if pm := passing[characterID]; pm != nil && pm.text == text {
+	if pm := passing[characterID]; pm != nil && pm.text == text && time.Since(pm.at) < sayTTL {
 		pm.at = time.Now()
 		return
 	}
 	passing[characterID] = &passingMurmur{text: text, at: time.Now(), heard: map[string]bool{}}
+}
+
+// heardWhereTheyStand: what a character says is heard by the wants already in
+// reach too, not only by those a move brings near — their reach entered afresh
+// from where they stand. Each want hears the same murmur once all the same.
+func (s *Server) heardWhereTheyStand(characterID string) {
+	x, y, ok := s.characterCell(characterID)
+	if !ok {
+		return
+	}
+	intersectionMu.Lock()
+	if byReach := intersectionNear[mover{moverCharacter, characterID}.key()]; byReach != nil {
+		delete(byReach, passingRadiusCells)
+	}
+	intersectionMu.Unlock()
+	s.syncButtonOccupancy(characterID, x, y)
 }
 
 // passingNow is what the character said that is still up, or "".
@@ -98,8 +120,6 @@ func passingNow(characterID string) string {
 // hearPassing hands what the character said to w, if it is still up, about w,
 // and not heard by w yet.
 func (s *Server) hearPassing(characterID string, w *mywant.Want) {
-	hearingStarted(characterID)
-	defer hearingDone(characterID)
 	text := passingNow(characterID)
 	c, ok := mywant.GetCharacter(characterID)
 	if text == "" || !ok || !s.wantIsAbout(w, text) {
@@ -221,6 +241,7 @@ func (s *Server) walkTo(characterID string, toX, toY float64, saying string) {
 	say := func() {
 		if saying != "" {
 			mywant.CharacterSpeaks(characterID, saying, walkSpeechSource)
+			s.heardWhereTheyStand(characterID)
 		}
 	}
 	say()

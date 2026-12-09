@@ -136,6 +136,11 @@ func (s *Server) summonCharacter(w http.ResponseWriter, r *http.Request) {
 		saying := strings.TrimSpace(req.Saying)
 		beginOverhearing(id)
 		s.walkTo(id, req.X, req.Y, saying)
+		// Put down where they were going — a move like each cell of the walk,
+		// and the only one when they stood there already (or the walk was cut
+		// short): what it brings within reach hears them too, and is waited
+		// for with the rest.
+		s.moveCharacterTo(id, req.X, req.Y)
 		time.Sleep(500 * time.Millisecond) // the last ones in reach, started
 		overheard = overheardSince(id, overhearWait)
 		if saying != "" {
@@ -145,8 +150,9 @@ func (s *Server) summonCharacter(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+	} else {
+		s.moveCharacterTo(id, req.X, req.Y)
 	}
-	s.moveCharacterTo(id, req.X, req.Y)
 	s.JSONResponse(w, http.StatusOK, summonResponse{Outcome: "moved", X: req.X, Y: req.Y, To: req.To, Heard: heard, Overheard: overheard})
 }
 

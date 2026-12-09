@@ -601,6 +601,7 @@ func (s *Server) updateCursor(w http.ResponseWriter, r *http.Request) {
 	// by position updates, not somebody saying it again.
 	if isNewMessage {
 		recordSpeech(characterID, body.Message, "say")
+		go s.heardWhereTheyStand(characterID)
 		// ...and into their own chat window, which is the same conversation
 		// seen from their card rather than from the board.
 		s.appendToCharacterChat(characterID, body.Message)

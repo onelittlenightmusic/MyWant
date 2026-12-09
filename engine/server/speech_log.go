@@ -340,6 +340,7 @@ func (s *Server) postSpeech(w http.ResponseWriter, r *http.Request) {
 	}
 
 	recordSpeech(body.CharacterID, text, "say")
+	go s.heardWhereTheyStand(body.CharacterID)
 	s.appendToCharacterChat(body.CharacterID, text)
 	s.forwardToRobotIfAddressed(body.CharacterID, text)
 
