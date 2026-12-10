@@ -22,6 +22,7 @@ def main() -> None:
             store = slot.get("store") or room.split("/")[0]
             day = date[5:].replace("-", "/").lstrip("0")
             proposals.append({
+                "id": "book_slot",
                 "action": "create_want",
                 "about": item["key"],
                 "want": {"type": "smartgolf_book", "name": f"{store} {day} {time}の予約",

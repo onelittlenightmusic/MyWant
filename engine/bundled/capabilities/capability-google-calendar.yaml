@@ -1,0 +1,19 @@
+capabilities:
+  - name: google_calendar_agency
+    gives:
+      - google_calendar_agency
+    description: Puts on a Google Calendar what another want answers is coming, by a capability of its that answers as data with a time
+    stateAccess:
+      - {name: source_want, type: string, description: The want it asks (found by the words, or named in source), accessType: readUpdate}
+      - {name: source_capability, type: string, description: The capability of that want it asks by, accessType: readUpdate}
+      - {name: candidates, type: array, description: The wants the words name when more than one does — one goes in source, accessType: readUpdate}
+      - {name: events, type: array, description: The events it put on the calendar, accessType: readUpdate}
+      - {name: last_synced_at, type: string, description: RFC3339 time of the last sync, accessType: readUpdate}
+      - {name: sync_status, type: string, description: done | waiting_auth | choosing | no_source | failed, accessType: readUpdate}
+      - {name: summary, type: string, description: What the last run did, or what it waits for, accessType: readUpdate}
+      - {name: error, type: string, description: Error from the last run, accessType: readUpdate}
+      - {name: authorized, type: boolean, description: True once a Google token able to write the calendar is on file, accessType: readUpdate}
+      - {name: auth_url, type: string, description: Google's consent screen to open when the calendar is not yet allowed, accessType: readUpdate}
+      - {name: oauth_code, type: string, description: Authorization code captured by /api/v1/oauth/callback, accessType: readUpdate}
+      - {name: oauth_redirect_uri, type: string, description: Redirect URI the consent request used, accessType: readUpdate}
+      - {name: google_client_id, type: string, description: Google OAuth client id, accessType: readUpdate}

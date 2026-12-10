@@ -65,6 +65,16 @@ class ClientTest(unittest.TestCase):
         self.assertIn("type=enemy", path)
         self.assertIn("label=mywant.io%2Fenemy-of%3Dkeep", path)
 
+    def test_inquire_and_answerers(self):
+        _Recorder.reply[("GET", "/api/v1/answerers")] = (200, {"answerers": [{"want_name": "golf", "capability": "reservations"}]})
+        c = Client(self.url)
+        got = c.wants.answerers("ゴルフの予約", labels=["time"])
+        self.assertEqual(got[0]["want_name"], "golf")
+        self.assertIn("labels=time", _Recorder.calls[0][1])
+        self.assertIn("words=%E3%82%B4", _Recorder.calls[0][1])
+        c.wants.inquire("golf", "reservations")
+        self.assertEqual(_Recorder.calls[1][:2], ("GET", "/api/v1/wants/golf/capabilities/reservations"))
+
     def test_patch_sends_only_what_changes(self):
         Client(self.url).wants.patch("w-1", params={"target": "帳簿"}, labels={"x": None})
         method, path, body, _ = _Recorder.calls[0]

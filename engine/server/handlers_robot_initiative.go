@@ -128,6 +128,20 @@ func (s *Server) handleRobotOfferReply(w http.ResponseWriter, r *http.Request) {
 		httpError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if strings.HasPrefix(req.ID, askOfferPrefix) {
+		// A want's question, asked by the robot (asks.go).
+		s.robotAsked(req.Said, "")
+		answer, ok := s.askReply(req.Said)
+		if !ok {
+			httpError(w, "that question is no longer waiting, or that is no answer to it", http.StatusConflict)
+			return
+		}
+		if answer != "" {
+			s.sayTurnAnswer(answer, nil, nil, "")
+		}
+		robotWriteJSON(w, map[string]string{"answer": answer})
+		return
+	}
 	if strings.HasPrefix(req.ID, resolveOfferPrefix) {
 		if !resolveWaitingFor(req.Who) {
 			s.clearResolveOffer()

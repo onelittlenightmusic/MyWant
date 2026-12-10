@@ -316,6 +316,9 @@ func (s *Server) capAnswer(c wantCap, args map[string]string) (string, error) {
 		}
 		b.WriteString("\nWhat its skill found:\n" + out + "\n")
 	}
+	if c.def.Returns != nil {
+		b.WriteString("\n" + capReturnsText(w, c.def))
+	}
 	for _, kind := range c.def.Reads {
 		switch kind {
 		case "answers":

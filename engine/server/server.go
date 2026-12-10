@@ -386,6 +386,13 @@ func New(config Config) *Server {
 	// A want that hears another reads what a murmur is about (when, where):
 	// its labels first, else Laya, else the first candidate (hear.go).
 	mywant.HearInterpret = srv.interpretHeard
+	// A want asking another finds who can answer by the board's names
+	// (inquiry.go).
+	mywant.FindAnswerersFunc = srv.findAnswerers
+	// What a want cannot go on without is asked of the person by the robot,
+	// their one counter (asks.go).
+	mywant.AskPersonFunc = srv.askPerson
+	mywant.WithdrawAskFunc = srv.withdrawAsk
 	return srv
 }
 

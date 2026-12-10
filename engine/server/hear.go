@@ -216,8 +216,12 @@ func (s *Server) answerHeard(id string, m mywant.HeardMurmur) {
 			s.actOn(w, a)
 		}
 		if len(out.Proposals) > 0 {
-			// One at a time: the robot asks one question at once.
-			s.proposeToPerson(w, out.Proposals[0])
+			// Asked together, by the robot (asks.go).
+			topic := out.Topic
+			if topic == "" && m.FromName != "" {
+				topic = "「" + m.FromName + "」から聞いたこと"
+			}
+			s.askPerson(w, topic, out.Proposals)
 		}
 		if out.Say != "" || len(out.Proposals) > 0 || len(out.Do) > 0 {
 			return
@@ -241,35 +245,6 @@ func (s *Server) sideScript(kind, wantType string) string {
 		return ""
 	}
 	return s.wantTypeLoader.GetSideScript(kind, wantType)
-}
-
-// proposeToPerson asks the person whether the hearer may do what it proposes —
-// the robot's はい / いいえ (robot_offer.go): a yes does it, on the hearer.
-func (s *Server) proposeToPerson(w *mywant.Want, p mywant.Proposal) {
-	id, name := w.Metadata.ID, w.Metadata.Name
-	c := offerCandidate{
-		Key: "propose:" + id, Want: name, Ask: p.Ask, Pill: p.Ask, WantID: id, Type: w.Metadata.Type,
-		Done: fmt.Sprintf("「%s」に反映しました。", name),
-		run: func(s *Server) (string, error) {
-			target := s.findWantByIDInAll(id)
-			if target == nil {
-				return "", fmt.Errorf("「%s」が見つかりません", name)
-			}
-			if err := s.carryOut(target, p); err != nil {
-				return "", err
-			}
-			if s.globalBuilder != nil {
-				s.globalBuilder.TriggerSave()
-			}
-			return "", nil
-		},
-	}
-	offerID := fmt.Sprintf("propose-%d", time.Now().UnixNano())
-	robotOffers.Lock()
-	robotOffers.pending = &pendingOffer{ID: offerID, Cand: c, At: time.Now(), Asked: p.Ask, Proposal: true}
-	robotOffers.Unlock()
-	s.showOffer(offerID, p.Ask)
-	s.sayTurnAnswer(p.Ask, nil, robotYesNo, "")
 }
 
 // noteReply keeps an answer to a murmur as a murmur of the hearer's own, its
@@ -593,6 +568,16 @@ func (s *Server) carryOut(hearer *mywant.Want, p mywant.Proposal) error {
 			return fmt.Errorf("送り先が %d を返しました", resp.StatusCode)
 		}
 		return nil
+	case mywant.ProposeSetParam:
+		// The param set through PATCH, as the GUI sets it — which runs the
+		// want again with it.
+		patch := map[string]any{"spec": map[string]any{"params": map[string]any{p.Field: p.Value}}}
+		if err := s.backend("PATCH", "/api/v1/wants/"+hearer.Metadata.ID, patch, nil); err != nil {
+			return err
+		}
+		return s.globalBuilder.RestartWant(hearer.Metadata.ID)
+	case mywant.ProposeRestart:
+		return s.globalBuilder.RestartWant(hearer.Metadata.ID)
 	}
 	return fmt.Errorf("できない提案です: %s", p.Action)
 }

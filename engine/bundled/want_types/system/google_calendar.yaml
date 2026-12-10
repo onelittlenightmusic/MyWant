@@ -1,0 +1,207 @@
+wantType:
+  metadata:
+    name: google_calendar
+    title: Google Calendar
+    description: |
+      Puts on a Google Calendar what another want on the board answers is
+      coming — a SmartGolf want's reservations, say — and takes off what it
+      cancelled.
+
+      Asked for in words (what: ゴルフの予約). Each run it finds the want those
+      words name — by its name, what it or its type is called, its
+      constellation, or what its capability says it answers — among those
+      with a capability that answers as data with a time (returns: time), and
+      asks it (GET /api/v1/wants/{want}/capabilities/{capability}). The one
+      found is kept (source_want) and looked for again only when it is gone;
+      when the words name more than one, they are listed (candidates) and one
+      goes in source. Then the calendar is made to agree with the answer: an
+      event for each coming item not yet on it, and the event of an item gone
+      while still to come taken off. A past one is left as it is.
+
+      Auth: the server's one Google token (GOOGLE_CLIENT_ID /
+      GOOGLE_CLIENT_SECRET; the token in ~/.mywant/secrets, shared with every
+      Google want). Until it is granted the calendar, the want waits with
+      auth_url — Google's consent screen, which sends the code back to
+      /api/v1/oauth/callback.
+    version: '1.0'
+    category: system
+    pattern: independent
+    labels:
+      laya-option: "予約や予定をGoogleカレンダーに登録する"
+      aliases: "google calendar,カレンダー,グーグルカレンダー,カレンダー登録"
+      type-icon: CalendarPlus
+      # Asked again every half hour: a booking made or cancelled since is on
+      # the calendar (or off it) within that.
+      default-every: 30m
+      tile-readout: sync_status
+
+  achievedWhen:
+    field: sync_status
+    operator: '=='
+    value: done
+
+  # Its answer: the events it put on the calendar.
+  finalResultField: events
+
+  timings:
+    - name: registered
+      description: カレンダーに予定を登録したとき
+      icon: calendar-plus
+      onIncrease: events
+      murmur: true
+      notify: true
+    - name: unregistered
+      description: 取り消された予定をカレンダーから消したとき
+      icon: calendar-minus
+      onDecrease: events
+      murmur: true
+      notify: true
+    - name: failed
+      irregular: true
+      requires: [retry, notify]
+      description: カレンダーへの登録に失敗したとき
+      icon: alert-circle
+      murmur: true
+      notify: true
+
+  parameters:
+    - name: what
+      description: >-
+        What to put on the calendar, in words — the want that answers it is
+        found by them (ゴルフの予約, スマートゴルフ).
+      type: string
+      required: true
+      example: ゴルフの予約
+    - name: source
+      description: >-
+        The want to ask, named outright — when the words name more than one,
+        or to skip finding it.
+      type: string
+      required: false
+      default: ''
+    - name: calendar_id
+      description: Calendar id to put the events on (primary — the account's own — by default)
+      type: string
+      required: false
+      default: primary
+    - name: duration
+      description: How long an event is when the item says no end (Go duration, 60m)
+      type: string
+      required: false
+      default: 60m
+    - name: google_client_id
+      description: Google OAuth client id. Falls back to GOOGLE_CLIENT_ID env var.
+      type: string
+      subType: secret
+      recordThing: false
+      required: false
+      default: ''
+    - name: google_client_secret
+      description: Google OAuth client secret. Falls back to GOOGLE_CLIENT_SECRET env var.
+      type: string
+      subType: secret
+      recordThing: false
+      required: false
+      default: ''
+
+  state:
+    - {name: what, type: string, label: current, persistent: false, initialValue: ''}
+    - {name: source, type: string, label: current, persistent: false, initialValue: ''}
+    - {name: calendar_id, type: string, label: current, persistent: false, initialValue: ''}
+    - {name: duration, type: string, label: current, persistent: false, initialValue: ''}
+    - {name: google_client_id, type: string, subType: secret, recordThing: false, label: current, persistent: false, initialValue: ''}
+    - {name: google_client_secret, type: string, subType: secret, recordThing: false, label: current, persistent: false, initialValue: ''}
+
+    - name: source_want
+      description: The want it asks — found by the words, kept until it is gone
+      type: string
+      label: current
+      persistent: true
+      exposable: true
+      initialValue: ''
+    - name: source_capability
+      description: The capability of source_want it asks by
+      type: string
+      label: current
+      persistent: true
+      initialValue: ''
+    - name: candidates
+      description: The wants the words name, when more than one does — put one in source
+      type: array
+      label: current
+      persistent: true
+      initialValue: []
+    - name: events
+      description: The events it put on the calendar, one per item — key, event_id, title, time, place, link (newest first)
+      type: array
+      label: current
+      persistent: true
+      exposable: true
+      initialValue: []
+    - name: last_synced_at
+      description: RFC3339 time of the last sync
+      type: string
+      label: current
+      persistent: true
+      initialValue: ''
+    - name: sync_status
+      description: done | waiting_auth | choosing | no_source | failed
+      type: string
+      label: current
+      persistent: true
+      initialValue: ''
+    - name: summary
+      description: What the last run did, or what it waits for
+      type: string
+      label: current
+      persistent: true
+      initialValue: ''
+    - name: error
+      description: Error from the last run, empty on success
+      type: string
+      label: current
+      persistent: false
+      initialValue: ''
+
+    # OAuth (handlers_oauth.go): the callback stores every query param in
+    # webhook_payload and the code in oauth_code.
+    - {name: webhook_payload, description: Raw query params from the OAuth callback, type: object, label: current, persistent: true}
+    - {name: oauth_code, description: Authorization code from the OAuth callback, consumed on the next run, type: string, label: current, persistent: true, initialValue: ''}
+    - {name: oauth_redirect_uri, description: Redirect URI the consent request used; the token exchange reuses it, type: string, label: current, persistent: true, initialValue: ''}
+    - {name: authorized, description: True once a Google token able to write the calendar is on file, type: boolean, label: current, persistent: true, initialValue: false}
+    - {name: auth_url, description: Google's consent screen to open when the calendar is not yet allowed, type: string, label: current, persistent: true, initialValue: ''}
+
+  onInitialize:
+    params:
+      what: what
+      source: source
+      calendar_id: calendar_id
+      duration: duration
+      google_client_id: google_client_id
+      google_client_secret: google_client_secret
+    current:
+      sync_status: ''
+      error: ''
+
+  requires:
+    - google_calendar_agency
+
+  examples:
+    - title: Golf reservations on the calendar
+      description: Finds the SmartGolf want by the words and keeps its reservations on the primary calendar
+      want:
+        metadata:
+          name: golf-to-calendar
+          type: google_calendar
+        spec:
+          params:
+            what: ゴルフの予約
+
+  # How it is asked for, in words: what to put on goes in what.
+  asks:
+    - say: "ゴルフの予約をカレンダーに登録して"
+      params: {what: ゴルフの予約}
+      variants: ["ゴルフの予約をGoogleカレンダーに入れて", "スマートゴルフの予約をカレンダーに"]
+    - say: "スマートゴルフの予定をGoogleカレンダーに登録"
+      params: {what: スマートゴルフ}
+      variants: ["スマートゴルフをカレンダーに同期して"]

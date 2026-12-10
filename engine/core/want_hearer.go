@@ -25,6 +25,12 @@ const (
 	// ProposePostWebhook posts Body (JSON) to the URL in the hearer's param
 	// URLParam.
 	ProposePostWebhook = "post_webhook"
+	// ProposeSetParam sets the asking want's param Field to Value, and runs
+	// it again (which want a calendar asks, chosen by the person).
+	ProposeSetParam = "set_param"
+	// ProposeRestart runs the asking want again (the person did what it
+	// waited for: allowed it at Google).
+	ProposeRestart = "restart"
 )
 
 // What a hearer may do at once, unasked: only to itself, and harmless.
@@ -55,9 +61,18 @@ type ProposedWant struct {
 	Params map[string]any `json:"params,omitempty"`
 }
 
-// Proposal is one thing a hearer proposes to do.
+// Proposal is one question a want puts to the person, and what each answer
+// does: a hearer's on a murmur it heard, or a want's own when it cannot go on
+// without the person (AskPerson). Without Choices it is a yes or a no — yes
+// does its own action. With them, each choice does its own (none: nothing),
+// one chosen, or several when Multi. Recommended are the labels of the
+// choices it recommends: the person's "お任せ" takes them.
 type Proposal struct {
-	Action   string        `json:"action"`
+	// ID names the question, the same each time it is asked (remind) —
+	// its words change (the time, the place); what the person answered it
+	// is learned by it (server asks.go: their usual answer recommended).
+	ID       string        `json:"id,omitempty"`
+	Action   string        `json:"action,omitempty"`
 	Field    string        `json:"field,omitempty"`
 	Value    any           `json:"value,omitempty"`
 	Want     *ProposedWant `json:"want,omitempty"`
@@ -68,6 +83,78 @@ type Proposal struct {
 	// reason, from the advice it came of.
 	Ask string `json:"ask"`
 	Why string `json:"why,omitempty"`
+
+	Choices     []ProposalChoice `json:"choices,omitempty"`
+	Multi       bool             `json:"multi,omitempty"`
+	Recommended []string         `json:"recommended,omitempty"`
+}
+
+// ProposalChoice is one answer to a proposal, and what choosing it does (the
+// same actions as a proposal's own; none, nothing).
+type ProposalChoice struct {
+	Label    string        `json:"label"`
+	Action   string        `json:"action,omitempty"`
+	Field    string        `json:"field,omitempty"`
+	Value    any           `json:"value,omitempty"`
+	Want     *ProposedWant `json:"want,omitempty"`
+	About    string        `json:"about,omitempty"`
+	URLParam string        `json:"url_param,omitempty"`
+	Body     any           `json:"body,omitempty"`
+}
+
+// The answers to a proposal without choices.
+const (
+	ChoiceYes = "はい"
+	ChoiceNo  = "いいえ"
+)
+
+// Options are the proposal's choices: its own, else はい (its action) and
+// いいえ (nothing).
+func (p Proposal) Options() []ProposalChoice {
+	if len(p.Choices) > 0 {
+		return p.Choices
+	}
+	return []ProposalChoice{
+		{Label: ChoiceYes, Action: p.Action, Field: p.Field, Value: p.Value, Want: p.Want, About: p.About, URLParam: p.URLParam, Body: p.Body},
+		{Label: ChoiceNo},
+	}
+}
+
+// Act is what choosing c does, as a proposal of its own (carried out by the
+// engine: AppendTo, the server's carryOut).
+func (c ProposalChoice) Act() Proposal {
+	return Proposal{Action: c.Action, Field: c.Field, Value: c.Value, Want: c.Want, About: c.About, URLParam: c.URLParam, Body: c.Body, Ask: c.Label}
+}
+
+// AskPersonFunc puts a want's questions to the person — through the robot,
+// their one counter — set by the server. Topic is what they are about, said
+// before them ("北新宿店 12/14 9:00 の予約"). Only questions the want waits
+// on: what it can go on without (a recommendation) is not asked so.
+var AskPersonFunc func(w *Want, topic string, proposals []Proposal)
+
+// WithdrawAskFunc takes back what the want asked and is no longer waiting on.
+var WithdrawAskFunc func(w *Want)
+
+// AskPerson asks the person (AskPersonFunc). Asking the same again while it
+// waits is asked once; asking something else puts it in its place.
+func (n *Want) AskPerson(topic string, proposals []Proposal) {
+	var kept []Proposal
+	for _, p := range proposals {
+		if validProposal(p) {
+			kept = append(kept, p)
+		}
+	}
+	if len(kept) == 0 || AskPersonFunc == nil {
+		return
+	}
+	AskPersonFunc(n, topic, kept)
+}
+
+// WithdrawAsk takes back what the want asked (WithdrawAskFunc).
+func (n *Want) WithdrawAsk() {
+	if WithdrawAskFunc != nil {
+		WithdrawAskFunc(n)
+	}
 }
 
 // HearerInput is what a hearer reads.
@@ -85,9 +172,10 @@ type HearerWant struct {
 }
 
 // HearerOutput is a hearer's answer: a line to say (none: its voice answers
-// for it), and its proposals.
+// for it), and its proposals — asked together, about Topic.
 type HearerOutput struct {
 	Say       string     `json:"say,omitempty"`
+	Topic     string     `json:"topic,omitempty"`
 	Proposals []Proposal `json:"proposals,omitempty"`
 	Do        []Act      `json:"do,omitempty"`
 }
@@ -151,11 +239,35 @@ func HearOn(ctx context.Context, w *Want, m HeardMurmur, script string) HearerOu
 	return out
 }
 
-// validProposal: an action the engine knows, with what it needs, asked.
+// validProposal: asked, and each answer an action the engine knows with what
+// it needs (or nothing); what it recommends among its answers.
 func validProposal(p Proposal) bool {
 	if strings.TrimSpace(p.Ask) == "" {
 		return false
 	}
+	if len(p.Choices) == 0 {
+		return validAction(p)
+	}
+	labels := map[string]bool{}
+	for _, c := range p.Choices {
+		if strings.TrimSpace(c.Label) == "" || labels[c.Label] {
+			return false
+		}
+		labels[c.Label] = true
+		if c.Action != "" && !validAction(c.Act()) {
+			return false
+		}
+	}
+	for _, r := range p.Recommended {
+		if !labels[r] {
+			return false
+		}
+	}
+	return len(p.Recommended) <= 1 || p.Multi
+}
+
+// validAction: an action the engine knows, with what it needs.
+func validAction(p Proposal) bool {
 	switch p.Action {
 	case ProposeAppend:
 		return p.Field != "" && p.Value != nil
@@ -165,6 +277,10 @@ func validProposal(p Proposal) bool {
 		return p.About != ""
 	case ProposePostWebhook:
 		return p.URLParam != "" && p.Body != nil
+	case ProposeSetParam:
+		return p.Field != "" && p.Value != nil
+	case ProposeRestart:
+		return true
 	}
 	return false
 }
@@ -254,3 +370,6 @@ type proposalError string
 func (e proposalError) Error() string { return string(e) }
 
 const errUnknownProposal = proposalError("unknown proposal action")
+
+// ValidProposal says whether the engine can ask and carry out p.
+func ValidProposal(p Proposal) bool { return validProposal(p) }

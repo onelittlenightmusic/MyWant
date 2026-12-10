@@ -1,0 +1,39 @@
+agents:
+  - name: agent_google_calendar
+    runtime: localGo
+    type: do
+    description: Puts on a Google Calendar what another want answers is coming (its reservations), and takes off what it cancelled
+    version: '1.0'
+    capabilities:
+      - google_calendar_agency
+    role: action
+    actions:
+      - name: sync_calendar
+        description: Finds the want the words name that answers with a time, asks it, and makes the calendar agree
+        parameters:
+          what:
+            type: string
+            description: What to put on the calendar, in words (ゴルフの予約)
+            required: true
+          source:
+            type: string
+            description: The want to ask, named outright (skips finding it by the words)
+            required: false
+          calendar_id:
+            type: string
+            description: Calendar id (primary by default)
+            default: primary
+          duration:
+            type: string
+            description: How long an event is when the item says no end (60m)
+            default: 60m
+        state_updates:
+          - name: events
+            type: array
+            description: The events it put on the calendar, one per item (key, event_id, title, time, place, link)
+          - name: source_want
+            type: string
+            description: The want it asks
+          - name: sync_status
+            type: string
+            description: done | waiting_auth | choosing | no_source | failed

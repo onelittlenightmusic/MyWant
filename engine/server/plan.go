@@ -113,6 +113,21 @@ func (s *Server) planBrief(question, locale, turn, timezone, since string) (plan
 		who = askerOf("", question)
 	}
 	s.noteAsked(who, question) // for their context (user_context.go)
+	// An answer to what a want asked through the robot (asks.go), or asking
+	// what is waiting to be asked: done here.
+	if answer, ok := s.askReply(question); ok {
+		return planBriefResponse{Answered: firstNonEmptyStr(answer, "わかりました。"), Refs: []string{"-"}, Types: []string{"-"},
+			Capabilities: []string{"-"}, Actions: []string{"none"}}, nil
+	}
+	if asksAgain(question) {
+		answer := "いまは確認したいことはありません。"
+		if n := pendingAsks(); n > 0 {
+			answer = fmt.Sprintf("はい、%d件あります。", n)
+			go func() { time.Sleep(300 * time.Millisecond); s.presentAsk() }()
+		}
+		return planBriefResponse{Answered: answer, Refs: []string{"-"}, Types: []string{"-"},
+			Capabilities: []string{"-"}, Actions: []string{"none"}}, nil
+	}
 	// A reply to what the robot offered (はい / いいえ): done here.
 	if answer, ok := s.robotOfferReply(question); ok {
 		return planBriefResponse{Answered: answer, Refs: []string{"-"}, Types: []string{"-"},

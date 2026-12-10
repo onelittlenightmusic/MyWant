@@ -84,6 +84,7 @@ def main() -> None:
         who = heard.get("from_want_name") or "天気"
         reason = f"「{who}」によると{why}。" if why else f"「{who}」からの話です。"
         proposals.append({
+            "id": "add_item",
             "action": "append",
             "field": "items",
             "value": {"id": f"item-{int(time.time() * 1000)}-{len(proposals)}", "text": item, "done": False},

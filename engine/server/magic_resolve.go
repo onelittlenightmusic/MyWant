@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	ws "github.com/onelittlenightmusic/want-spec"
 )
 
 // resolveMargin is how far ahead the best must be of the next that can be
@@ -196,6 +198,9 @@ func (s *Server) magicResolve(said string, mm magicMatch) (magicMatch, string, [
 			}
 		}
 	}
+	// Two that would do the same — a type and the robot's look landing on
+	// the same want — are one (magic_plan.go).
+	made = s.samePlanOnce(made)
 	var trace []string
 	for _, c := range cands {
 		trace = append(trace, fmt.Sprintf("%s=%.2f", c.src.key(), c.score))
@@ -226,8 +231,12 @@ func (s *Server) magicResolve(said string, mm magicMatch) (magicMatch, string, [
 	return mm, outcome, nil
 }
 
-// candidateLabel is how a candidate is named to the person.
+// candidateLabel is how a candidate is named to the person: what it would
+// do, and to what (planLabel), once it has its plan.
 func (s *Server) candidateLabel(c magicMatch) string {
+	if l := s.planLabel(c); l != "" {
+		return l
+	}
 	switch c.tool {
 	case "point":
 		return "場所を見せる"
@@ -237,7 +246,13 @@ func (s *Server) candidateLabel(c magicMatch) string {
 	default:
 		return c.tool
 	}
-	if def := s.typeDefinition(c.wantType); def != nil {
+	return s.typeLabel(c.wantType)
+}
+
+// typeLabel is a type as named to the person: its first alias in Japanese,
+// else its title, else its name.
+func (s *Server) typeLabel(typ string) string {
+	if def := s.typeDefinition(typ); def != nil {
 		for _, a := range cleanAliases(strings.Split(def.Metadata.Labels[robotAliasLabel], ",")) {
 			if strings.IndexFunc(a, func(r rune) bool { return r > 0x7f }) >= 0 {
 				return a
@@ -247,7 +262,7 @@ func (s *Server) candidateLabel(c magicMatch) string {
 			return def.Metadata.Title
 		}
 	}
-	return c.wantType
+	return typ
 }
 
 // A question put to the person: which of two or three a request was.
@@ -260,6 +275,9 @@ type resolvePending struct {
 	question string
 	tiles    []robotCard
 	choices  []string
+	// cards: the wants already on the board a choice would go to, shown in
+	// the chat beside the choices (their float cards) — not in the bubble.
+	cards []robotCard
 }
 
 var (
@@ -311,11 +329,24 @@ func (s *Server) resolveQuestion(said, turn, locale, who string, cands []magicMa
 		if c.tool != "" {
 			typ = ""
 		}
+		if c.plan.TargetType != "" {
+			typ = c.plan.TargetType
+		}
 		tiles = append(tiles, robotCard{Kind: "choice", ID: fmt.Sprintf("choice-%d", i+1), Name: name, Type: typ, Summary: s.candidateSummary(c)})
+	}
+	// The wants a choice would go to and ask, as their cards in the chat.
+	var cards []robotCard
+	for _, c := range cands {
+		if c.plan.Action != ws.PlanActionExisting {
+			continue
+		}
+		if w := s.findWantByIDOrName(c.plan.Target); w != nil {
+			cards = append(cards, s.robotAnswerCards(robotTurn{Steps: []robotStep{{Card: &robotCard{Kind: "want", ID: w.Metadata.ID, Name: w.Metadata.Name}}}})...)
+		}
 	}
 	q := fmt.Sprintf("「%s」は、%sですか？それとも%sですか？", said, names[0], strings.Join(names[1:], "、"))
 	resolveMu.Lock()
-	resolveWaiting[who] = resolvePending{said: said, turn: turn, locale: locale, who: who, cands: cands, at: time.Now(), question: q, tiles: tiles, choices: names}
+	resolveWaiting[who] = resolvePending{said: said, turn: turn, locale: locale, who: who, cands: cands, at: time.Now(), question: q, tiles: tiles, choices: names, cards: cards}
 	resolveMu.Unlock()
 	if robot, err := s.robotWantNow(); err == nil {
 		robot.SetCurrent("robot_offer", map[string]any{
@@ -335,7 +366,7 @@ func resolveAsking(who, answer string) ([]robotCard, []string, bool) {
 	if !ok || p.question != answer {
 		return nil, nil, false
 	}
-	return p.tiles, p.choices, true
+	return append(append([]robotCard{}, p.cards...), p.tiles...), p.choices, true
 }
 
 // clearResolveOffer takes a question of these down from the robot's bubble,
@@ -371,7 +402,7 @@ func (s *Server) resolveAnswered(answer, who string) (resolvePending, magicMatch
 	a := strings.TrimSpace(answer)
 	pick := -1
 	for i, c := range p.cands {
-		names := []string{s.candidateLabel(c), c.wantType}
+		names := []string{s.candidateLabel(c), c.wantType, c.plan.Target}
 		if def := s.typeDefinition(c.wantType); def != nil && c.tool == "" {
 			names = append(names, cleanAliases(strings.Split(def.Metadata.Labels[robotAliasLabel], ","))...)
 		}
@@ -402,13 +433,15 @@ func (s *Server) resolveAnswered(answer, who string) (resolvePending, magicMatch
 		return p, magicMatch{}, false
 	}
 	story.choose(who, p.turn, p.said, offered, p.cands[pick].src.key(), pick)
-	noteClarified(p.said, p.cands[pick].src.key())
+	noteClarified(p.said, p.cands[pick].src.key(), p.cands[pick].plan.key())
 	return p, p.cands[pick], true
 }
 
-// noteClarified keeps what the person said a request was, for Laya to learn.
-func noteClarified(said, key string) {
-	line, err := json.Marshal(map[string]string{"at": time.Now().Format(time.RFC3339), "say": said, "key": key})
+// noteClarified keeps what the person said a request was, for Laya to learn:
+// the sentence Laya reads it as (key), and what it does (plan: an action on
+// a target, magic_plan.go).
+func noteClarified(said, key, plan string) {
+	line, err := json.Marshal(map[string]string{"at": time.Now().Format(time.RFC3339), "say": said, "key": key, "plan": plan})
 	if err != nil {
 		return
 	}

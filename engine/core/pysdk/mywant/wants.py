@@ -136,6 +136,30 @@ class Wants:
     def results(self, id: str) -> Any:
         return self._c.request("GET", f"/api/v1/wants/{_q(id)}/results")
 
+    # ── asking another want (an inquiry) ────────────────────────────────────
+
+    def inquire(self, id: str, capability: str = "") -> dict:
+        """The want (id or name) asked by a capability that answers as data
+        (its type's capabilities[].returns): {want_name, capability, status,
+        items: [{key, labels: {time, place, title, url, …}, value}]}. Read as
+        the want stands — it is not run again. Empty capability: its only
+        such one."""
+        cap = capability or "-"
+        return self._c.request("GET", f"/api/v1/wants/{_q(id)}/capabilities/{_q(cap)}")
+
+    def answerers(self, words: str = "", labels: Iterable[str] = ()) -> list:
+        """Who on the board can answer words (「ゴルフの予約」) with items said by
+        every label given (time, place, …) — by its name, what it or its
+        type is called, its constellation, or what its capability answers.
+        One means that one; several, the asker chooses."""
+        query: dict = {}
+        if words:
+            query["words"] = words
+        if labels:
+            query["labels"] = ",".join(labels)
+        got = self._c.request("GET", "/api/v1/answerers", query=query)
+        return (got or {}).get("answerers") or []
+
     # ── labels, order, wiring ───────────────────────────────────────────────
 
     def set_label(self, id: str, key: str, value: str) -> None:

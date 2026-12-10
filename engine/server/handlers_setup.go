@@ -42,6 +42,8 @@ func (s *Server) setupRoutes() {
 	// Before "/{id}" so the literal trailing segment isn't read as an id.
 	wants.HandleFunc("/{id}/manifest.webmanifest", s.handleWantManifest).Methods("GET")
 	// Per-want alerts (see handlers_notifications.go).
+	// Asked by another want, by a capability that answers as data (inquiry.go).
+	wants.HandleFunc("/{id}/capabilities/{name}", s.inquireWant).Methods("GET", "OPTIONS")
 	wants.HandleFunc("/{id}/notify", s.notifyWant).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/{id}/hear", s.hearWant).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/{id}/hear-candidates", s.hearCandidates).Methods("GET", "OPTIONS")
@@ -614,6 +616,8 @@ func (s *Server) setupRoutes() {
 	api.HandleFunc("/notices/{id}/rate", s.rateNotice).Methods("POST", "OPTIONS")
 	api.HandleFunc("/converse", s.listConverses).Methods("GET", "OPTIONS")
 	api.HandleFunc("/hear/outside", s.listOutsideHearers).Methods("GET", "OPTIONS")
+	// Who can answer an inquiry put in words (inquiry.go).
+	api.HandleFunc("/answerers", s.listAnswerers).Methods("GET", "OPTIONS")
 	api.HandleFunc("/murmurs", s.listMurmurs).Methods("GET", "OPTIONS")
 	api.HandleFunc("/murmurs", s.postMurmur).Methods("POST")
 	api.HandleFunc("/murmurs/{id}", s.getMurmur).Methods("GET", "OPTIONS")

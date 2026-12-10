@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	ws "github.com/onelittlenightmusic/want-spec"
+
 	mywant "mywant/engine/core"
 )
 
@@ -106,6 +108,9 @@ type magicMatch struct {
 	fit        float64 // how well the things named fill its places (thingFits)
 	byLaya     bool    // which sentence Laya said; the values are the model's
 	known      int     // slot values that are things of their subtype
+	// plan: what it would do — an action on a target (magic_plan.go), set
+	// as Laya's candidates are weighed.
+	plan magicPlan
 }
 
 // magicSentenceMatch: the want whose magic sentence the question is, and the
@@ -223,9 +228,15 @@ func (s *Server) magicSentenceDoAs(b robotBody, question, turn, locale, who stri
 		who = askerOf("", question)
 	}
 	// The answer to a question put to them — which of two a request was
-	// (magic_resolve.go): that one, done for what they asked.
+	// (magic_resolve.go): that one, done for what they asked. One the model
+	// words (an existing want's answer with no template of its type) is
+	// handed to the robot with what they asked.
 	if p, c, ok := s.resolveAnswered(question, who); ok {
-		return s.magicCarryOutAs(b, p.said, p.turn, p.locale, who, c)
+		if answer, card, mm, done := s.magicCarryOutAs(b, p.said, p.turn, p.locale, who, c); done {
+			return answer, card, mm, true
+		}
+		s.robotHandOver(b, p.said, who)
+		return "わかりました。見てきます。", nil, c, true
 	}
 	mm, ok := s.magicSentenceMatch(question)
 	if !ok {
@@ -252,6 +263,11 @@ func (s *Server) magicCarryOut(question, turn, locale, who string, mm magicMatch
 
 // magicCarryOutAs is magicCarryOut done by a body.
 func (s *Server) magicCarryOutAs(b robotBody, question, turn, locale, who string, mm magicMatch) (string, *robotCard, magicMatch, bool) {
+	// What a want on the board says, answered (magic_plan.go) — whether
+	// Laya read it as the robot's look or as the want's type.
+	if mm.plan.Action == ws.PlanActionExisting && mm.plan.Capability == planAnswer {
+		return s.magicAnswerExisting(locale, mm)
+	}
 	// A robot tool's sentence: the tool, not a want (magicToolDo).
 	if mm.tool != "" {
 		return s.magicToolDoAs(b, mm)
@@ -287,7 +303,10 @@ func (s *Server) magicCarryOutAs(b robotBody, question, turn, locale, who string
 		// report (errand.go).
 		return fmt.Sprintf("「%s」をもう一度調べてきます。", name), made.Card, mm, true
 	case strings.Contains(made.Output, "already on the board"):
-		return fmt.Sprintf("もうあります。ここです（%s）。", name), made.Card, mm, true
+		// Already there: not a place to go and look at — what it says, said
+		// back where the person is (magic_plan.go), or, asked for the latest,
+		// run again and reported when it answers.
+		return s.magicAlreadyThere(b, question, who, made.Card, mm)
 	case strings.Contains(made.Output, "archived"):
 		return fmt.Sprintf("同じものがアーカイブにあります（%s）。", name), made.Card, mm, true
 	}

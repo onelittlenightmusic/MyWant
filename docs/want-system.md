@@ -297,6 +297,87 @@ reference to a want that arrives later resolves when it does; and adding the
 expose publishes what the field is already holding rather than waiting for its
 next change — which, for a want that has finished, may never come.
 
+### Asking Another Want (Inquiry)
+
+`exposes` / `imports` wire two wants together in advance. An **inquiry** is
+asked when needed, of a want found by words: the one asked declares in its
+type what it can answer as data — a capability with `returns` — and whoever
+asks reads it as the want stands (no model, the want not run again).
+
+```yaml
+# smartgolf_check_reserved.yaml — the one asked
+capabilities:
+  - name: reservations
+    description: これからのゴルフの予約の一覧を答えられる
+    returns:
+      from: reservations            # the state field: a list, or one item
+      # key: datetime_rfc3339       # left out: the engine's ItemKey (as Hear's change items)
+      labels:                       # a field, or words with {field}
+        time: datetime_rfc3339      # set words: time, end (RFC3339), place, title, url
+        place: store
+        title: "ゴルフ {store} {room}"     # an empty field is left out
+        url: url
+```
+
+| Who asks | Find who can answer | Ask |
+|:---|:---|:---|
+| Go (engine/types) | `FindAnswerers("ゴルフの予約", []string{"time"})` | `InquireNamed(want, capability)` / `Inquire(w, capability)` |
+| HTTP | `GET /api/v1/answerers?words=ゴルフの予約&labels=time` | `GET /api/v1/wants/{id or name}/capabilities/{name}` (`-`: its only one) |
+| Python SDK | `client.wants.answerers("ゴルフの予約", labels=["time"])` | `client.wants.inquire("golf", "reservations")` |
+
+The answer is `{want_name, capability, status, items: [{key, labels, value}]}`
+— the same item shape as a murmur's change items, so a want that hears and a
+want that asks read alike. Answerers are found by the board's names (a want's
+name, what it or its type is called, its constellation — as the robot's look)
+or by what the capability says it answers, among those whose items give every
+label asked for. One found means that one; several, the asker lists them and
+lets the person choose. The robot can use such a capability too
+(`use_capability`): it is given the items one a line.
+
+`google_calendar` is the first that asks: asked for in words
+(`what: ゴルフの予約`), it finds the SmartGolf want, keeps the calendar to its
+reservations (an item's key marks its event), and takes off one cancelled
+while still to come. A status of `failed` from the one asked takes nothing off.
+
+### Asking the Person (through the robot)
+
+What a want cannot go on without — which want to ask, leave at Google, what
+a hearer proposes — is asked of the person by the robot, their one counter,
+in its bubble and its chat (the same card, `AskPicker`). What it can go on
+without (a recommendation) is not asked so.
+
+```yaml
+# a hear script's output, or w.AskPerson(topic, proposals) from Go
+topic: 北新宿店 12/14 9:00 のリマインダー
+proposals:
+  - id: remind                      # the same each time: answers are learned by it
+    ask: いつリマインドしますか？
+    multi: true
+    choices:                        # each does its own action (none: nothing)
+      - {label: 30分前, action: create_want, about: k1, want: {...}}
+      - {label: 1時間前, action: create_want, about: k1, want: {...}}
+      - {label: いらない}
+    recommended: [1時間前]
+  - id: remove_reminder             # no choices: はい (its action) / いいえ
+    ask: そのリマインダーを消しますか？
+    action: delete_wants
+    about: k0
+    recommended: [はい]
+```
+
+A set of several is shown first as a whole — what お任せ would choose — with
+[お任せ] [ひとつずつ決める]; one at a time, [あとはお任せ] takes the rest. A
+question with no recommendation is always asked. Answered by a button or in
+words ("30分前と前日", "お任せで"); "確認することある？" shows what waits.
+Questions wait until answered or taken back (`w.WithdrawAsk()`), not on a
+timer, and the same one is queued once.
+
+Each answer is kept in `~/.mywant/asks.jsonl` (the want type, the question's
+id, what was chosen, and whether it was chosen or left to お任せ). A question
+asked again is recommended the person's usual answer — chosen at least twice
+and more than half of their latest ten — in place of the type's own; お任せ
+answers count for nothing, since they only took the recommendation.
+
 ### State Management
 
 MyWant uses **dual-layer state management** and a semantic labeling system known as **GPC** (Goal → Plan → Current).
