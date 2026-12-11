@@ -389,6 +389,9 @@ func New(config Config) *Server {
 	// A want asking another finds who can answer by the board's names
 	// (inquiry.go).
 	mywant.FindAnswerersFunc = srv.findAnswerers
+	// A character's mouth answers who they are, from the character as it is
+	// asked (character_profile.go).
+	mywant.BeforeInquireFunc = srv.refreshProfile
 	// What a want cannot go on without is asked of the person by the robot,
 	// their one counter (asks.go).
 	mywant.AskPersonFunc = srv.askPerson

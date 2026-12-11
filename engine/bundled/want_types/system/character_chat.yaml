@@ -52,6 +52,21 @@ wantType:
       murmur: true
       notify: false
 
+  # Who the character is, asked of their mouth (its answer, as data): their
+  # own words first (the character's about), then their name, their mind,
+  # where they are at home, what they hear. Filled by the server from the
+  # character as it is asked (server/character_profile.go). Answered to the
+  # wants by default; to the outside, as the person opens it (spec.answer).
+  capabilities:
+    - name: about
+      description: 自分が誰なのかの概要を話せる — 自己紹介、名前、どんな mind か、ふだんいる場所、何を聞いているか
+      returns:
+        from: profile
+        key: name
+        labels:
+          title: name
+          place: home
+
   parameters:
   - name: character_id
     description: The character this chat belongs to. Set when the want is created alongside the character.
@@ -73,6 +88,12 @@ wantType:
     default: ""
 
   state:
+  - name: profile
+    description: Who the character is — about (their own words), name, robot, mind, home, hears — the capability about's answer
+    type: object
+    label: current
+    persistent: false
+    initialValue: {}
   - name: character_id
     description: The character whose voice this is
     type: string

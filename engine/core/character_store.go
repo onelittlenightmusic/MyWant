@@ -23,6 +23,10 @@ type Character struct {
 	Name              string   `yaml:"name"              json:"name"`
 	Avatar            string   `yaml:"avatar"            json:"avatar"`    // emoji e.g. "🧙"
 	Color             string   `yaml:"color"             json:"color"`     // hex e.g. "#6366f1"
+	// About is who they are, in their own words — what their mouth's
+	// capability "about" answers with, first. Owned by SetAbout
+	// (PUT /characters/{id}/about).
+	About string `yaml:"about,omitempty" json:"about,omitempty"`
 	CreatedAt         int64    `yaml:"createdAt"         json:"createdAt"` // Unix ms
 	AssignedDeviceIDs []string `yaml:"assignedDeviceIds" json:"assignedDeviceIds"`
 	// AuraDefaults maps an AuraTarget key (see AuraTarget.Key) to the aura-default
@@ -422,6 +426,7 @@ func (m *characterManager) Update(id string, updated Character) bool {
 			updated.Labels = c.Labels           // owned by SetLabel / DeleteLabel
 			updated.AvatarImage = c.AvatarImage // owned by SetAvatarImage
 			updated.Timings = c.Timings         // owned by SetTimings
+			updated.About = c.About             // owned by SetAbout
 			m.store.Characters[i] = updated
 			m.save()
 			return true
@@ -746,6 +751,27 @@ func (m *characterManager) SetLabel(characterID, key, value string) (*Character,
 	return m.editLabels(characterID, func(l map[string]string) map[string]string {
 		return labels.With(l, key, value)
 	})
+}
+
+// SetAbout sets (or, with "", clears) who a character says they are.
+func (m *characterManager) SetAbout(characterID, about string) (*Character, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, c := range m.store.Characters {
+		if c.ID != characterID {
+			continue
+		}
+		m.store.Characters[i].About = about
+		m.save()
+		cp := m.store.Characters[i]
+		return &cp, true
+	}
+	return nil, false
+}
+
+// SetCharacterAbout sets who a character says they are.
+func SetCharacterAbout(characterID, about string) (*Character, bool) {
+	return GetCharacterManager().SetAbout(characterID, about)
 }
 
 // SetAvatarImage sets (or, with "", clears) a character's picture.

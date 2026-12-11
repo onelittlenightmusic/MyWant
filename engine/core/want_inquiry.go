@@ -94,6 +94,11 @@ func AnswersOn(w *Want, capability, audience string) bool {
 	return in(a.Want) || outside
 }
 
+// BeforeInquireFunc brings what a want answers up to date before it is
+// asked, for a want whose answer is not its own to keep (a character's
+// mouth: who they are, from the character) — set by the server.
+var BeforeInquireFunc func(w *Want)
+
 // ErrNoReturns: the want has no capability of that name that answers as data.
 type ErrNoReturns struct{ Want, Capability string }
 
@@ -126,6 +131,9 @@ func Inquire(w *Want, capability string) (*Inquiry, error) {
 // InquireAs asks as who asks (AnswerWant, AnswerOutside): a capability the
 // want does not answer them by is as none.
 func InquireAs(w *Want, capability, audience string) (*Inquiry, error) {
+	if w != nil && BeforeInquireFunc != nil {
+		BeforeInquireFunc(w)
+	}
 	if w == nil {
 		return nil, fmt.Errorf("no want to ask")
 	}

@@ -189,7 +189,7 @@ func characterDocument(c mywant.Character) ws.Character {
 	return ws.Character{
 		APIVersion: "mywant.io/v1", Kind: ws.CharacterKind,
 		Metadata: ws.CharacterMetadata{ID: c.ID, Name: c.Name, Labels: c.Labels},
-		Spec:     ws.CharacterSpec{Avatar: c.Avatar, Color: c.Color, Shape: c.Shape, Timings: c.Timings},
+		Spec:     ws.CharacterSpec{Avatar: c.Avatar, Color: c.Color, Shape: c.Shape, About: c.About, Timings: c.Timings},
 	}
 }
 
@@ -261,6 +261,9 @@ func (s *Server) applyCharacter(w http.ResponseWriter, r *http.Request) {
 			next.Shape = doc.Spec.Shape
 		}
 		mywant.UpdateCharacter(id, next)
+	}
+	if about := strings.TrimSpace(doc.Spec.About); about != "" {
+		mywant.SetCharacterAbout(id, about)
 	}
 	robotBefore := false
 	if c, ok := mywant.GetCharacter(id); ok {
