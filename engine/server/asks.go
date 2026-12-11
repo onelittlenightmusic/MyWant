@@ -113,7 +113,10 @@ func (s *Server) askPerson(w *mywant.Want, topic string, ps []mywant.Proposal) {
 	}
 	personAsks.queue = append(personAsks.queue, set)
 	first := personAsks.queue[0] == set
+	v, say := set.view()
 	personAsks.Unlock()
+	// Asked from outside (A2A): what it waits on now is the person (a2a.go).
+	a2aAsking(w.Metadata.ID, say, v)
 	if first {
 		s.presentAsk()
 	}
@@ -411,6 +414,8 @@ func (s *Server) askReply(said string) (string, bool) {
 	s.takeDownAsk()
 	recordAnswers(a, s.wantTypeOf(a.WantID))
 	done := s.carryOutAsk(a)
+	// What was done, the answer of a task from outside that waited on it.
+	a2aAskAnswered(a.WantID, done)
 	go func() {
 		time.Sleep(300 * time.Millisecond)
 		s.presentAsk()

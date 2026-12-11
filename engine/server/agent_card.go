@@ -158,9 +158,19 @@ func (s *Server) wantSkills(w *mywant.Want) []agentSkill {
 		if len(modes) == 0 {
 			modes = []string{"text/plain", "text/uri-list", "image/*"}
 		}
-		desc := "「" + w.Metadata.Name + "」に伝える"
+		name := "「" + w.Metadata.Name + "」に伝える"
+		desc := name
 		tags := []string{"hear", w.Metadata.Type}
-		if def != nil && def.Hearing != nil {
+		// A character's mouth: what is said is said to the character, and
+		// their mind answers.
+		if w.Metadata.Type == characterChatWantType {
+			if c, ok := mywant.GetCharacter(w.GetStringParam("character_id", "")); ok {
+				name = "「" + c.Name + "」に話しかける"
+				desc = c.Name + " に話しかけると、" + c.Name + " が答える"
+				tags = append(tags, "character")
+			}
+		}
+		if def != nil && def.Hearing != nil && w.Metadata.Type != characterChatWantType {
 			if d := strings.TrimSpace(def.Hearing.Description); d != "" {
 				desc = d
 			}
@@ -170,7 +180,7 @@ func (s *Server) wantSkills(w *mywant.Want) []agentSkill {
 		}
 		out = append(out, agentSkill{
 			ID:          w.Metadata.Name + capSep + "hear",
-			Name:        "「" + w.Metadata.Name + "」に伝える",
+			Name:        name,
 			Description: desc,
 			Tags:        tags,
 			InputModes:  modes,

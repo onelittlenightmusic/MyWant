@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -44,9 +45,9 @@ func stateOf(task map[string]any) string {
 
 func TestA2AAnswersAndHearsOnlyWhatIsOpened(t *testing.T) {
 	s := askTestServer(t)
-	saved := a2aReplyWait
-	a2aReplyWait = 200 * time.Millisecond
-	t.Cleanup(func() { a2aReplyWait = saved })
+	saved, savedLong := a2aReplyWait, a2aLongWait
+	a2aReplyWait, a2aLongWait = 200*time.Millisecond, 3*time.Second
+	t.Cleanup(func() { a2aReplyWait, a2aLongWait = saved, savedLong })
 
 	golf := inquiryTestWant(t, s, "golf", []mywant.WantCapabilityDef{
 		{Name: "reservations", Description: "これからのゴルフの予約の一覧を答えられる",
@@ -80,10 +81,41 @@ func TestA2AAnswersAndHearsOnlyWhatIsOpened(t *testing.T) {
 		t.Fatalf("answer parts %v", parts)
 	}
 
-	// Told, by its skill id: heard by the want as a murmur from Outside.
+	// Told, by its skill id: heard by the want as a murmur from Outside —
+	// and waited on, the want not having answered yet.
 	told := ask("牛乳を買う", map[string]any{"skillId": "memo#hear"})
-	if stateOf(told) != taskCompleted || told["metadata"].(map[string]any)["murmurId"] == "" {
+	if stateOf(told) != taskWorking || told["metadata"].(map[string]any)["murmurId"] == "" {
 		t.Fatalf("tell: %v", told)
+	}
+	tid := told["id"].(string)
+	get := func() map[string]any {
+		return a2aCall(t, s, "GetTask", map[string]any{"id": tid}, nil)["result"].(map[string]any)
+	}
+	// The want asks the person first: the task waits on them, the question shown.
+	s.askPerson(memo, "牛乳", []mywant.Proposal{{Ask: "買い物リストに足しますか？", Action: mywant.ProposeAppend, Field: "log", Value: "牛乳"}})
+	if g := get(); stateOf(g) != taskInputRequired {
+		t.Fatalf("asking: %v", g)
+	}
+	// Answered: what was done is the task's answer.
+	if _, ok := s.askReply("はい"); !ok {
+		t.Fatal("answer not taken")
+	}
+	if g := get(); stateOf(g) != taskCompleted || !strings.Contains(fmt.Sprint(g["status"]), "にしました") {
+		t.Fatalf("answered: %v", g)
+	}
+	// Told again, nobody answering: told all the same once the wait is over.
+	again := ask("卵も", map[string]any{"skillId": "memo#hear"})
+	againID := again["id"].(string)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		g := a2aCall(t, s, "GetTask", map[string]any{"id": againID}, nil)["result"].(map[string]any)
+		if stateOf(g) == taskCompleted {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("never ended: %v", g)
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
 
 	// Words that name neither: rejected with the skills listed.
@@ -112,5 +144,24 @@ func TestA2AAnswersAndHearsOnlyWhatIsOpened(t *testing.T) {
 	}
 	if list := a2aCall(t, s, "ListTasks", map[string]any{}, nil)["result"].(map[string]any); len(list["tasks"].([]any)) < 3 {
 		t.Fatalf("list: %v", list)
+	}
+}
+
+func TestMouthAnswerSince(t *testing.T) {
+	s := askTestServer(t)
+	mouth := inquiryTestWant(t, s, "chat-x", nil, nil)
+	since := time.Now()
+	mouth.StoreState("cc_responses", []any{
+		map[string]any{"text": "前の話", "timestamp": since.Add(-time.Minute).Format(time.RFC3339)},
+	})
+	if got := s.mouthAnswerSince(mouth.Metadata.ID, since); got != "" {
+		t.Fatalf("an answer from before: %q", got)
+	}
+	mouth.StoreState("cc_responses", []any{
+		map[string]any{"text": "前の話", "timestamp": since.Add(-time.Minute).Format(time.RFC3339)},
+		map[string]any{"text": "いいですね", "timestamp": since.Add(time.Second).Format(time.RFC3339)},
+	})
+	if got := s.mouthAnswerSince(mouth.Metadata.ID, since); got != "いいですね" {
+		t.Fatalf("the mind's answer: %q", got)
 	}
 }

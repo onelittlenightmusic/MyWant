@@ -32,6 +32,8 @@ import (
 
 	"github.com/google/uuid"
 
+	ws "github.com/onelittlenightmusic/want-spec"
+
 	mywant "mywant/engine/core"
 )
 
@@ -57,8 +59,17 @@ const (
 	taskRejected  = "TASK_STATE_REJECTED"
 )
 
-// a2aReplyWait is how long a told want's reply is waited for.
-var a2aReplyWait = 8 * time.Second
+// a2aReplyWait is how long SendMessage waits before it answers with the task
+// as it stands (still working, or waiting on the person); a2aLongWait, how
+// long the task goes on waiting after that — for a mind's answer, the
+// person's.
+var (
+	a2aReplyWait = 8 * time.Second
+	a2aLongWait  = 15 * time.Minute
+)
+
+// Task states besides the ends.
+const taskInputRequired = "TASK_STATE_INPUT_REQUIRED"
 
 const a2aKeepTasks = 300
 
@@ -353,17 +364,21 @@ func (s *Server) a2aSendMessage(r *http.Request, raw json.RawMessage) (any, *rpc
 			why = "Nothing here is open to the outside."
 		}
 		finish(task, taskRejected, why+" Skills: "+strings.Join(ids, ", "), nil)
-		return map[string]any{"task": task}, nil
+		return map[string]any{"task": snapshot(task)}, nil
 	}
 	task.Metadata = map[string]any{"skillId": sk.card.ID}
 	log.Printf("[a2a] %s → %s: %q", who, sk.card.ID, firstLine(text+" "+strings.Join(link, " "), 100))
 
 	if sk.cap == nil {
-		s.a2aTell(task, sk, who, text, link)
+		wait := true
+		if v, ok := p.Configuration["returnImmediately"].(bool); ok && v {
+			wait = false
+		}
+		s.a2aTell(task, sk, who, text, link, wait)
 	} else {
 		s.a2aAnswer(task, sk, r)
 	}
-	return map[string]any{"task": task}, nil
+	return map[string]any{"task": snapshot(task)}, nil
 }
 
 // a2aAnswer answers by the skill's capability, as the outside asks it.
@@ -413,9 +428,13 @@ func (s *Server) a2aAnswer(task *a2aTask, sk *a2aSkill, r *http.Request) {
 	finish(task, taskCompleted, "", []a2aArtifact{{ArtifactID: uuid.NewString(), Name: sk.card.Name, Parts: parts}})
 }
 
-// a2aTell hands what was said to the want, as a murmur from Outside, and
-// waits a moment for its reply.
-func (s *Server) a2aTell(task *a2aTask, sk *a2aSkill, who, text string, links []string) {
+// a2aTell hands what was said to the want, as a murmur from Outside — to a
+// character's mouth, said to the character — and waits for its answer: the
+// want's reply, the character's mind's, or, the want asking the person
+// first, theirs (input required meanwhile). It answers SendMessage with the
+// task as it stands after a2aReplyWait, and goes on waiting after that; the
+// asker reads the end with GetTask.
+func (s *Server) a2aTell(task *a2aTask, sk *a2aSkill, who, text string, links []string, wait bool) {
 	msg := outsideMessage{Text: text, From: who}
 	if len(links) > 0 {
 		msg.URL = links[0]
@@ -423,20 +442,161 @@ func (s *Server) a2aTell(task *a2aTask, sk *a2aSkill, who, text string, links []
 			msg.Text = links[0]
 		}
 	}
-	kept, code, why := s.sayFromOutside(msg.murmur(sk.want.Metadata.ID))
+	m := msg.murmur(sk.want.Metadata.ID)
+	character := ""
+	if sk.want.Metadata.Type == characterChatWantType {
+		character = sk.want.GetStringParam("character_id", "")
+		if character != "" {
+			m.Spec.To = &ws.MurmurParty{Kind: ws.MurmurPartyCharacter, ID: character}
+		}
+	}
+	since := time.Now()
+	kept, code, why := s.sayFromOutside(m)
 	if code != 0 {
 		finish(task, taskFailed, why, nil)
 		return
 	}
 	task.Metadata["murmurId"] = kept.Metadata.ID
-	said := "「" + sk.want.Metadata.Name + "」に伝えました。"
-	if reply := waitReply(kept.Metadata.ID, a2aReplyWait); reply != "" {
-		said = reply
+	setState(task, taskWorking, "")
+	done := make(chan struct{})
+	w := &a2aWaiter{task: task, wantID: sk.want.Metadata.ID, wantName: sk.want.Metadata.Name, murmurID: kept.Metadata.ID,
+		mouth: character != "", since: since, done: done}
+	addWaiter(w)
+	go s.watch(w)
+	if !wait {
+		return
 	}
-	finish(task, taskCompleted, said, nil)
+	select {
+	case <-done:
+	case <-time.After(a2aReplyWait):
+	}
 }
 
-// waitReply is the want's reply to the murmur, if one comes in time.
+// a2aWaiter is a task waiting on a want's answer.
+type a2aWaiter struct {
+	task     *a2aTask
+	wantID   string
+	wantName string
+	murmurID string
+	mouth    bool // a character's: its mind answers in its chat
+	since    time.Time
+	done     chan struct{}
+	once     sync.Once
+}
+
+var a2aWaiting struct {
+	sync.Mutex
+	list []*a2aWaiter
+}
+
+func addWaiter(w *a2aWaiter) {
+	a2aWaiting.Lock()
+	a2aWaiting.list = append(a2aWaiting.list, w)
+	a2aWaiting.Unlock()
+}
+
+func dropWaiter(w *a2aWaiter) {
+	a2aWaiting.Lock()
+	for i, x := range a2aWaiting.list {
+		if x == w {
+			a2aWaiting.list = append(a2aWaiting.list[:i], a2aWaiting.list[i+1:]...)
+			break
+		}
+	}
+	a2aWaiting.Unlock()
+	w.once.Do(func() { close(w.done) })
+}
+
+func waitersOn(wantID string) []*a2aWaiter {
+	a2aWaiting.Lock()
+	defer a2aWaiting.Unlock()
+	var out []*a2aWaiter
+	for _, w := range a2aWaiting.list {
+		if w.wantID == wantID {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// watch waits for the answer: the reply murmur, or a mind's in the mouth's
+// chat. The person's answer to what the want asked ends it from asks.go
+// (a2aAskAnswered).
+func (s *Server) watch(w *a2aWaiter) {
+	deadline := time.Now().Add(a2aLongWait)
+	for time.Now().Before(deadline) {
+		select {
+		case <-w.done:
+			return
+		default:
+		}
+		answer := ""
+		if w.mouth {
+			answer = s.mouthAnswerSince(w.wantID, w.since)
+		} else {
+			answer = waitReply(w.murmurID, 0)
+		}
+		if answer != "" {
+			finish(w.task, taskCompleted, answer, nil)
+			dropWaiter(w)
+			return
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	// No answer in time: told all the same.
+	if state := taskState(w.task); state == taskWorking {
+		finish(w.task, taskCompleted, "「"+w.wantName+"」に伝えました。", nil)
+	}
+	dropWaiter(w)
+}
+
+// mouthAnswerSince is what the mouth's mind said in its chat since then.
+func (s *Server) mouthAnswerSince(mouthID string, since time.Time) string {
+	mouth := s.findWantByIDInAll(mouthID)
+	if mouth == nil {
+		return ""
+	}
+	for _, r := range mywant.GetCurrent(mouth, "cc_responses", []any{}) {
+		e, _ := r.(map[string]any)
+		text, _ := e["text"].(string)
+		at, _ := e["timestamp"].(string)
+		t, err := time.Parse(time.RFC3339, at)
+		if err == nil && !t.Before(since.Truncate(time.Second)) && strings.TrimSpace(text) != "" {
+			return text
+		}
+	}
+	return ""
+}
+
+// a2aAsking: the want asks the person before it goes on (asks.go) — the
+// tasks waiting on it wait on the person, the question theirs to see.
+func a2aAsking(wantID, say string, v askView) {
+	for _, w := range waitersOn(wantID) {
+		var choices []string
+		for _, c := range v.Choices {
+			choices = append(choices, c.Label)
+		}
+		setState(w.task, taskInputRequired, say+"（本人に確認しています）")
+		a2aTasks.Lock()
+		if m := w.task.Status.Message; m != nil {
+			m.Parts = append(m.Parts, a2aPart{
+				Data: map[string]any{"question": v.Question, "choices": choices, "asked": "person"}, MediaType: "application/json"})
+		}
+		a2aTasks.Unlock()
+	}
+}
+
+// a2aAskAnswered: the person answered what the want asked — what was done,
+// the answer of the tasks that waited on it.
+func a2aAskAnswered(wantID, done string) {
+	for _, w := range waitersOn(wantID) {
+		finish(w.task, taskCompleted, done, nil)
+		dropWaiter(w)
+	}
+}
+
+// waitReply is the want's reply to the murmur, if one comes in time (0:
+// looked for once).
 func waitReply(murmurID string, wait time.Duration) string {
 	deadline := time.Now().Add(wait)
 	for {
@@ -450,7 +610,7 @@ func waitReply(murmurID string, wait time.Duration) string {
 			}
 		}
 		murmursMu.Unlock()
-		if found != "" || time.Now().After(deadline) {
+		if found != "" || !time.Now().Before(deadline) {
 			return found
 		}
 		time.Sleep(200 * time.Millisecond)
@@ -459,14 +619,43 @@ func waitReply(murmurID string, wait time.Duration) string {
 
 // finish sets the task's end, with what is said, and keeps it.
 func finish(task *a2aTask, state, said string, artifacts []a2aArtifact) {
+	a2aTasks.Lock()
+	task.Artifacts = artifacts
+	a2aTasks.Unlock()
+	setState(task, state, said)
+}
+
+// setState sets where the task is, with what is said, and keeps it.
+func setState(task *a2aTask, state, said string) {
+	a2aTasks.Lock()
 	task.Status = a2aTaskStatus{State: state, Timestamp: time.Now().UTC().Format(time.RFC3339)}
 	if said != "" {
 		m := a2aMessage{MessageID: uuid.NewString(), ContextID: task.ContextID, TaskID: task.ID, Role: "ROLE_AGENT", Parts: []a2aPart{{Text: said}}}
 		task.Status.Message = &m
 		task.History = append(task.History, m)
 	}
-	task.Artifacts = artifacts
+	a2aTasks.Unlock()
 	keepTask(task)
+}
+
+func taskState(task *a2aTask) string {
+	a2aTasks.Lock()
+	defer a2aTasks.Unlock()
+	return task.Status.State
+}
+
+// snapshot is the task as it stands, to send.
+func snapshot(task *a2aTask) a2aTask {
+	a2aTasks.Lock()
+	defer a2aTasks.Unlock()
+	out := *task
+	out.History = append([]a2aMessage(nil), task.History...)
+	if task.Status.Message != nil {
+		m := *task.Status.Message
+		m.Parts = append([]a2aPart(nil), m.Parts...)
+		out.Status.Message = &m
+	}
+	return out
 }
 
 func a2aGetTask(raw json.RawMessage) (any, *rpcError) {
@@ -481,7 +670,7 @@ func a2aGetTask(raw json.RawMessage) (any, *rpcError) {
 	if !ok {
 		return nil, &rpcError{Code: a2aTaskNotFound, Message: "Task not found: " + p.ID}
 	}
-	out := *t
+	out := snapshot(t)
 	if p.HistoryLength != nil && *p.HistoryLength >= 0 && len(out.History) > *p.HistoryLength {
 		out.History = out.History[len(out.History)-*p.HistoryLength:]
 	}
@@ -499,8 +688,24 @@ func a2aCancelTask(raw json.RawMessage) (any, *rpcError) {
 	if !ok {
 		return nil, &rpcError{Code: a2aTaskNotFound, Message: "Task not found: " + p.ID}
 	}
-	// Every task here ends before its answer goes: none is left to cancel.
-	return nil, &rpcError{Code: a2aTaskNotCancelable, Message: fmt.Sprintf("Task %s is already %s", t.ID, t.Status.State)}
+	// Waiting (on a want, a mind, the person): no longer waited for. What
+	// was said was said; the want's answer, if it comes, is the board's.
+	if st := taskState(t); st == taskWorking || st == taskInputRequired {
+		var waiting *a2aWaiter
+		a2aWaiting.Lock()
+		for _, w := range a2aWaiting.list {
+			if w.task == t {
+				waiting = w
+			}
+		}
+		a2aWaiting.Unlock()
+		if waiting != nil {
+			dropWaiter(waiting)
+		}
+		setState(t, "TASK_STATE_CANCELED", "")
+		return snapshot(t), nil
+	}
+	return nil, &rpcError{Code: a2aTaskNotCancelable, Message: fmt.Sprintf("Task %s is already %s", t.ID, taskState(t))}
 }
 
 func a2aListTasks(raw json.RawMessage) (any, *rpcError) {
