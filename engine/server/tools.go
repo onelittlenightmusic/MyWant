@@ -1931,6 +1931,15 @@ func (s *Server) robotFindTile(name, id string) (found *robotTile, near []string
 			near = append(near, t.name)
 		}
 	}
+	// A character called just that — gone to and stood beside (back to
+	// whoever asked, to tell them: `i go Hero`, point) — before any tile that
+	// only holds the word (claude-info-instance is not Claude).
+	if found == nil {
+		if c, x, y, ok := s.characterNamed(name); ok {
+			found = &robotTile{x: int(x) + 1, y: int(y), name: c.Name, kind: "character"} // no card: a person is not one
+			return found, nil, nil
+		}
+	}
 	// What a want was named on purpose (its own label aliases: "golf") comes
 	// before a name that only holds the word (smartgolf-…).
 	if found == nil {
@@ -2414,4 +2423,34 @@ func (s *Server) robotLookMatches(said string, cands []robotLookCandidate) (matc
 		}
 	}
 	return matches, exact
+}
+
+// characterNamed is a character by name (any case) or id, and the cell they
+// stand on.
+func (s *Server) characterNamed(ref string) (*mywant.Character, float64, float64, bool) {
+	for _, c := range mywant.ListCharacters() {
+		if c.ID != ref && !strings.EqualFold(c.Name, ref) {
+			continue
+		}
+		// Where the board has them: the robot where its want is, anyone
+		// else where they were last seen (character_memory.go).
+		var wants []*mywant.Want
+		if s.globalBuilder != nil {
+			wants = s.globalBuilder.GetWants()
+		}
+		x, y, ok := characterCell(c, wants)
+		if !ok {
+			// Nobody has told where they are since the server started: their
+			// mouth stands where they do (character_chat_wants.go), and is kept.
+			if mouth := s.findWantByIDOrName(characterChatWantName(c.ID)); mouth != nil {
+				x, y, ok = wantCell(mouth)
+			}
+		}
+		if !ok {
+			return nil, 0, 0, false
+		}
+		c := c
+		return &c, float64(x), float64(y), true
+	}
+	return nil, 0, 0, false
 }

@@ -120,6 +120,14 @@ func acpMindStep(want *Want, defaultCommand string) {
 	if ctx, _ := latest["context"].(string); ctx != "" {
 		text += "\n\n" + ctx
 	}
+	// Who said it, when a character did: the one to go back to and answer.
+	if who, _ := latest["character"].(string); who != "" && who != self {
+		name := who
+		if c, ok := GetCharacter(who); ok && c.Name != "" {
+			name = c.Name
+		}
+		text = fmt.Sprintf("%s（%s）から: %s", name, who, text)
+	}
 	// What the character's mind was made with.
 	var params map[string]any
 	if c, ok := GetCharacter(self); ok && c.Mind != nil {
@@ -327,6 +335,8 @@ func acpPreamble(self string) string {
 		"盤面で自分が動いたり話したりするときは mywant-guiex スキルの i 系コマンドを使ってください"+
 		"（i go <名前> で want や場所へ歩く、i say で話す、i change <want> key=value で want のパラメータを変える）。"+
 		"何かを探しに行くときは i go <場所> --saying \"<場所>の天気を探している\" のように呟きながら歩くと、通りがかった関係する want が聞いて答えます。i go の出力には、途中で聞こえた want の言葉（<want> said: …）が出ます。"+
+		"盤面のことを聞かれたら（「Nakanoの天気はどう？」など）、自分で調べに行ってください：i go <場所> --saying \"…\" で歩いて聞き、"+
+		"分かったら聞いた人のところへ i go <その人の名前> で戻り、i say で答えを報告します（メッセージの頭の「<名前>（ID）から:」が聞いた人です）。"+
 		"want を変えるときは必ず i change を使ってください。人の許可を待つことがあるので、タイムアウトは長め（10分）にしてください。"+
 		"あなたは最初からこのキャラクターなので i am は不要です。"+
 		"board_point はロボットを歩かせる道具なので、自分が行くのには使わないでください。返事は短く。", name, self)

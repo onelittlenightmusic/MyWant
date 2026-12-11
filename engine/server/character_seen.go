@@ -78,14 +78,17 @@ type SeenPoint struct {
 }
 
 type CharacterSeen struct {
-	ID     string      `json:"id"`
-	Since  string      `json:"since"`
-	Radius int         `json:"radius"`
-	Now    *SeenPoint  `json:"now,omitempty"`
-	Place  string      `json:"place,omitempty"`
-	Near   bool        `json:"near,omitempty"`
-	Mood   string      `json:"mood"`
-	Seen   []SeenCell  `json:"seen"`
+	ID     string     `json:"id"`
+	Since  string     `json:"since"`
+	Radius int        `json:"radius"`
+	Now    *SeenPoint `json:"now,omitempty"`
+	Place  string     `json:"place,omitempty"`
+	Near   bool       `json:"near,omitempty"`
+	Mood   string     `json:"mood"`
+	Seen   []SeenCell `json:"seen"`
+	// Path is where they stood, in the order they stood there — the way they
+	// went today, the last where they stand now.
+	Path   []SeenCell  `json:"path"`
 	Tiles  []SeenTile  `json:"tiles"`
 	Others []SeenOther `json:"others"`
 	// TilesSeen of TilesAll on the board.
@@ -187,7 +190,7 @@ func (s *Server) getCharacterSeen(w http.ResponseWriter, r *http.Request) {
 	stops := seenStops(events)
 
 	out := CharacterSeen{ID: c.ID, Since: since.Format(time.RFC3339), Radius: seenRadius,
-		Seen: []SeenCell{}, Tiles: []SeenTile{}, Others: []SeenOther{}}
+		Seen: []SeenCell{}, Path: []SeenCell{}, Tiles: []SeenTile{}, Others: []SeenOther{}}
 	m := memories.get(c.ID)
 	out.Mood = m.Mood
 	var wants []*mywant.Want
@@ -198,6 +201,12 @@ func (s *Server) getCharacterSeen(w http.ResponseWriter, r *http.Request) {
 			stops = append(stops, seenStop{x, y, now})
 		}
 		out.Place, out.Near = s.placeOf(*c)
+	}
+	for _, st := range stops {
+		if n := len(out.Path); n > 0 && out.Path[n-1].X == st.x && out.Path[n-1].Y == st.y {
+			continue // standing on, not going anywhere
+		}
+		out.Path = append(out.Path, SeenCell{st.x, st.y, st.at.Format(time.RFC3339)})
 	}
 	cells := seenCells(stops, seenRadius)
 	for k, at := range cells {
