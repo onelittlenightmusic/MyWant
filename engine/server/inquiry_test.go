@@ -64,6 +64,13 @@ func TestFindAnswerersAndInquire(t *testing.T) {
 	if all, _ := s.findAnswerers("", []string{"time"}); len(all) != 2 {
 		t.Fatalf("all with time %+v", all)
 	}
+	// Not answered to the wants (spec.answer): not found.
+	none := []string{}
+	golf.Spec.Answer = &mywant.AnswerSpec{Want: &none}
+	if got, _ := s.findAnswerers("ゴルフの予約", []string{"time"}); len(got) != 0 {
+		t.Fatalf("found one that answers nobody: %+v", got)
+	}
+	golf.Spec.Answer = nil
 
 	rec := patchTestDo(t, s, "GET", "/api/v1/answerers?words=ゴルフの予約&labels=time", nil)
 	var list struct {

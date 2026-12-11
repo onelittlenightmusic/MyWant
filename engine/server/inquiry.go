@@ -35,7 +35,8 @@ func (s *Server) findAnswerers(words string, need []string) ([]mywant.Answerer, 
 			continue
 		}
 		for _, c := range mywant.ReturnsCapabilities(w) {
-			if mywant.GivesLabels(*c.Returns, need) {
+			// Only those it answers the wants by (spec.answer).
+			if mywant.GivesLabels(*c.Returns, need) && mywant.AnswersOn(w, c.Name, mywant.AnswerWant) {
 				cands = append(cands, cand{w, c})
 			}
 		}

@@ -197,6 +197,11 @@ func (s *Server) boardCapabilities() []wantCap {
 			if strings.TrimSpace(c.Name) == "" || strings.TrimSpace(c.Description) == "" {
 				continue
 			}
+			// One the want does not answer the wants by (its spec.answer)
+			// is not the robot's to ask either: the robot is a want.
+			if !mywant.AnswersOn(w, c.Name, mywant.AnswerWant) {
+				continue
+			}
 			// One that only says what it attends to (irregular.go) — no data
 			// to read, no prompt, no skill — is not something to look up: the
 			// robot proposes it when such a moment comes, it is not asked.

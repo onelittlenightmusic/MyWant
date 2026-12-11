@@ -86,3 +86,32 @@ func TestGivesLabels(t *testing.T) {
 		t.Fatal("default labels")
 	}
 }
+
+func TestAnswersOn(t *testing.T) {
+	w := golfWant()
+	w.StoreState("reservations", []any{map[string]any{"datetime_rfc3339": "2026-12-14T09:00:00+09:00"}})
+	// Unset: every one to the wants, none to the outside.
+	if !AnswersOn(w, "reservations", AnswerWant) || AnswersOn(w, "reservations", AnswerOutside) {
+		t.Fatal("default")
+	}
+	list := func(xs ...string) *[]string { return &xs }
+	w.Spec.Answer = &AnswerSpec{Want: list("rounds"), Outside: list("reservations")}
+	// Answered to the outside is answered to the wants too.
+	if !AnswersOn(w, "reservations", AnswerWant) || !AnswersOn(w, "reservations", AnswerOutside) || AnswersOn(w, "rounds", AnswerOutside) {
+		t.Fatal("outside within want")
+	}
+	w.Spec.Answer = &AnswerSpec{Want: list()}
+	if AnswersOn(w, "reservations", AnswerWant) {
+		t.Fatal("none to the wants")
+	}
+	if _, err := Inquire(w, "reservations"); err == nil {
+		t.Fatal("asked what it does not answer")
+	}
+	w.Spec.Answer = &AnswerSpec{Want: list("reservations")}
+	if _, err := InquireAs(w, "reservations", AnswerOutside); err == nil {
+		t.Fatal("the outside asked what is answered to the wants only")
+	}
+	if _, err := Inquire(w, "reservations"); err != nil {
+		t.Fatal(err)
+	}
+}

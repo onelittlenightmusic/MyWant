@@ -51,6 +51,49 @@ type Answerer struct {
 	Why         []string `json:"why,omitempty"`
 }
 
+// AnswerSpec is whom a want answers by its type's capabilities (want-spec):
+// the wants on the board, and the outside too.
+type AnswerSpec = want_spec.AnswerSpec
+
+// Who asks a want by its capabilities.
+const (
+	AnswerWant    = "want"    // a want on the board (the robot is one)
+	AnswerOutside = "outside" // from off the board — a person or another agent alike
+)
+
+// AnswersOn says whether the want answers by its capability to who asks
+// (AnswerWant, AnswerOutside), as its spec.answer says — unset, the type's
+// own: every capability to the wants, none to the outside. One answered to
+// the outside is answered to the wants as well.
+func AnswersOn(w *Want, capability, audience string) bool {
+	if w == nil {
+		return false
+	}
+	var a *AnswerSpec
+	if spec := w.GetSpec(); spec != nil {
+		a = spec.Answer
+	}
+	in := func(list *[]string) bool {
+		if list == nil {
+			return false
+		}
+		for _, n := range *list {
+			if n == capability {
+				return true
+			}
+		}
+		return false
+	}
+	outside := a != nil && in(a.Outside)
+	if audience == AnswerOutside {
+		return outside
+	}
+	if a == nil || a.Want == nil {
+		return true
+	}
+	return in(a.Want) || outside
+}
+
 // ErrNoReturns: the want has no capability of that name that answers as data.
 type ErrNoReturns struct{ Want, Capability string }
 
@@ -73,14 +116,26 @@ func ReturnsCapabilities(w *Want) []WantCapabilityDef {
 	return out
 }
 
-// Inquire asks the want for its capability's items. The capability is one
-// its type declares with returns; empty names the only such one.
+// Inquire asks the want for its capability's items, as a want on the board
+// asks. The capability is one its type declares with returns; empty names
+// the only such one.
 func Inquire(w *Want, capability string) (*Inquiry, error) {
+	return InquireAs(w, capability, AnswerWant)
+}
+
+// InquireAs asks as who asks (AnswerWant, AnswerOutside): a capability the
+// want does not answer them by is as none.
+func InquireAs(w *Want, capability, audience string) (*Inquiry, error) {
 	if w == nil {
 		return nil, fmt.Errorf("no want to ask")
 	}
 	var def *WantCapabilityDef
-	caps := ReturnsCapabilities(w)
+	var caps []WantCapabilityDef
+	for _, c := range ReturnsCapabilities(w) {
+		if AnswersOn(w, c.Name, audience) {
+			caps = append(caps, c)
+		}
+	}
 	for i := range caps {
 		if caps[i].Name == capability || (capability == "" && len(caps) == 1) {
 			def = &caps[i]

@@ -695,6 +695,12 @@ func (s *Server) handleTurnAnswer(w http.ResponseWriter, r *http.Request) {
 			s.sayTurnAnswerAs(b, turn.Answer, turn.Cards, turn.Choices, turn.ID)
 		}
 	}
+	// Gone to a want for them (a tool walked it there to read it), the robot
+	// comes back to whoever asked with the answer: the card under it is how
+	// to get to the want, not where the robot was left standing.
+	if !turn.Quiet && turnWentOut(turn) {
+		go s.walkBackTo(b, s.turnAsker(turn.ID))
+	}
 	if turn.Error != "" && !turn.Quiet {
 		if robot, err := s.bodyWant(b); err == nil {
 			types.RecordCCActivityDetail(robot, "error", firstLine(turn.Error, 120), turn.Error)
@@ -786,4 +792,15 @@ func robotReplyChoices(answer string) []string {
 		}
 	}
 	return robotYesNo
+}
+
+// turnWentOut: a step of the turn took the robot to a want or a thing (its
+// card), so it is away from whoever asked.
+func turnWentOut(turn robotTurn) bool {
+	for _, st := range turn.Steps {
+		if st.Card != nil && st.Card.ID != "" {
+			return true
+		}
+	}
+	return false
 }
