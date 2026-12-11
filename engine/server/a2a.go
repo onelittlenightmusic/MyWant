@@ -556,7 +556,7 @@ func (s *Server) mouthAnswerSince(mouthID string, since time.Time) string {
 	if mouth == nil {
 		return ""
 	}
-	for _, r := range mywant.GetCurrent(mouth, "cc_responses", []any{}) {
+	for _, r := range mywant.GetState[[]any](mouth, "cc_responses", nil) {
 		e, _ := r.(map[string]any)
 		text, _ := e["text"].(string)
 		at, _ := e["timestamp"].(string)
