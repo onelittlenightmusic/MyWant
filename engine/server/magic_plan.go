@@ -273,11 +273,33 @@ func (s *Server) walkBackTo(b robotBody, who string) {
 		return
 	}
 	time.Sleep(1500 * time.Millisecond)
-	_, x, y, ok := s.characterNamed(who)
+	x, y, ok := s.askerCell(who)
 	if !ok {
 		return
 	}
-	if err := s.walkBody(b, int(x)+1, int(y)); err != nil {
+	if err := s.walkBody(b, x+1, y); err != nil {
 		log.Printf("[robot] could not come back to %s: %v", who, err)
 	}
+}
+
+// askerCell is where whoever asked (a character, by id or name) stands: where
+// the board last saw them, else where their mouth is.
+func (s *Server) askerCell(who string) (int, int, bool) {
+	var wants []*mywant.Want
+	if s.globalBuilder != nil {
+		wants = s.globalBuilder.GetWants()
+	}
+	for _, c := range mywant.ListCharacters() {
+		if c.ID != who && !strings.EqualFold(c.Name, who) {
+			continue
+		}
+		if x, y, ok := characterCell(c, wants); ok {
+			return x, y, true
+		}
+		if mouth := s.findWantByIDOrName(characterChatWantName(c.ID)); mouth != nil {
+			return wantCell(mouth)
+		}
+		return 0, 0, false
+	}
+	return 0, 0, false
 }
