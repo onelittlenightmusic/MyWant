@@ -231,13 +231,11 @@ func (s *Server) robotAskedAs(b robotBody, question, turn string) {
 	if err != nil || question == "" {
 		return
 	}
-	messages := mywant.GetCurrent(robot, "cc_messages", []any{})
-	messages = append(messages, map[string]any{
+	mywant.AddChatMessage(robot, map[string]any{
 		"sender": robotDeviceSender, "text": question,
 		"timestamp": time.Now().Format(time.RFC3339), "channel_id": robotDeviceSender,
 		"turn": turn,
 	})
-	robot.SetCurrent("cc_messages", robotLastN(messages))
 }
 
 // sayTurnAnswer puts the answer in the robot's chat and in its mouth — as any
@@ -292,9 +290,7 @@ func (s *Server) robotChatSayAs(b robotBody, text string, cards []robotCard, cho
 	if turn != "" {
 		entry["turn"] = turn
 	}
-	responses := mywant.GetCurrent(robot, "cc_responses", []any{})
-	responses = append(responses, entry)
-	robot.SetCurrent("cc_responses", robotLastN(responses))
+	mywant.AddChatResponse(robot, entry)
 }
 
 // robotSayNotice: news the robot brings unasked (a want's new answer), said

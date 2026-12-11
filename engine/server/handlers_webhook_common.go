@@ -38,10 +38,6 @@ type webhookStateConfig struct {
 // storeWebhookMessage appends a message to the want state using FIFO (max 20) and
 // increments the message count. This logic is shared between Teams and Slack handlers.
 func storeWebhookMessage(want *mywant.Want, msg webhookMessage, cfg webhookStateConfig) {
-	// Get existing messages
-	messages := mywant.GetState(want, cfg.MessagesKey, []any{})
-
-	// Append new message (FIFO, keep last 20)
 	msgMap := map[string]any{
 		"sender":     msg.Sender,
 		"text":       msg.Text,
@@ -57,22 +53,25 @@ func storeWebhookMessage(want *mywant.Want, msg webhookMessage, cfg webhookState
 	if msg.Own {
 		msgMap["own"] = true
 	}
-	messages = append(messages, msgMap)
-	if len(messages) > 20 {
-		messages = messages[len(messages)-20:]
-	}
-
-	// Get current message count
 	messageCount := mywant.GetState(want, cfg.MessageCountKey, 0)
 	messageCount++
-
-	// Update want state
-	mywant.StoreStateMulti(want, map[string]any{
+	update := map[string]any{
 		cfg.LatestMessageKey: msgMap,
-		cfg.MessagesKey:      messages,
 		cfg.MessageCountKey:  messageCount,
 		"action_by_agent":    "webhook_handler",
-	})
+	}
+	if cfg.MessagesKey == ccStateCfg.MessagesKey {
+		// A chat: kept in the one store of what is said; its view made from it.
+		mywant.AddChatMessage(want, msgMap)
+	} else {
+		// Another kind of inbox (Slack, Teams): its own buffer (FIFO, last 20).
+		messages := append(mywant.GetState(want, cfg.MessagesKey, []any{}), msgMap)
+		if len(messages) > 20 {
+			messages = messages[len(messages)-20:]
+		}
+		update[cfg.MessagesKey] = messages
+	}
+	mywant.StoreStateMulti(want, update)
 
 	log.Printf("%s Received message: %s from %s", cfg.LogPrefix, msg.Text, msg.Sender)
 }

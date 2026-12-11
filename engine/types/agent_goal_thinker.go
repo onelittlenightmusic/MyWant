@@ -338,12 +338,7 @@ func goalThinkerReplan(ctx context.Context, want *Want) error {
 	want.SetCurrent("proposed_response", responseText)
 
 	// Append the AI response to cc_responses
-	existingResponses := GetCurrent(want, "cc_responses", []any{})
-	existingResponses = append(existingResponses, map[string]any{"text": responseText})
-	if len(existingResponses) > 20 {
-		existingResponses = existingResponses[len(existingResponses)-20:]
-	}
-	want.SetCurrent("cc_responses", existingResponses)
+	AddChatResponse(want, map[string]any{"text": responseText})
 
 	want.StoreLog("[GOAL-THINKER] Replanned into %d items: %s", len(breakdown), responseText)
 

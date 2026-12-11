@@ -596,19 +596,11 @@ func attachFMTurnCards(want *Want, answer string) {
 	if len(cards) == 0 {
 		return
 	}
-	responses := GetCurrent(want, "cc_responses", []any{})
-	if len(responses) == 0 {
-		return
-	}
-	last, ok := responses[len(responses)-1].(map[string]any)
-	if !ok || last["text"] != answer {
-		return
-	}
-	entry := make(map[string]any, len(last)+1)
-	for k, v := range last {
-		entry[k] = v
-	}
-	entry["cards"] = cards
-	responses = append(append([]any(nil), responses[:len(responses)-1]...), entry)
-	want.SetCurrent("cc_responses", responses)
+	AmendLastChatResponse(want, func(entry map[string]any) bool {
+		if entry["text"] != answer {
+			return false
+		}
+		entry["cards"] = cards
+		return true
+	})
 }

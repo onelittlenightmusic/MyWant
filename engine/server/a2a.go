@@ -376,13 +376,13 @@ func (s *Server) a2aSendMessage(r *http.Request, raw json.RawMessage) (any, *rpc
 		}
 		s.a2aTell(task, sk, who, text, link, wait)
 	} else {
-		s.a2aAnswer(task, sk, r)
+		s.a2aAnswer(task, sk, who, r)
 	}
 	return map[string]any{"task": snapshot(task)}, nil
 }
 
 // a2aAnswer answers by the skill's capability, as the outside asks it.
-func (s *Server) a2aAnswer(task *a2aTask, sk *a2aSkill, r *http.Request) {
+func (s *Server) a2aAnswer(task *a2aTask, sk *a2aSkill, who string, r *http.Request) {
 	c := *sk.cap
 	if !mywant.AnswersOn(sk.want, c.Name, mywant.AnswerOutside) {
 		finish(task, taskRejected, "「"+sk.want.Metadata.Name+"」はこれに外部からは答えません", nil)
@@ -390,7 +390,7 @@ func (s *Server) a2aAnswer(task *a2aTask, sk *a2aSkill, r *http.Request) {
 	}
 	var parts []a2aPart
 	if c.Returns != nil {
-		inq, err := mywant.InquireAs(sk.want, c.Name, mywant.AnswerOutside)
+		inq, err := mywant.InquireBy(sk.want, c.Name, mywant.AnswerOutside, who)
 		if err != nil {
 			finish(task, taskFailed, err.Error(), nil)
 			return

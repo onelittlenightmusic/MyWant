@@ -123,7 +123,9 @@ func (s *Server) inquireWant(w http.ResponseWriter, r *http.Request) {
 	if name == "-" {
 		name = "" // its only capability that answers as data
 	}
-	got, err := mywant.Inquire(want, name)
+	// Who asks (?as=: a want's name, an agent's): kept with the answer in
+	// the want's conversation.
+	got, err := mywant.InquireBy(want, name, mywant.AnswerWant, r.URL.Query().Get("as"))
 	if err != nil {
 		s.JSONError(w, r, http.StatusNotFound, err.Error(), "")
 		return
@@ -133,9 +135,10 @@ func (s *Server) inquireWant(w http.ResponseWriter, r *http.Request) {
 
 // capReturnsText is a capability's items as the robot reads them: one a
 // line, as it would say them — what it is, when (in words, not RFC3339),
-// where — so a model that copies a line still says it well.
+// where — so a model that copies a line still says it well. Asked by the
+// robot, and kept so in the want's conversation.
 func capReturnsText(w *mywant.Want, c mywant.WantCapabilityDef) string {
-	got, err := mywant.Inquire(w, c.Name)
+	got, err := mywant.InquireBy(w, c.Name, mywant.AnswerWant, robotWantName)
 	if err != nil {
 		return ""
 	}

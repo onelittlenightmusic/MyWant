@@ -247,12 +247,7 @@ func recordRobotAnswer(want *Want, answer, subtype string, about *robotPicture) 
 		entry["picture_name"] = about.Want.Metadata.Name
 		entry["answer_id"] = id
 	}
-	responses := GetCurrent(want, "cc_responses", []any{})
-	responses = append(responses, entry)
-	if len(responses) > 20 {
-		responses = responses[len(responses)-20:]
-	}
-	want.SetCurrent("cc_responses", responses)
+	AddChatResponse(want, entry)
 	// The robot answering is the robot speaking. Only the robot: a `coding`
 	// want is somebody's agent on the board, not a character, and has no mouth.
 	if want.Metadata.Type == "robot" {

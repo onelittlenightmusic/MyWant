@@ -356,7 +356,6 @@ const (
 // acpSay puts the agent's answer in the chat in the character's name — and
 // counts it answered, so it is not handed back to the agent.
 func acpSay(want *Want, self, text string) {
-	messages := GetState(want, "cc_messages", []any{})
 	sender := self
 	if sender == "" {
 		sender = acpSender
@@ -368,17 +367,13 @@ func acpSay(want *Want, self, text string) {
 		"channel_id": acpChannel,
 		"own":        true,
 	}
-	messages = append(messages, msg)
-	if len(messages) > 20 {
-		messages = messages[len(messages)-20:]
-	}
+	AddChatMessage(want, msg)
 	// Said in the room as every character's words are: the bubble over their
 	// head and the line in the column (the server's speech record).
 	CharacterSpeaks(self, text, "agent")
 	count := GetState(want, "cc_message_count", 0) + 1
 	StoreStateMulti(want, map[string]any{
 		"cc_latest_message": msg,
-		"cc_messages":       messages,
 		"cc_message_count":  count,
 		"mind_answered":     count,
 	})

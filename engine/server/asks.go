@@ -309,8 +309,7 @@ func (s *Server) sayAsk(v askView, say string) {
 		"text": say, "timestamp": time.Now().Format(time.RFC3339), "subtype": "fm",
 		"choices": v.replies(), "question": v,
 	}
-	responses := mywant.GetCurrent(robot, "cc_responses", []any{})
-	robot.SetCurrent("cc_responses", robotLastN(append(responses, entry)))
+	mywant.AddChatResponse(robot, entry)
 	recordSpeechAs(theRobot.Character, say, "agent", speechAsk)
 }
 

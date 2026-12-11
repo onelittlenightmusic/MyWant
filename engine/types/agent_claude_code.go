@@ -881,22 +881,19 @@ func backfillChatHistory(want *Want, entries []sessionEntry, maxPairs int) {
 	for l, r := 0, len(pairs)-1; l < r; l, r = l+1, r-1 {
 		pairs[l], pairs[r] = pairs[r], pairs[l]
 	}
-	msgs := make([]any, 0, len(pairs))
-	resps := make([]any, 0, len(pairs))
+	// Said again into the store, as it was said: each question, then its answer.
 	for _, p := range pairs {
-		msgs = append(msgs, map[string]any{
+		AddChatMessage(want, map[string]any{
 			"sender":    "user",
 			"text":      p.user.Content,
 			"timestamp": p.user.Timestamp,
 		})
-		resps = append(resps, map[string]any{
+		AddChatResponse(want, map[string]any{
 			"text":      p.assistant.Content,
 			"timestamp": p.assistant.Timestamp,
 			"subtype":   "success",
 		})
 	}
-	want.SetCurrent("cc_messages", msgs)
-	want.SetCurrent("cc_responses", resps)
 	want.StoreLog("[CC_MONITOR] Backfilled %d exchange pair(s) from session history", len(pairs))
 }
 

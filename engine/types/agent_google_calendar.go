@@ -42,7 +42,7 @@ var (
 	calendarAPIBase   = "https://www.googleapis.com/calendar/v3"
 	calendarAccess    = googleAccess
 	calendarFind      = FindAnswerers
-	calendarInquire   = InquireNamed
+	calendarInquire   = InquireNamedBy
 	calendarNow       = time.Now
 	calendarKeepEvent = 100 // how many registered events it remembers
 )
@@ -76,7 +76,7 @@ func executeGoogleCalendarSync(ctx context.Context, want *Want) error {
 	}
 	var inq *Inquiry
 	if src != "" {
-		got, err := calendarInquire(src, capName)
+		got, err := calendarInquire(src, capName, want.Metadata.Name)
 		if err == nil {
 			inq = got
 		} else {
@@ -108,7 +108,7 @@ func executeGoogleCalendarSync(ctx context.Context, want *Want) error {
 			}})
 			return calendarWait(want, "choosing", fmt.Sprintf("「%s」に当たるものが %d つあります。どれか選んでください", what, len(found)))
 		}
-		got, err := calendarInquire(found[0].WantName, found[0].Capability)
+		got, err := calendarInquire(found[0].WantName, found[0].Capability, want.Metadata.Name)
 		if err != nil {
 			return calendarFail(want, "inquire", err)
 		}

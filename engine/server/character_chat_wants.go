@@ -253,14 +253,9 @@ func (s *Server) appendToRobotChat(text string) {
 	if robot == nil {
 		return
 	}
-	responses := mywant.GetCurrent(robot, "cc_responses", []any{})
-	responses = append(responses, map[string]any{
+	mywant.AddChatResponse(robot, map[string]any{
 		"text":      text,
 		"timestamp": time.Now().Format(time.RFC3339),
 		"subtype":   robotNoticeSubtype,
 	})
-	if len(responses) > robotResponsesMax {
-		responses = responses[len(responses)-robotResponsesMax:]
-	}
-	robot.SetCurrent("cc_responses", responses)
 }

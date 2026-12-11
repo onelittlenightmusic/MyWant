@@ -59,6 +59,7 @@ func (s *Server) robotChat(after int64) (robotChatResponse, error) {
 	if err != nil {
 		return robotChatResponse{}, err
 	}
+	s.moveChat(robot)
 	return wantChat(robot, after), nil
 }
 
@@ -203,6 +204,7 @@ func (s *Server) handleWantChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	s.moveChat(want)
 	s.JSONResponse(w, http.StatusOK, wantChat(want, after))
 }
 

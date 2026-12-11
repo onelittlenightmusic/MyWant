@@ -392,6 +392,13 @@ func New(config Config) *Server {
 	// A character's mouth answers who they are, from the character as it is
 	// asked (character_profile.go).
 	mywant.BeforeInquireFunc = srv.refreshProfile
+	// Every want's conversation in the one store of what is said
+	// (chat_store.go): its chat, what is asked of it and what it answers.
+	mywant.ChatKeepFunc = srv.keepChat
+	mywant.ChatLinesFunc = srv.chatLines
+	mywant.ChatAmendLastFunc = srv.amendLastChat
+	mywant.ChatResetFunc = srv.resetChat
+	mywant.InquiredFunc = srv.noteInquiry
 	// What a want cannot go on without is asked of the person by the robot,
 	// their one counter (asks.go).
 	mywant.AskPersonFunc = srv.askPerson
@@ -488,6 +495,8 @@ func (s *Server) Start() error {
 	// migration as well as a default.
 	go func() {
 		time.Sleep(2 * time.Second)
+		// Every want's chat from before into the one store (chat_store.go).
+		s.moveChats()
 		s.ensureCharacterChatWants()
 		// Give every character legs, too: the want that actually moves them
 		// (see character_motion_wants.go / CharacterMotionTick below).

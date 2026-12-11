@@ -39,7 +39,8 @@ import (
 )
 
 // maxMurmurs is how many murmurs are kept; the oldest go first.
-const maxMurmurs = 1000
+// Kept: the board's murmurs and every want's chat, inquiries and answers.
+const maxMurmurs = 5000
 
 // murmurEvent is the event stream's name for a murmur said.
 const murmurEvent = "murmur"

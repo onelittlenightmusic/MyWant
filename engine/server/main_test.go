@@ -14,6 +14,9 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	// The tests' own home: what they keep (murmurs, asks, chats) never in the
+	// person's ~/.mywant.
+	_ = os.Setenv("HOME", dir)
 	translationsPath = func() string { return filepath.Join(dir, "translations.json") }
 	translationReaders = func() []string { return nil }
 	// The stories (story.go) and their ledger: the tests' own, not the

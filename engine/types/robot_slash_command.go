@@ -79,16 +79,11 @@ func runSlashCommand(want *Want, args []string) {
 // ring-buffer shape (max 20 entries) that claudeCodeRequester uses for LLM
 // replies, so the chat sidebar / interact bubble render it identically.
 func appendSlashCommandResponse(want *Want, text string) {
-	responses := GetCurrent(want, "cc_responses", []any{})
-	responses = append(responses, map[string]any{
+	AddChatResponse(want, map[string]any{
 		"text":      text,
 		"timestamp": time.Now().Format(time.RFC3339),
 		"subtype":   "slash_command",
 	})
-	if len(responses) > 20 {
-		responses = responses[len(responses)-20:]
-	}
-	want.SetCurrent("cc_responses", responses)
 }
 
 // tokenizeSlashCommand splits a command string on whitespace, honoring

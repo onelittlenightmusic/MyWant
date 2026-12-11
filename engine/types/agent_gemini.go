@@ -178,16 +178,11 @@ func geminiRequester(ctx context.Context, want *Want) error {
 			}
 		}
 		if result != "" {
-			responses := GetCurrent(want, "cc_responses", []any{})
-			responses = append(responses, map[string]any{
+			AddChatResponse(want, map[string]any{
 				"text":      result,
 				"timestamp": time.Now().Format(time.RFC3339),
 				"subtype":   "success",
 			})
-			if len(responses) > 20 {
-				responses = responses[len(responses)-20:]
-			}
-			want.SetCurrent("cc_responses", responses)
 		}
 	}
 

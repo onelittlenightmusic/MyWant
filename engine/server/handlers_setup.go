@@ -50,6 +50,8 @@ func (s *Server) setupRoutes() {
 	wants.HandleFunc("/{id}/hear-outside", s.hearFromOutside).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/{id}/reading-prompt", s.readingPrompt).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/{id}/murmurs", s.listWantMurmurs).Methods("GET", "OPTIONS")
+	// Everything said to it and by it, each line with its kind (chat_store.go).
+	wants.HandleFunc("/{id}/conversation", s.wantConversation).Methods("GET", "OPTIONS")
 	wants.HandleFunc("/{id}/voice-event", s.wantVoiceEvent).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/{id}/tile.png", s.getTileImage).Methods("GET", "HEAD", "OPTIONS")
 	wants.HandleFunc("/{id}/tile.png", s.putTileImage).Methods("PUT")

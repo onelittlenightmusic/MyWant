@@ -74,14 +74,14 @@ func calendarTestSetup(t *testing.T, answerers []Answerer, inquiry func() *Inqui
 		}
 		return answerers, nil
 	}
-	calendarInquire = func(ref, capability string) (*Inquiry, error) { return inquiry(), nil }
+	calendarInquire = func(ref, capability, asker string) (*Inquiry, error) { return inquiry(), nil }
 	calendarNow = func() time.Time { return now }
 	t.Cleanup(func() {
 		srv.Close()
 		calendarAPIBase = saved[0].(string)
 		calendarAccess = saved[1].(func(context.Context, *Want, string) (string, error))
 		calendarFind = saved[2].(func(string, []string) ([]Answerer, error))
-		calendarInquire = saved[3].(func(string, string) (*Inquiry, error))
+		calendarInquire = saved[3].(func(string, string, string) (*Inquiry, error))
 		calendarNow = saved[4].(func() time.Time)
 	})
 	def, err := LoadWantTypeDefinition("../bundled/want_types/system/google_calendar.yaml")

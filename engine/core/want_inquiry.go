@@ -131,6 +131,25 @@ func Inquire(w *Want, capability string) (*Inquiry, error) {
 // InquireAs asks as who asks (AnswerWant, AnswerOutside): a capability the
 // want does not answer them by is as none.
 func InquireAs(w *Want, capability, audience string) (*Inquiry, error) {
+	return InquireBy(w, capability, audience, "")
+}
+
+// InquiredFunc hears every inquiry answered — who asked (a want's name, the
+// robot, an agent off the board; "" unknown), as whom, and the answer — for
+// the want's conversation (the server keeps it as murmurs).
+var InquiredFunc func(w *Want, asker, audience string, inq *Inquiry)
+
+// InquireBy is InquireAs, by who asks: the answer kept with the want's
+// conversation (InquiredFunc).
+func InquireBy(w *Want, capability, audience, asker string) (*Inquiry, error) {
+	inq, err := inquire(w, capability, audience)
+	if err == nil && InquiredFunc != nil {
+		InquiredFunc(w, asker, audience, inq)
+	}
+	return inq, err
+}
+
+func inquire(w *Want, capability, audience string) (*Inquiry, error) {
 	if w != nil && BeforeInquireFunc != nil {
 		BeforeInquireFunc(w)
 	}
@@ -330,6 +349,11 @@ func FindAnswerers(words string, need []string) ([]Answerer, error) {
 
 // InquireNamed asks the want named (its name or id) — found on the board.
 func InquireNamed(ref, capability string) (*Inquiry, error) {
+	return InquireNamedBy(ref, capability, "")
+}
+
+// InquireNamedBy is InquireNamed, by who asks (a want's name).
+func InquireNamedBy(ref, capability, asker string) (*Inquiry, error) {
 	cb := GetGlobalChainBuilder()
 	if cb == nil {
 		return nil, fmt.Errorf("no board to ask on")
@@ -340,5 +364,5 @@ func InquireNamed(ref, capability string) (*Inquiry, error) {
 			return nil, fmt.Errorf("no want %q", ref)
 		}
 	}
-	return Inquire(w, capability)
+	return InquireBy(w, capability, AnswerWant, asker)
 }
