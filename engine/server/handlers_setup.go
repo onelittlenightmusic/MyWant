@@ -626,6 +626,12 @@ func (s *Server) setupRoutes() {
 
 	// Health check
 	s.router.HandleFunc("/health", s.healthCheck).Methods("GET")
+	// The board's Agent Card (A2A): what its wants open to the outside
+	// (agent_card.go).
+	s.router.HandleFunc("/.well-known/agent-card.json", s.boardAgentCard).Methods("GET")
+	s.router.HandleFunc("/a2a/wants/{name}/agent-card.json", s.wantAgentCard).Methods("GET")
+	// Its A2A interface: JSON-RPC (a2a.go).
+	s.router.HandleFunc("/a2a", s.handleA2A).Methods("POST")
 
 	// Static files (embedded React GUI)
 	if s.config.WebFS != nil {
