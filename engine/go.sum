@@ -63,6 +63,8 @@ github.com/onelittlenightmusic/want-spec v0.1.45 h1:2kIsyMkE01ldy1kaHsSwJM/z2jtu
 github.com/onelittlenightmusic/want-spec v0.1.45/go.mod h1:Lj2BsANOvd5h4Qvwxp7tjR16KmrffUKmOd2IU9jYF0M=
 github.com/onelittlenightmusic/want-spec v0.1.46 h1:JjW5T9ddWFZLLVBRAdFr47828PBffwIMOm93QBNwjMg=
 github.com/onelittlenightmusic/want-spec v0.1.46/go.mod h1:Lj2BsANOvd5h4Qvwxp7tjR16KmrffUKmOd2IU9jYF0M=
+github.com/onelittlenightmusic/want-spec v0.1.47 h1:1dzrzMSQLx5Z9hwBfGv4oLNXyM4p+RQ67Xit8yUg8SA=
+github.com/onelittlenightmusic/want-spec v0.1.47/go.mod h1:Lj2BsANOvd5h4Qvwxp7tjR16KmrffUKmOd2IU9jYF0M=
 github.com/pkg/diff v0.0.0-20210226163009-20ebb0f2a09e/go.mod h1:pJLUxLENpZxwdsKMEsNbx1VGcRFpLqf3715MtcvvzbA=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
 github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
