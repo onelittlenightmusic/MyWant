@@ -36,10 +36,16 @@ import (
 // these (see guiStateVolatileKeys). A file that remembered who was online would
 // only ever be wrong.
 type DeviceSettings struct {
-	// HomeBrowserDevice is the browser that browser-run work is pinned to.
-	// Empty means whichever browser polls first, which is how it behaved
-	// before there was a home.
-	HomeBrowserDevice string `yaml:"homeBrowserDevice,omitempty" json:"homeBrowserDevice,omitempty"`
+	// BrowserDevices are the browsers (and apps) that take browser-run work.
+	// Any of them takes the next errand as it asks for one — no order, no
+	// one in charge — so one that has stopped asking (an app with its window
+	// shut, a Chrome closed) leaves the work to the others instead of holding
+	// it. Empty means any browser that asks, as before there was a choice.
+	BrowserDevices []string `yaml:"browserDevices,omitempty" json:"browserDevices"`
+	// HomeBrowserDevice is the one browser the work used to be pinned to.
+	// Read from an older file and moved into BrowserDevices (load); never
+	// written again.
+	HomeBrowserDevice string `yaml:"homeBrowserDevice,omitempty" json:"-"`
 	// ActiveLocationDevice is the browser currently sending geolocation.
 	ActiveLocationDevice string `yaml:"activeLocationDevice,omitempty" json:"activeLocationDevice,omitempty"`
 	// LocationWantID is the want those geolocation updates are written to.
@@ -54,7 +60,11 @@ type DeviceSettings struct {
 // routes them here, the read overlay that puts them back, and the volatile-key
 // set that keeps world snapshots from carrying them.
 const (
+	// DeviceKeyHome: the one pinned browser of before BrowserDevices — still
+	// mirrored (the first of them) for a client that reads only it, and taken
+	// from one that writes only it.
 	DeviceKeyHome           = "homeBrowserDevice"
+	DeviceKeyBrowserDevices = "browserDevices"
 	DeviceKeyActiveLocation = "activeLocationDevice"
 	DeviceKeyLocationWant   = "locationWantId"
 	DeviceKeyNoticesOff     = "noticesOff"
@@ -67,7 +77,7 @@ const (
 // DeviceGUIStateKeys are every gui_state key that is about devices rather than
 // about a board.
 var DeviceGUIStateKeys = []string{
-	DeviceKeyHome, DeviceKeyActiveLocation, DeviceKeyLocationWant, DeviceKeyNoticesOff, DeviceKeyRoster,
+	DeviceKeyHome, DeviceKeyBrowserDevices, DeviceKeyActiveLocation, DeviceKeyLocationWant, DeviceKeyNoticesOff, DeviceKeyRoster,
 }
 
 type deviceManager struct {
@@ -125,8 +135,13 @@ func (m *deviceManager) load() {
 	}
 	m.settings = s
 	m.lastHash = fmt.Sprintf("%x", md5.Sum(data))
-	log.Printf("[DeviceStore] Loaded device settings from %s (home=%q location=%q)",
-		m.path, s.HomeBrowserDevice, s.ActiveLocationDevice)
+	if s.HomeBrowserDevice != "" {
+		m.settings.BrowserDevices = uniqueIDs(append(m.settings.BrowserDevices, s.HomeBrowserDevice))
+		m.settings.HomeBrowserDevice = ""
+		m.save()
+	}
+	log.Printf("[DeviceStore] Loaded device settings from %s (browser work=%v location=%q)",
+		m.path, m.settings.BrowserDevices, s.ActiveLocationDevice)
 }
 
 // save writes only when the bytes would differ — same guard character_store
@@ -159,13 +174,12 @@ func (m *deviceManager) Settings() DeviceSettings {
 	defer m.mu.RUnlock()
 	s := m.settings
 	s.NoticesOff = append([]string(nil), m.settings.NoticesOff...)
+	s.BrowserDevices = append([]string{}, m.settings.BrowserDevices...)
 	return s
 }
 
-// SetNoticesOff says which devices do not show notices, the list as a whole.
-func (m *deviceManager) SetNoticesOff(ids []string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+// uniqueIDs drops empty and repeated ids, keeping the first of each.
+func uniqueIDs(ids []string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, id := range ids {
@@ -174,7 +188,38 @@ func (m *deviceManager) SetNoticesOff(ids []string) {
 			out = append(out, id)
 		}
 	}
-	m.settings.NoticesOff = out
+	return out
+}
+
+// SetBrowserDevices says which devices take browser work, the list as a whole.
+func (m *deviceManager) SetBrowserDevices(ids []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.settings.BrowserDevices = uniqueIDs(ids)
+	m.save()
+}
+
+// TakesBrowserWork is whether a device may be handed browser work: it is one
+// of BrowserDevices, or none are named.
+func (m *deviceManager) TakesBrowserWork(id string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if len(m.settings.BrowserDevices) == 0 {
+		return true
+	}
+	for _, d := range m.settings.BrowserDevices {
+		if d == id {
+			return true
+		}
+	}
+	return false
+}
+
+// SetNoticesOff says which devices do not show notices, the list as a whole.
+func (m *deviceManager) SetNoticesOff(ids []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.settings.NoticesOff = uniqueIDs(ids)
 	m.save()
 }
 
@@ -190,12 +235,15 @@ func (m *deviceManager) ShowsNotices(id string) bool {
 	return true
 }
 
-// Home is the browser browser-run work is pinned to, or "" for whichever polls
-// first.
+// Home is the first of BrowserDevices, or "" — what a client that knows only
+// the one pinned browser is shown.
 func (m *deviceManager) Home() string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.settings.HomeBrowserDevice
+	if len(m.settings.BrowserDevices) == 0 {
+		return ""
+	}
+	return m.settings.BrowserDevices[0]
 }
 
 // ApplyGUIUpdates takes whichever device settings appear in a PUT /gui/state
@@ -208,8 +256,13 @@ func (m *deviceManager) ApplyGUIUpdates(updates map[string]any) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	changed := false
+	// The one pinned browser, from a client of before: that one alone ("" none).
+	if v, ok := updates[DeviceKeyHome]; ok {
+		s, _ := v.(string)
+		m.settings.BrowserDevices = uniqueIDs([]string{s})
+		changed = true
+	}
 	for key, dst := range map[string]*string{
-		DeviceKeyHome:           &m.settings.HomeBrowserDevice,
 		DeviceKeyActiveLocation: &m.settings.ActiveLocationDevice,
 		DeviceKeyLocationWant:   &m.settings.LocationWantID,
 	} {
@@ -257,10 +310,10 @@ func (m *deviceManager) AdoptLegacy(activeLocationDevice, locationWantID string)
 func (m *deviceManager) AdoptHome(home string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.settings.HomeBrowserDevice != "" || home == "" {
+	if len(m.settings.BrowserDevices) > 0 || home == "" {
 		return
 	}
-	m.settings.HomeBrowserDevice = home
+	m.settings.BrowserDevices = []string{home}
 	log.Printf("[DeviceStore] Adopted pinned browser %q from gui_state", home)
 	m.save()
 }

@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 
 	"github.com/gorilla/mux"
 
@@ -16,23 +17,28 @@ import (
 //     gui_state's `devices` every thirty seconds and drops out minutes after
 //     it stops — so it is read from there, and a device is never "created"
 //     here: it appears by connecting;
-//   - which browser browser work is pinned to, which sends its location and to
+//   - which browsers take browser work, which sends its location and to
 //     which want, is configuration about this machine (devices.yaml).
 //
 //	GET    /api/v1/devices            {devices: [...], settings}
-//	GET    /api/v1/devices/settings   {homeBrowserDevice, activeLocationDevice, locationWantId}
-//	PUT    /api/v1/devices/settings   any of them; "" unsets; noticesOff: [ids]
-//	                                  — the devices that show no notices
+//	GET    /api/v1/devices/settings   {browserDevices, activeLocationDevice, locationWantId, noticesOff}
+//	PUT    /api/v1/devices/settings   any of them; "" unsets; browserDevices: [ids]
+//	                                  — the devices that take browser work, any
+//	                                  of them the next errand ([] any device);
+//	                                  noticesOff: [ids] — the devices that show
+//	                                  no notices; homeBrowserDevice: id — that
+//	                                  one alone takes browser work (as before)
 //	GET    /api/v1/devices/{id}       one, with the characters it is assigned to
 //	DELETE /api/v1/devices/{id}       forget it: off the list, off every
-//	                                  character, and unpinned where it was pinned
+//	                                  character, and off whatever it did
 
 // deviceView is one connected device, as the API gives it.
 type deviceView struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	LastSeen int64  `json:"lastSeen"`
-	// Home: browser work runs in it. SendsLocation: it is the one whose
+	// Home: it takes browser work (one of browserDevices; the name is from
+	// when there was one such browser). SendsLocation: it is the one whose
 	// location is written to the location want.
 	Home          bool `json:"home,omitempty"`
 	SendsLocation bool `json:"sendsLocation,omitempty"`
@@ -74,7 +80,7 @@ func (s *Server) deviceViews() []deviceView {
 	}
 	list := s.deviceRoster()
 	for i := range list {
-		list[i].Home = list[i].ID == settings.HomeBrowserDevice
+		list[i].Home = slices.Contains(settings.BrowserDevices, list[i].ID)
 		list[i].SendsLocation = list[i].ID == settings.ActiveLocationDevice
 		list[i].Notices = mywant.GetDeviceStore().ShowsNotices(list[i].ID)
 		list[i].Characters = assigned[list[i].ID]
@@ -131,8 +137,9 @@ func (s *Server) deleteDevice(w http.ResponseWriter, r *http.Request) {
 	mywant.GetCharacterManager().PruneDevices([]string{id})
 	settings := mywant.GetDeviceStore().Settings()
 	unpin := map[string]any{}
-	if settings.HomeBrowserDevice == id {
-		unpin[mywant.DeviceKeyHome] = ""
+	if slices.Contains(settings.BrowserDevices, id) {
+		mywant.GetDeviceStore().SetBrowserDevices(slices.DeleteFunc(settings.BrowserDevices, func(d string) bool { return d == id }))
+		found = true
 	}
 	if settings.ActiveLocationDevice == id {
 		unpin[mywant.DeviceKeyActiveLocation] = ""
@@ -155,13 +162,14 @@ func (s *Server) getDeviceSettings(w http.ResponseWriter, r *http.Request) {
 	s.JSONResponse(w, http.StatusOK, mywant.GetDeviceStore().Settings())
 }
 
-// PUT /api/v1/devices/settings  {homeBrowserDevice?, activeLocationDevice?, locationWantId?}
+// PUT /api/v1/devices/settings  {browserDevices?, homeBrowserDevice?, activeLocationDevice?, locationWantId?, noticesOff?}
 func (s *Server) putDeviceSettings(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Home       *string   `json:"homeBrowserDevice"`
 		Location   *string   `json:"activeLocationDevice"`
 		Want       *string   `json:"locationWantId"`
 		NoticesOff *[]string `json:"noticesOff"`
+		Browsers   *[]string `json:"browserDevices"`
 	}
 	if err := DecodeRequest(r, &body); err != nil {
 		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
@@ -180,6 +188,9 @@ func (s *Server) putDeviceSettings(w http.ResponseWriter, r *http.Request) {
 	mywant.GetDeviceStore().ApplyGUIUpdates(updates)
 	if body.NoticesOff != nil {
 		mywant.GetDeviceStore().SetNoticesOff(*body.NoticesOff)
+	}
+	if body.Browsers != nil {
+		mywant.GetDeviceStore().SetBrowserDevices(*body.Browsers)
 	}
 	// Mirrored into gui_state, where clients read them (guiStateWithConfig).
 	want := s.findWantByIDInAll(guiStateWantID)

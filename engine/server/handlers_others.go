@@ -902,8 +902,8 @@ func (s *Server) listWantTypes(w http.ResponseWriter, r *http.Request) {
 			"title":    d.Metadata.Title,
 			"category": d.Metadata.Category,
 			// The colour its block is filled with (want_type_color.go).
-			"color": colors[d.Metadata.Name],
-			"pattern":  d.Metadata.Pattern,
+			"color":   colors[d.Metadata.Name],
+			"pattern": d.Metadata.Pattern,
 			// "version" is the author's hand-written metadata.version and is
 			// kept for compatibility; "source" carries the version derived from
 			// the artifact itself, which is the one that cannot go stale.
@@ -1852,7 +1852,8 @@ func (s *Server) replayRobotLog(w http.ResponseWriter, r *http.Request) {
 func (s *Server) guiStateWithConfig(want *mywant.Want) map[string]any {
 	state := guiFields(want)
 	d := mywant.GetDeviceStore().Settings()
-	state[mywant.DeviceKeyHome] = d.HomeBrowserDevice
+	state[mywant.DeviceKeyBrowserDevices] = d.BrowserDevices
+	state[mywant.DeviceKeyHome] = mywant.GetDeviceStore().Home()
 	state[mywant.DeviceKeyActiveLocation] = d.ActiveLocationDevice
 	state[mywant.DeviceKeyLocationWant] = d.LocationWantID
 	noticesOff := d.NoticesOff

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -1056,6 +1057,13 @@ func (q *claimQueue[T]) enqueue(item T) {
 	q.items = append(q.items, item)
 }
 
+// requeue puts an item back at the head, ahead of what came after it.
+func (q *claimQueue[T]) requeue(item T) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.items = append([]T{item}, q.items...)
+}
+
 func (q *claimQueue[T]) dequeue() (T, bool) {
 	return q.dequeueWhere(func(T) bool { return true })
 }
@@ -1231,7 +1239,76 @@ var (
 	browserRunPendingURL = map[string]string{}
 	// Runs asked to be quiet (browserRunClaim.Quiet), by request ID.
 	browserRunPendingQuiet = map[string]bool{}
+	// Runs a device has taken and not yet answered, by request ID: in hand,
+	// out of the queue, so no other device runs them too (see
+	// sweepBrowserRunsTaken for when one goes back).
+	browserRunTaken = map[string]takenBrowserRun{}
 )
+
+// takenBrowserRun is a run in a device's hands.
+type takenBrowserRun struct {
+	claim  browserRunClaim
+	device string
+	at     time.Time
+}
+
+// When each device last asked for work (GET pending-action ?device=).
+var devicePolledAt sync.Map // device id → time.Time
+
+// A device not heard from for this long, with a run in its hands, has gone —
+// quit, crashed, its window closed — and the run goes back for another. Long
+// enough for the 30-second presence beat (gui_state devices) to miss twice.
+const browserRunTakerGone = 90 * time.Second
+
+var browserRunSweepOnce sync.Once
+
+// sweepBrowserRunsTaken puts back the quiet runs whose device has gone, for
+// any other device to take. Quiet runs only: they read (smartgolf's free
+// slots, a usage gauge), so if the device that had one was only slow, running
+// it twice costs nothing — the first answer is taken, the other dropped
+// (browserRunResultHandler). A run that is not quiet may be doing something
+// for the person, which must not happen twice; it stays with its device until
+// its caller gives up.
+func (s *Server) sweepBrowserRunsTaken() {
+	for range time.Tick(15 * time.Second) {
+		seen := map[string]time.Time{}
+		for _, d := range s.deviceRoster() {
+			seen[d.ID] = time.UnixMilli(d.LastSeen)
+		}
+		requeueBrowserRunsOfGone(time.Now(), seen)
+	}
+}
+
+// requeueBrowserRunsOfGone is one sweep: seen is when each device last beat
+// its presence; it returns how many runs went back.
+func requeueBrowserRunsOfGone(now time.Time, seen map[string]time.Time) int {
+	var back []takenBrowserRun
+	browserRunPendingMu.Lock()
+	for id, t := range browserRunTaken {
+		if !t.claim.Quiet || t.device == "" || now.Sub(t.at) < browserRunTakerGone {
+			continue
+		}
+		last := seen[t.device]
+		if v, ok := devicePolledAt.Load(t.device); ok && v.(time.Time).After(last) {
+			last = v.(time.Time)
+		}
+		if now.Sub(last) < browserRunTakerGone {
+			continue
+		}
+		delete(browserRunTaken, id)
+		back = append(back, t)
+	}
+	browserRunPendingMu.Unlock()
+	for _, t := range back {
+		log.Printf("[BROWSER-RUN] %s: device %s not heard from since it took it at %s — back in the queue for another",
+			t.claim.RequestID, t.device, t.at.Format("15:04:05"))
+		browserRunQueue.requeue(t.claim)
+	}
+	if len(back) > 0 {
+		go broadcastSSE("pending_action", nil)
+	}
+	return len(back)
+}
 
 const defaultBrowserRunTimeoutMs = 90000
 
@@ -1265,6 +1342,7 @@ func (s *Server) browserRun(w http.ResponseWriter, r *http.Request) {
 		timeoutMs = defaultBrowserRunTimeoutMs
 	}
 
+	browserRunSweepOnce.Do(func() { go s.sweepBrowserRunsTaken() })
 	requestID := generateWantID()
 	resultCh := make(chan browserRunResult, 1)
 
@@ -1300,6 +1378,7 @@ func (s *Server) browserRun(w http.ResponseWriter, r *http.Request) {
 		// No browser took it, so there is no tab to send anyone to.
 		delete(browserRunPendingURL, requestID)
 		delete(browserRunPendingQuiet, requestID)
+		delete(browserRunTaken, requestID)
 		browserRunPendingMu.Unlock()
 		s.JSONResponse(w, http.StatusGatewayTimeout, browserRunResult{
 			RequestID: requestID,
@@ -1332,24 +1411,26 @@ type pendingActionResponse struct {
 //
 // Every extension polling this server used to be interchangeable, so whichever
 // asked first got the job — with two browsers signed in, a tab could open on
-// the wrong machine entirely. A device can now be named home, after which only
-// it is served; work then waits for that browser rather than going somewhere
-// the user cannot see. With no home named, any poller is served, which is the
-// behaviour every existing install has.
+// the wrong machine entirely. So the devices that take browser work are named
+// (devices.yaml browserDevices), and only they are served; work then waits for
+// one of them rather than going somewhere the user cannot see. There is no
+// order among them: whichever of them asks first takes it, so one that has
+// stopped asking — an app with its window closed, a browser quit — leaves the
+// work to the rest instead of holding it (until 2026-12-12 there was one home
+// browser, and a Mac app that stopped asking left every errand to time out for
+// a day). With none named, any poller is served, which is the behaviour every
+// existing install has.
 // Read from devices.yaml rather than from the gui_state want: the want is only
 // a mirror, and the mirror is what a world switch overwrites (device_store.go).
-// A poller asking for work while the board was being changed under it used to
-// be able to get an answer meant for a different browser.
 func (s *Server) pollerIsHomeBrowser(r *http.Request) bool {
-	home := mywant.GetDeviceStore().Home()
-	if home == "" {
-		return true
-	}
-	return r.URL.Query().Get("device") == home
+	return mywant.GetDeviceStore().TakesBrowserWork(r.URL.Query().Get("device"))
 }
 
 func (s *Server) pendingBrowserAction(w http.ResponseWriter, r *http.Request) {
 	device := r.URL.Query().Get("device")
+	if device != "" {
+		devicePolledAt.Store(device, time.Now())
+	}
 	// Model work first, home or not (model_jobs.go): it opens nothing, and
 	// someone may be waiting on its answer.
 	can := parseModelCan(r.URL.Query().Get("can"))
@@ -1390,6 +1471,12 @@ func nextPendingAction(device string, isHome bool) pendingActionResponse {
 		return pendingActionResponse{Kind: "nav_launch", NavLaunch: &claim}
 	}
 	if claim, ok := browserRunQueue.dequeue(); ok {
+		// In this device's hands now, until it answers.
+		browserRunPendingMu.Lock()
+		if _, waiting := browserRunPending[claim.RequestID]; waiting {
+			browserRunTaken[claim.RequestID] = takenBrowserRun{claim: claim, device: device, at: time.Now()}
+		}
+		browserRunPendingMu.Unlock()
 		return pendingActionResponse{Kind: "browser_run", BrowserRun: &claim}
 	}
 	return pendingActionResponse{}
@@ -1415,6 +1502,7 @@ func (s *Server) browserRunResultHandler(w http.ResponseWriter, r *http.Request)
 	delete(browserRunPendingURL, res.RequestID)
 	quiet := browserRunPendingQuiet[res.RequestID]
 	delete(browserRunPendingQuiet, res.RequestID)
+	delete(browserRunTaken, res.RequestID)
 	browserRunPendingMu.Unlock()
 	if quiet {
 		clearWebAttention(runURL)
