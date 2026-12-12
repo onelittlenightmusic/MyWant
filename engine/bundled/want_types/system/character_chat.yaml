@@ -59,6 +59,7 @@ wantType:
   # wants by default; to the outside, as the person opens it (spec.answer).
   capabilities:
     - name: about
+      icon: user-round
       description: 自分が誰なのかの概要を話せる — 自己紹介、名前、どんな mind か、ふだんいる場所、何を聞いているか
       returns:
         from: profile

@@ -43,6 +43,7 @@ wantType:
   # requires — the robot proposes a reminder of it).
   capabilities:
     - name: remind
+      icon: alarm-clock
       description: 困りごとを知らせるリマインダーを出す
       attends: [notify]
 
