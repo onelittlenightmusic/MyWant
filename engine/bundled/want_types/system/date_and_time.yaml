@@ -13,6 +13,9 @@ wantType:
       aliases: "date,time,日時,時刻"
       user-control: "true"
       type-icon: "Calendar"
+      # Its tile is a clock face, its hands at the time it holds — turning
+      # by themselves while `now` is on (the GUI's clock surface).
+      form-style: clock
   parameters:
   - name: default_date
     description: Initial date in YYYY-MM-DD format (empty = no date selected)
