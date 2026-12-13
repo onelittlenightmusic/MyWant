@@ -64,6 +64,12 @@ wantType:
     persistent: true
     exposable: true
     initialValue: ""
+    # It changes every second while `now` is on, as `second` does: volatile —
+    # not news to the board on its own, not in the want's hash. A page is told
+    # when the minute changes, with these as they are then; a page showing the
+    # clock moves it by itself (the GUI's clock surface). Passed on to wants
+    # that use it all the same (exposable).
+    volatile: true
   - name: date
     description: Selected date (YYYY-MM-DD)
     type: string
@@ -89,6 +95,7 @@ wantType:
     label: current
     persistent: true
     initialValue: 0
+    volatile: true
   examples:
   - title: Scheduled datetime picker
     description: Pick a date and time to expose as scheduled_at
