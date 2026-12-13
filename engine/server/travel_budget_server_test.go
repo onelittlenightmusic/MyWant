@@ -155,11 +155,6 @@ func TestTravelBudgetSystem_Integration(t *testing.T) {
 		}
 	}
 
-	t.Run("SiblingCorrelation", func(t *testing.T) {
-		verifyCorrelation(t, budgetWant, hotelWant.Metadata.ID, "stateAccess/sibling")
-		verifyCorrelation(t, hotelWant, budgetWant.Metadata.ID, "stateAccess/sibling")
-	})
-
 	t.Run("ParentCorrelation", func(t *testing.T) {
 		verifyCorrelation(t, budgetWant, parentID, "stateAccess/provider")
 		verifyCorrelation(t, hotelWant, parentID, "stateAccess/provider")

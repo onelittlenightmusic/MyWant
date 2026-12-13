@@ -298,15 +298,13 @@ func (cb *ChainBuilder) correlationPhase() {
 			}
 		}
 		// Direct providers: wants whose fields dirty reads.
-		// Also add co-consumers (siblings): other wants reading the same provider's fields.
+		// Two wants that only read the same provider are not related to each
+		// other: nothing passes between them, and a "sibling" entry drew a road
+		// on the board where no data flowed (a want's residue reader and its
+		// output reader joined as if one fed the other).
 		for providerID := range cb.fieldProviderIndex[dirtyID] {
 			for fieldName := range cb.fieldAccessDetails[providerID][dirtyID] {
 				add(providerID, "stateAccess/provider:"+fieldName)
-			}
-			for siblingID := range cb.fieldConsumerIndex[providerID] {
-				if siblingID != dirtyID {
-					add(siblingID, "stateAccess/sibling")
-				}
 			}
 		}
 
