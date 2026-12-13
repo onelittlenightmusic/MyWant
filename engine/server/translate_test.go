@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	types "mywant/engine/types"
 )
 
 // fakeTranslator is a translator whose model is a function the test watches.
@@ -175,5 +177,80 @@ func TestVoiceAndLookupServeKeptTranslations(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &out)
 	if len(out.Texts) != 2 || out.Texts[0] != "EN line" || out.Texts[1] != "まだ訳していない" {
 		t.Errorf("lookup = %v", out.Texts)
+	}
+}
+
+// A line the page asks for that nobody has translated yet is returned as it is
+// and translated for the next ask: whatever a bubble shows — not only what the
+// engine says through a want's voice — comes to be read in the reader's language.
+func TestLookupHearsWhatIsNotTranslatedYet(t *testing.T) {
+	s := patchTestServer(t)
+	translations.store = loadTranslationStore(filepath.Join(t.TempDir(), "translations.json"))
+	was, wasWindow := translations.translate, translations.window
+	translations.languages = func() []string { return []string{"en"} }
+	translations.window = 10 * time.Millisecond
+	translations.translate = func(_ context.Context, lang string, texts []string) ([]string, error) {
+		out := make([]string, len(texts))
+		for i, s := range texts {
+			out[i] = lang + ":" + s
+		}
+		return out, nil
+	}
+	t.Cleanup(func() {
+		translations.languages = func() []string { return nil }
+		translations.translate, translations.window = was, wasWindow
+	})
+
+	ask := func() string {
+		w := patchTestDo(t, s, "POST", "/api/v1/translations/lookup", map[string]any{
+			"lang": "en", "texts": []string{"チャットの返事です"},
+		})
+		var out struct{ Texts []string }
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		if len(out.Texts) != 1 {
+			t.Fatalf("lookup = %v", out.Texts)
+		}
+		return out.Texts[0]
+	}
+	if first := ask(); first != "チャットの返事です" {
+		t.Fatalf("first ask = %q, want the line as it is", first)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		time.Sleep(20 * time.Millisecond)
+		translations.inFlight.Wait()
+		if got := ask(); got == "en:チャットの返事です" {
+			return
+		} else if time.Now().After(deadline) {
+			t.Fatalf("never translated: %q", got)
+		}
+	}
+}
+
+// The names in a line are read by the dictionary and handed to the model as
+// they are said; an ordinary word in kanji is left for it to translate.
+func TestReadNamesTakesNamesNotWords(t *testing.T) {
+	ctx := context.Background()
+	if _, ok := types.JapaneseReadings(ctx, []string{"中野"}); !ok {
+		t.Skip("no fmtool here")
+	}
+	got := readNames(ctx, []string{"中野新橋店の13:00が空いてるよ", "国分寺から戸塚へ、予約は明日"}, map[string]bool{"戸塚": true})
+	want := map[string]string{"中野新橋": "Nakano Shinbashi", "国分寺": "Kokubunji", "戸塚": "Totsuka"}
+	have := map[string]string{}
+	for _, n := range got {
+		have[n.Surface] = n.Reading
+	}
+	for k, v := range want {
+		if have[k] != v {
+			t.Errorf("%s read %q, want %q (all: %v)", k, have[k], v, got)
+		}
+	}
+	for _, word := range []string{"予約", "明日", "店"} {
+		if _, ok := have[word]; ok {
+			t.Errorf("%s taken as a name: %v", word, got)
+		}
+	}
+	if p := translatePrompt("en", []string{"中野新橋店の13:00が空いてるよ"}, got...); !strings.Contains(p, "- 中野新橋 = Nakano Shinbashi") {
+		t.Errorf("prompt without the name:\n%s", p)
 	}
 }

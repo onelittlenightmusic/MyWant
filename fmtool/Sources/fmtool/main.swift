@@ -53,6 +53,7 @@ var forceRescue = false
 var serveMode = false
 var ocrPath: String?
 var readPath: String?
+var readingsMode = false
 var promptParts: [String] = []
 
 var argIndex = 0
@@ -82,6 +83,9 @@ while argIndex < arguments.count {
         argIndex += 1
         guard argIndex < arguments.count else { printErr("--read requires an image path"); exit(1) }
         readPath = arguments[argIndex]
+    case "--readings":
+        // How Japanese words are read, lines on stdin; then exit. See Readings.swift.
+        readingsMode = true
     case "--serve":
         // Stay alive and keep one session, answering questions off stdin. See
         // Serve.swift.
@@ -99,6 +103,9 @@ if let ocrPath {
 }
 if let readPath {
     await runRead(path: readPath)
+}
+if readingsMode {
+    runReadings()
 }
 
 let availability = SystemLanguageModel.default.availability

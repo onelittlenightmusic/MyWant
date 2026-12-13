@@ -17,9 +17,11 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/gorilla/mux"
 	mywant "mywant/engine/core"
+	types "mywant/engine/types"
 )
 
 // Translations of what wants say — made ahead, in batches, by a model.
@@ -292,7 +294,11 @@ func (t *translator) run(lang string, texts []string) {
 // translateWithModel asks a model for a batch: one job, a numbered list in and
 // a numbered list out.
 func translateWithModel(ctx context.Context, lang string, texts []string) ([]string, error) {
-	text, by, err := generateText(ctx, translatePrompt(lang, texts), false, translateDeviceWait)
+	var names []nameReading
+	if namesIn != nil {
+		names = namesIn(ctx, texts)
+	}
+	text, by, err := generateText(ctx, translatePrompt(lang, texts, names...), false, translateDeviceWait)
 	if err != nil {
 		return nil, err
 	}
@@ -304,7 +310,7 @@ func translateWithModel(ctx context.Context, lang string, texts []string) ([]str
 	return out, nil
 }
 
-func translatePrompt(lang string, texts []string) string {
+func translatePrompt(lang string, texts []string, names ...nameReading) string {
 	name := languageNames[lang]
 	if name == "" {
 		name = "the language " + lang
@@ -313,7 +319,16 @@ func translatePrompt(lang string, texts []string) string {
 	fmt.Fprintf(&b, "Translate each numbered line from Japanese into %s. ", name)
 	b.WriteString("These are short lines a small character on a game board says aloud: keep the casual, friendly tone; ")
 	b.WriteString("keep numbers, units and names as they are, and add nothing a line does not have — no emoji, no exclamation. ")
-	b.WriteString("Answer with one line for each line given, numbered the same way, and nothing else.\n\n")
+	b.WriteString("Answer with one line for each line given, numbered the same way, and nothing else.\n")
+	if len(names) > 0 {
+		// A small model reads a place's characters as it guesses them: 中野新橋
+		// came back Nakano Shinjuku, and Nakano Shanhai.
+		b.WriteString("The names in them — places, stations, shops, people — are read as follows; write each such name this way:\n")
+		for _, n := range names {
+			fmt.Fprintf(&b, "- %s = %s\n", n.Surface, n.Reading)
+		}
+	}
+	b.WriteString("\n")
 	for i, s := range texts {
 		fmt.Fprintf(&b, "%d. %s\n", i+1, strings.ReplaceAll(s, "\n", " "))
 	}
@@ -360,6 +375,17 @@ func (s *Server) setupTranslation(api *mux.Router) {
 	translationsOnce.Do(func() {
 		translations = newTranslator(loadTranslationStore(translationsPath()))
 		mywant.OnLinesSaid = func(lines []string) { translations.hear(lines) }
+		// The names in a batch, read by the dictionary, and the board's own
+		// values (a station it knows) counted among them.
+		namesIn = func(ctx context.Context, texts []string) []nameReading {
+			known := map[string]bool{}
+			for _, t := range s.thingFulls() {
+				if hasJapanese(t.Value) {
+					known[t.Value] = true
+				}
+			}
+			return readNames(ctx, texts, known)
+		}
 	})
 	api.HandleFunc("/translations/lookup", s.lookupTranslations).Methods("POST", "OPTIONS")
 }
@@ -391,7 +417,11 @@ func translatedOrHeard(text, lang string) string {
 
 // lookupTranslations is POST /api/v1/translations/lookup {lang, texts} →
 // {texts}: each one's translation where there is one, else itself. Only what
-// is kept — never a model — so the page can ask as it draws.
+// is kept — never a model — so the page can ask as it draws. One not kept yet
+// is heard (translatedOrHeard): every bubble on the board asks for its words
+// in the reader's language — a want's last murmur, a character's answer, the
+// robot's question — and whatever is shown is translated by the next ask,
+// not only the lines the engine says through a want's voice.
 func (s *Server) lookupTranslations(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Lang  string   `json:"lang"`
@@ -403,7 +433,85 @@ func (s *Server) lookupTranslations(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]string, len(req.Texts))
 	for i, t := range req.Texts {
-		out[i] = translated(t, req.Lang)
+		out[i] = translatedOrHeard(t, req.Lang)
 	}
 	s.JSONResponse(w, http.StatusOK, map[string]any{"texts": out})
+}
+
+// ── Names, as they are read ─────────────────────────────────────────────────
+
+// nameReading is a name in a line and how it is said, in Latin letters.
+type nameReading struct {
+	Surface string
+	Reading string
+}
+
+// namesIn finds the names in lines to be translated, with their readings —
+// set by the server (setupTranslation); nil, as in the tests, is none.
+var namesIn func(ctx context.Context, texts []string) []nameReading
+
+// readNames is the names in texts, by the system's Japanese dictionary
+// (types.JapaneseReadings): a run of words of two kanji or more, taken as a
+// name when it is several words (中野+新橋), three kanji or more (国分寺), or
+// a value remembered on the board (known: a station, a place). An ordinary
+// word — 予約, 明日 — is left to be translated, not spelled out.
+func readNames(ctx context.Context, texts []string, known map[string]bool) []nameReading {
+	words, ok := types.JapaneseReadings(ctx, texts)
+	if !ok {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []nameReading
+	for _, line := range words {
+		var run [][2]string
+		flush := func() {
+			defer func() { run = nil }()
+			if len(run) == 0 {
+				return
+			}
+			var surface strings.Builder
+			readings := make([]string, 0, len(run))
+			for _, w := range run {
+				surface.WriteString(w[0])
+				readings = append(readings, capitalized(w[1]))
+			}
+			name := surface.String()
+			if seen[name] || !(len(run) >= 2 || utf8.RuneCountInString(name) >= 3 || known[name]) {
+				return
+			}
+			seen[name] = true
+			out = append(out, nameReading{Surface: name, Reading: strings.Join(readings, " ")})
+		}
+		for _, w := range line {
+			// A word of one kanji is a name's ending, not its part — 店, 駅,
+			// 線, 発 — and is translated: 中野新橋店 is Nakano Shinbashi's shop.
+			if allKanji(w[0]) && w[1] != "" && utf8.RuneCountInString(w[0]) > 1 {
+				run = append(run, w)
+				continue
+			}
+			flush()
+		}
+		flush()
+	}
+	return out
+}
+
+func allKanji(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if !unicode.Is(unicode.Han, r) && r != '々' {
+			return false
+		}
+	}
+	return true
+}
+
+func capitalized(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[n:]
 }
