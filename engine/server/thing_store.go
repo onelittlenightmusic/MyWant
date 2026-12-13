@@ -398,6 +398,33 @@ func (m *ThingStore) Add(catalog, value string) (ThingEntry, error) {
 	return entry, m.saveEntries(append(entries, entry))
 }
 
+// AddWithID is Add keeping the id it is given, as an import does: a thing
+// brought back from an export keeps the id its constellations and labels name.
+// The same catalog and value already there is that thing; an id already taken
+// by another, or none, gets a new one.
+func (m *ThingStore) AddWithID(id, catalog, value string) (ThingEntry, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	entries, err := m.loadEntries()
+	if err != nil {
+		return ThingEntry{}, err
+	}
+	taken := false
+	for _, e := range entries {
+		if e.Catalog == catalog && e.Value == value {
+			return e, nil
+		}
+		if e.ID == id {
+			taken = true
+		}
+	}
+	if id == "" || taken {
+		id = newThingID()
+	}
+	entry := ThingEntry{ID: id, Catalog: catalog, Value: value, CreatedAt: time.Now().Format(time.RFC3339)}
+	return entry, m.saveEntries(append(entries, entry))
+}
+
 // Record adds value to the list for subtype, deduplicating and capping at 100 entries.
 func (m *ThingStore) Record(subtype, value string) error {
 	if subtype == "" || value == "" {

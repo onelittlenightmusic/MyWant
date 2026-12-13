@@ -89,3 +89,69 @@ func TestConstellationLabels(t *testing.T) {
 		t.Errorf("imported with its labels: %+v", c)
 	}
 }
+
+// Brought back from an export, a board keeps its shape: things keep the ids
+// their constellations name, and a member that carries its rank in the chain
+// keeps it (the import used to write "true" over it, and the chain lost its
+// order).
+func TestImportKeepsThingIDsAndRanks(t *testing.T) {
+	dir := t.TempDir()
+	s := &Server{
+		thingStore:  &ThingStore{path: filepath.Join(dir, "memo.yaml")},
+		thingLabels: &ThingLabelStore{mwlabels.NewFileStore(filepath.Join(dir, "memo-labels.yaml"))},
+	}
+	r := mux.NewRouter()
+	r.HandleFunc("/things/import", s.importThings).Methods("POST")
+	r.HandleFunc("/constellations/import", s.importConstellations).Methods("POST")
+	do := func(path, body string) {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
+		if rec.Code >= 300 {
+			t.Fatalf("POST %s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+
+	do("/things/import", `
+- id: thg-rice
+  catalog: foods
+  value: ご飯
+  labels:
+    constellation/body: "00010"
+- id: thg-blood
+  catalog: bloods
+  value: 血液
+  labels:
+    constellation/body: "00070"
+`)
+	ids := map[string]string{}
+	for _, e := range s.thingStore.Entries() {
+		ids[e.Value] = e.ID
+	}
+	if ids["ご飯"] != "thg-rice" || ids["血液"] != "thg-blood" {
+		t.Fatalf("things keep their exported ids: %v", ids)
+	}
+
+	do("/constellations/import", `
+- name: body
+  color: "#9a3b3b"
+  members: [thg-blood, thg-rice, thg-new]
+`)
+	if got := s.thingLabels.Get("thg-rice")["constellation/body"]; got != "00010" {
+		t.Errorf("a member keeps its rank: %q", got)
+	}
+	if got := s.thingLabels.Get("thg-blood")["constellation/body"]; got != "00070" {
+		t.Errorf("a member keeps its rank: %q", got)
+	}
+	if got := s.thingLabels.Get("thg-new")["constellation/body"]; got != "true" {
+		t.Errorf("a member that did not carry the name joins: %q", got)
+	}
+	if got := s.thingLabels.Get("thg-rice")["constellation-color/body"]; got != "#9a3b3b" {
+		t.Errorf("the colour still reaches every member: %q", got)
+	}
+
+	// The same value already there is that thing, whatever id the file says.
+	do("/things/import", "- id: thg-other\n  catalog: foods\n  value: ご飯\n")
+	if n := len(s.thingStore.Entries()); n != 2 {
+		t.Errorf("no second ご飯: %d things", n)
+	}
+}

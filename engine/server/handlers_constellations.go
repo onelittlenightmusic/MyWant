@@ -287,6 +287,18 @@ func (s *Server) memberKindOf(id string) string {
 	return "thing"
 }
 
+// memberCarries says whether a want or thing already carries the
+// constellation's name (with whatever value: "true", or its rank in the chain).
+func (s *Server) memberCarries(id, name string) bool {
+	key := constellationKey(name)
+	if s.globalBuilder != nil {
+		if w, _, ok := s.globalBuilder.FindWantByID(id); ok {
+			return w.Metadata.Labels[key] != ""
+		}
+	}
+	return s.thingLabels.Get(id)[key] != ""
+}
+
 // setConstellationMembership applies (add=true) or clears (add=false) the group label on
 // one member of the given kind. The colour label follows the same move: a
 // member joining a coloured constellation picks the colour up, and one leaving
@@ -880,6 +892,11 @@ func (s *Server) importConstellations(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, m := range c.Members {
+			// One that already carries the name keeps what it carries: its
+			// rank in the chain, which "true" would wipe.
+			if s.memberCarries(m, name) {
+				continue
+			}
 			s.setConstellationMembership(s.memberKindOf(m), name, m, true)
 		}
 		if c.Color != "" {

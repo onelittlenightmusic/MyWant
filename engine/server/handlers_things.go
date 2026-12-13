@@ -707,7 +707,7 @@ func (s *Server) importThings(w http.ResponseWriter, r *http.Request) {
 		if _, isSubtype := DataTypeDefinitions()[catalog]; isSubtype {
 			catalog = subtypeToKey(catalog)
 		}
-		entry, err := s.thingStore.Add(catalog, t.Value)
+		entry, err := s.thingStore.AddWithID(t.ID, catalog, t.Value)
 		if err != nil {
 			s.JSONError(w, r, http.StatusInternalServerError, "failed to save thing", err.Error())
 			return
