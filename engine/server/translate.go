@@ -37,7 +37,9 @@ import (
 // only ever reads what is kept (GET /wants/{id}/voice?lang=, POST
 // /translations/lookup), so the page never waits on a model.
 
-// sourceLanguage is the language wants speak in.
+// sourceLanguage is the language wants speak in, and a reader with none chosen
+// reads. A type's own words (its YAML voice:) may be written in English: a
+// line is translated from the language it is in (sourceOf) into each reader's.
 const sourceLanguage = "ja"
 
 // How long lines are gathered before they are sent, and how many at most go
@@ -179,20 +181,51 @@ var (
 	translationReaders = readerLanguages
 )
 
-// readerLanguages are the languages people have chosen to read the board in,
-// other than the one wants speak.
+// readerLanguages are the languages people read the board in — none chosen is
+// the one wants speak, which an English line (a type's own words) is
+// translated into too.
 func readerLanguages() []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, c := range mywant.ListCharacters() {
 		l := c.Display.Language
-		if l != "" && l != sourceLanguage && !seen[l] {
+		if l == "" {
+			l = sourceLanguage
+		}
+		if !seen[l] {
 			seen[l] = true
 			out = append(out, l)
 		}
 	}
 	sort.Strings(out)
 	return out
+}
+
+// sourceOf is the language a line is in: Japanese when it has any, else
+// English — the two lines are written in.
+func sourceOf(s string) string {
+	if hasJapanese(s) {
+		return "ja"
+	}
+	return "en"
+}
+
+// needsTranslation: a line is translated into lang when it is in another
+// language and has words in it — one with none (a number, an emoji) reads the
+// same in any language; an English name in a Japanese line is Japanese.
+func needsTranslation(s, lang string) bool {
+	if lang == "" || sourceOf(s) == lang {
+		return false
+	}
+	if hasJapanese(s) {
+		return true
+	}
+	for _, r := range s {
+		if unicode.IsLetter(r) {
+			return true
+		}
+	}
+	return false
 }
 
 // hasJapanese: a line with none in it (a number, an English name, an emoji)
@@ -219,7 +252,7 @@ func (t *translator) hear(lines []string) {
 	for _, lang := range langs {
 		for _, line := range lines {
 			line = strings.TrimSpace(line)
-			if line == "" || !hasJapanese(line) || t.queued[lang][line] {
+			if line == "" || !needsTranslation(line, lang) || t.queued[lang][line] {
 				continue
 			}
 			if _, done := t.store.lookup(line, lang); done {
@@ -316,9 +349,19 @@ func translatePrompt(lang string, texts []string, names ...nameReading) string {
 		name = "the language " + lang
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Translate each numbered line from Japanese into %s. ", name)
+	// A batch is one target's, and its lines are all in the other language.
+	from := "Japanese"
+	if len(texts) > 0 && sourceOf(texts[0]) == "en" {
+		from = "English"
+	}
+	fmt.Fprintf(&b, "Translate each numbered line from %s into %s. ", from, name)
 	b.WriteString("These are short lines a small character on a game board says aloud: keep the casual, friendly tone; ")
 	b.WriteString("keep numbers, units and names as they are, and add nothing a line does not have — no emoji, no exclamation. ")
+	if lang == "ja" {
+		// 「私を解除すれば通過できます」 for "Unlock me and you can pass": the
+		// board's characters talk to a friend, not to a customer.
+		b.WriteString("In Japanese, talk as a friendly character does — plain form (〜だよ, 〜してね, 〜できるよ), never です/ます, and leave out 私. ")
+	}
 	b.WriteString("Answer with one line for each line given, numbered the same way, and nothing else.\n")
 	if len(names) > 0 {
 		// A small model reads a place's characters as it guesses them: 中野新橋
@@ -392,7 +435,7 @@ func (s *Server) setupTranslation(api *mux.Router) {
 
 // translated is text in lang, if it has been translated; else text.
 func translated(text, lang string) string {
-	if translations == nil || lang == "" || lang == sourceLanguage {
+	if translations == nil || !needsTranslation(text, lang) {
 		return text
 	}
 	if t, ok := translations.store.lookup(text, lang); ok {
@@ -409,7 +452,7 @@ func translated(text, lang string) string {
 // is the one who asks for it. Still never waited for.
 func translatedOrHeard(text, lang string) string {
 	out := translated(text, lang)
-	if out == text && translations != nil && lang != "" && lang != sourceLanguage {
+	if out == text && translations != nil && needsTranslation(text, lang) {
 		go translations.hear([]string{text})
 	}
 	return out

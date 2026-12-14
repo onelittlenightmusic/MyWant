@@ -23,8 +23,9 @@ package mywant
 //	{"say": "…", "mood": "sad"}         and how it feels (else read from
 //	                                    the words — see moodOf)
 //
-// A type with no script speaks from defaultVoiceFor: where it stands, then
-// how much it has done.
+// A type with no script speaks from defaultVoiceFor: the words its YAML gives
+// it (voice: lines, and lines by status), where it stands when that is
+// something to tell, else hello.
 //
 // The same script says the want's news — a new answer, or getting there — in
 // the notice and the push it raises (WantNewsVoice): its input then carries
@@ -45,7 +46,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"hash/fnv"
 	"io/fs"
 	"os"
@@ -219,9 +219,17 @@ func voiceEventInput(ev *VoiceEvent) any {
 	return out
 }
 
-// defaultVoiceFor is what w says with no script: its status first, then how
-// much it has done.
-func defaultVoiceFor(status WantStatus, experience int) []string {
+// defaultVoiceFor is what w says with no script: where it stands, when that
+// is something to tell (waiting for you, failed, put away), else hello. Its
+// type's own words (the type's voice: in YAML) come first: its line for where
+// the want stands, then the engine's for it, then the type's lines.
+func defaultVoiceFor(status WantStatus, typed *TypeVoiceDef) []string {
+	if status == WantStatusDeleting {
+		return nil
+	}
+	if typed != nil && len(typed.Status[string(status)]) > 0 {
+		return typed.Status[string(status)]
+	}
 	warned := false
 	switch status {
 	case WantStatusReachingWithWarning:
@@ -231,14 +239,14 @@ func defaultVoiceFor(status WantStatus, experience int) []string {
 	}
 	var lines []string
 	switch {
-	case status == WantStatusDeleting:
-		return nil
+	case typed != nil && len(typed.Status[string(status)]) > 0:
+		lines = typed.Status[string(status)]
 	case defaultBook().status[status] != nil:
 		lines = defaultBook().status[status]
-	case status == WantStatusAchieved && experience < 5:
-		lines = defaultBook().achieved
+	case typed != nil && len(typed.Lines) > 0:
+		lines = typed.Lines
 	default:
-		lines = defaultVoiceLines(experience)
+		lines = defaultBook().greeting
 	}
 	if warned {
 		lines = append(append([]string{}, lines...), defaultBook().warning)
@@ -246,20 +254,12 @@ func defaultVoiceFor(status WantStatus, experience int) []string {
 	return lines
 }
 
-func defaultVoiceLines(experience int) []string {
-	for _, step := range defaultBook().experience {
-		if experience >= step.at {
-			out := make([]string, len(step.lines))
-			for i, l := range step.lines {
-				if strings.Contains(l, "%d") {
-					l = fmt.Sprintf(l, experience)
-				}
-				out[i] = l
-			}
-			return out
-		}
+// typeVoice is w's type's words (its YAML voice:), if it has any.
+func typeVoice(w *Want) *TypeVoiceDef {
+	if w.WantTypeDefinition == nil {
+		return nil
 	}
-	return nil
+	return w.WantTypeDefinition.Voice
 }
 
 // voiceSeed picks among lines: the want and when its latest answer arrived.
@@ -418,14 +418,14 @@ func computeVoice(ctx context.Context, w *Want, script string) VoiceLine {
 	var lines []string
 	mood := ""
 	if script == "" {
-		lines = defaultVoiceFor(w.GetStatus(), len(w.ResultHistoryEntries()))
+		lines = defaultVoiceFor(w.GetStatus(), typeVoice(w))
 	} else {
 		var said bool
 		lines, mood, _, said = scriptVoice(ctx, w, script, nil)
 		if !said {
 			// A script that gives no "say" at all (one there only for its
 			// labels) leaves the want its default lines; "say": null is silence.
-			lines = defaultVoiceFor(w.GetStatus(), len(w.ResultHistoryEntries()))
+			lines = defaultVoiceFor(w.GetStatus(), typeVoice(w))
 		}
 	}
 	// Every line it could say, not only the one picked: the next answer picks

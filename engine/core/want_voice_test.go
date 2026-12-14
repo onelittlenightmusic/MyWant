@@ -25,101 +25,68 @@ func voiceWant(t *testing.T, id string, n int, latest time.Time) *Want {
 	return w
 }
 
-func TestDefaultVoiceLines(t *testing.T) {
-	cases := []struct {
-		n    int
-		want string // one of the lines, "" for none
-	}{
-		{0, "はじめての仕事だ"}, {4, "まだ4回だけ、覚えてる途中"}, {5, "だんだん慣れてきたよ"}, {9, "だんだん慣れてきたよ"},
-		{12, "12回こなしたよ"}, {15, "いい感じに回ってる"}, {20, "ベテランです"},
-	}
-	for _, c := range cases {
-		lines := defaultVoiceLines(c.n)
-		if c.want == "" {
-			if len(lines) != 0 {
-				t.Errorf("n=%d: no voice yet, got %v", c.n, lines)
-			}
-			continue
-		}
-		found := false
-		for _, l := range lines {
-			found = found || l == c.want
-		}
-		if !found {
-			t.Errorf("n=%d: %q not among %v", c.n, c.want, lines)
-		}
-	}
-}
-
-// Where a want stands comes before how much it has done: waiting, failed or
-// put away it says that; reaching it talks about its experience; finished
-// early on it says so; deleting it says nothing.
+// Where a want stands is said when it is something to tell — waiting, failed,
+// put away; otherwise it says hello, whatever it has done (it used to talk
+// about that: 「まだ3回だけ」); deleting it says nothing.
 func TestDefaultVoiceFor(t *testing.T) {
 	cases := []struct {
-		status     WantStatus
-		experience int
-		want       string // one of the lines, "" for none
+		status WantStatus
+		want   []string // the lines, nil for none
 	}{
-		{WantStatusIdle, 20, "準備してるよ"},
-		{WantStatusWaitingUserAction, 20, "あなたの返事を待ってるよ"},
-		{WantStatusFailed, 0, "うまくいかなかった…"},
-		{WantStatusArchived, 3, "しまわれてます"},
-		{WantStatusReaching, 0, "はじめての仕事だ"},
-		{WantStatusReaching, 20, "ベテランです"},
-		{WantStatusAchieved, 2, "できたよ"},
-		{WantStatusAchieved, 20, "ベテランです"},
-		{WantStatusReachingWithWarning, 12, defaultBook().warning},
-		{WantStatusReachingWithWarning, 12, "調子いいよ"},
-		{WantStatusAchievedWithWarning, 0, "できたよ"},
-		{WantStatusDeleting, 20, ""},
+		{WantStatusIdle, []string{"準備してるよ", "これから始めるね"}},
+		{WantStatusWaitingUserAction, []string{"あなたの返事を待ってるよ", "急がなくていいよ"}},
+		{WantStatusFailed, []string{"うまくいかなかった…", "もう一回やらせて"}},
+		{WantStatusArchived, []string{"しまわれてます"}},
+		{WantStatusReaching, []string{"こんにちは"}},
+		{WantStatusAchieved, []string{"こんにちは"}},
+		{WantStatusReachingWithWarning, []string{"こんにちは", defaultBook().warning}},
+		{WantStatusAchievedWithWarning, []string{"こんにちは", defaultBook().warning}},
+		{WantStatusDeleting, nil},
 	}
 	for _, c := range cases {
-		lines := defaultVoiceFor(c.status, c.experience)
-		if c.want == "" {
-			if len(lines) != 0 {
-				t.Errorf("%s/%d: nothing to say, got %v", c.status, c.experience, lines)
-			}
-			continue
+		if got := defaultVoiceFor(c.status, nil); fmt.Sprint(got) != fmt.Sprint(c.want) {
+			t.Errorf("%s: %v, want %v", c.status, got, c.want)
 		}
-		found := false
-		for _, l := range lines {
-			found = found || l == c.want
-		}
-		if !found {
-			t.Errorf("%s/%d: %q not among %v", c.status, c.experience, c.want, lines)
-		}
-	}
-	if len(defaultBook().status[WantStatusReaching]) != 0 {
-		t.Error("reaching is left to experience")
 	}
 }
 
-// Without a script every want says something, the same thing until it changes,
-// and seasoned wants do not all say the same line.
+// A type's own words (its YAML voice:) are said in place of hello, and its line
+// for where the want stands in place of the engine's; where it gives none the
+// engine's still tells (failed, waiting for you).
+func TestDefaultVoiceForType(t *testing.T) {
+	typed := &TypeVoiceDef{
+		Locale: "en",
+		Lines:  []string{"I keep the time"},
+		Status: map[string][]string{"waiting_user_action": {"Pick a date"}},
+	}
+	cases := []struct {
+		status WantStatus
+		want   []string
+	}{
+		{WantStatusReaching, []string{"I keep the time"}},
+		{WantStatusAchieved, []string{"I keep the time"}},
+		{WantStatusWaitingUserAction, []string{"Pick a date"}},
+		{WantStatusFailed, []string{"うまくいかなかった…", "もう一回やらせて"}},
+		{WantStatusReachingWithWarning, []string{"I keep the time", defaultBook().warning}},
+		{WantStatusDeleting, nil},
+	}
+	for _, c := range cases {
+		if got := defaultVoiceFor(c.status, typed); fmt.Sprint(got) != fmt.Sprint(c.want) {
+			t.Errorf("%s: %v, want %v", c.status, got, c.want)
+		}
+	}
+}
+
+// Without a script a want says hello, whatever it has done, and the same
+// thing until it changes.
 func TestWantVoiceDefault(t *testing.T) {
 	base := time.Date(2026, 10, 18, 10, 0, 0, 0, time.UTC)
-	if got := WantVoice(context.Background(), voiceWant(t, "new", 0, base), "").Say; got == "" {
-		t.Error("a want that has done nothing yet still says something")
-	}
-
-	w := voiceWant(t, "steady", 20, base)
-	w.SetStatus(WantStatusReaching)
-	first := WantVoice(context.Background(), w, "").Say
-	if first == "" {
-		t.Fatal("a want with twenty answers says something")
-	}
-	if again := WantVoice(context.Background(), w, "").Say; again != first {
-		t.Errorf("same want, same answers: %q then %q", first, again)
-	}
-
-	said := map[string]bool{}
-	for i := 0; i < 12; i++ {
-		v := voiceWant(t, fmt.Sprintf("v%d", i), 20, base)
-		v.SetStatus(WantStatusReaching)
-		said[WantVoice(context.Background(), v, "").Say] = true
-	}
-	if len(said) < 2 {
-		t.Errorf("twelve seasoned wants all said %v", said)
+	for _, n := range []int{0, 3, 20} {
+		w := voiceWant(t, fmt.Sprintf("n%d", n), n, base)
+		w.SetStatus(WantStatusReaching)
+		if got := WantVoice(context.Background(), w, "").Say; got != "こんにちは" {
+			t.Errorf("%d answers: %q", n, got)
+		}
 	}
 }
 

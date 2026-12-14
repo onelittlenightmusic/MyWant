@@ -32,28 +32,22 @@ const (
 	VoiceEventHearTaken  = "hear_taken"  // another is nearer: from, the one lost; to, the new one
 )
 
-// voiceStep is the lines of an experience threshold.
-type voiceStep struct {
-	at    int
-	lines []string
-}
-
 // voiceBook is one language's default words.
 type voiceBook struct {
-	experience []voiceStep
-	status     map[WantStatus][]string
-	achieved   []string
-	warning    string
+	// greeting: what a want says with nothing about itself to tell — where
+	// it stands being nothing to speak of (reaching, achieved).
+	greeting []string
+	status   map[WantStatus][]string
+	warning  string
 	// events: by event kind; {name} is a var of the event.
 	events map[string][]string
 }
 
 var voiceBooks = map[string]*voiceBook{
 	"ja": {
-		experience: jaExperience,
-		status:     jaStatus,
-		achieved:   jaAchieved,
-		warning:    jaWarning,
+		greeting: jaGreeting,
+		status:   jaStatus,
+		warning:  jaWarning,
 		events: map[string][]string{
 			VoiceEventHearGained: {"{from} が聞こえるようになった", "{from} の声が届くようになった"},
 			VoiceEventHearFar:    {"{from} が遠くて聞こえなくなった", "{from} は遠すぎて聞こえない"},
@@ -89,24 +83,18 @@ func EventVoiceLines(lang, kind string, vars map[string]string) []string {
 
 // The Japanese book.
 
-// jaExperience is what a want with no voice of its own says, by how much it
-// has done: the lines of the highest threshold it has reached. Twenty is the
-// top because the engine keeps twenty answers (resultHistoryDepth) and so
-// twenty is "a lot"; below five it is still learning, and says so.
-var jaExperience = []voiceStep{
-	{20, []string{"ベテランです", "いつもありがとう", "なんでも聞いて", "今日も元気です", "ずっとここにいるよ"}},
-	{15, []string{"もう目をつぶってもできる", "いい感じに回ってる"}},
-	{10, []string{"%d回こなしたよ", "今日も任せて", "調子いいよ"}},
-	{5, []string{"だんだん慣れてきたよ", "ちょっとずつ分かってきた"}},
-	{1, []string{"まだ%d回だけ、覚えてる途中", "少しずつ慣れてきた"}},
-	{0, []string{"はじめての仕事だ", "はじめまして、やってみるね"}},
-}
+// jaGreeting is all a want with no voice of its own says when where it
+// stands is nothing to speak of: hello. It used to talk about how much it had
+// done — 「はじめまして、やってみるね」, 「まだ3回だけ、覚えてる途中」,
+// 「ベテランです」 — words with nothing in them, heard every time someone
+// stepped on it.
+var jaGreeting = []string{"こんにちは"}
 
 // jaStatus is what a want says about where it stands, before anything about
 // how much it has done: a want waiting for you or one that failed has that to
 // say first. Quiet words, never a call — the board is somewhere to come back
-// to, not something that shouts. A status not here (reaching, achieved past
-// its first time) leaves it to experience; deleting says nothing.
+// to, not something that shouts. A status not here (reaching, achieved) is
+// greeted (jaGreeting); deleting says nothing.
 var jaStatus = map[WantStatus][]string{
 	WantStatusIdle:              {"準備してるよ", "これから始めるね"},
 	WantStatusInitializing:      {"準備してるよ", "これから始めるね"},
@@ -120,10 +108,6 @@ var jaStatus = map[WantStatus][]string{
 	WantStatusTerminated:        {"おしまい"},
 	WantStatusArchived:          {"しまわれてます"},
 }
-
-// jaAchieved is what a want that has finished says while it has little
-// experience to speak of; past that it talks like any seasoned want.
-var jaAchieved = []string{"できたよ", "おわった、ひと休み"}
 
 // jaWarning is mixed into what a want says when it got where it is with
 // something logged against it (reaching/achieved with a warning).

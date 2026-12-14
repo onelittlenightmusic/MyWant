@@ -254,3 +254,38 @@ func TestReadNamesTakesNamesNotWords(t *testing.T) {
 		t.Errorf("prompt without the name:\n%s", p)
 	}
 }
+
+// A type's own words may be written in English: an English line goes to a
+// reader of Japanese, translated from English, and a Japanese line to one of
+// English — each only into the language it is not in.
+func TestTranslatorTranslatesEachLineFromItsOwnLanguage(t *testing.T) {
+	tr, calls, mu := fakeTranslator(t, 50*time.Millisecond, 20, func(lang string, texts []string) []string {
+		out := make([]string, len(texts))
+		for i, s := range texts {
+			out[i] = lang + ":" + s
+		}
+		return out
+	})
+	tr.languages = func() []string { return []string{"en", "ja"} }
+	tr.hear([]string{"I keep the time", "準備してるよ", "12:30"})
+	time.Sleep(150 * time.Millisecond)
+	tr.inFlight.Wait()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(*calls) != 2 {
+		t.Fatalf("calls = %v, want one batch each way", *calls)
+	}
+	if got, ok := tr.store.lookup("I keep the time", "ja"); !ok || got != "ja:I keep the time" {
+		t.Errorf("English into Japanese: %q, %v", got, ok)
+	}
+	if _, ok := tr.store.lookup("I keep the time", "en"); ok {
+		t.Error("an English line is not translated into English")
+	}
+	if got, ok := tr.store.lookup("準備してるよ", "en"); !ok || got != "en:準備してるよ" {
+		t.Errorf("Japanese into English: %q, %v", got, ok)
+	}
+	if p := translatePrompt("ja", []string{"I keep the time"}); !strings.Contains(p, "from English into Japanese") || !strings.Contains(p, "never です/ます") {
+		t.Errorf("prompt: %s", p)
+	}
+}

@@ -24,6 +24,9 @@ type AskDef = want_spec.AskDef
 // HearingDef is what a type does with a murmur it heard.
 type HearingDef = want_spec.HearingDef
 
+// TypeVoiceDef is a type's words for the one standing on its want (its YAML voice:).
+type TypeVoiceDef = want_spec.TypeVoiceDef
+
 // WantCapabilityDef is one thing a want of a type can answer beyond its result
 // (the robot's use_capability — server/tools_capability.go).
 type WantCapabilityDef = want_spec.WantCapabilityDef
