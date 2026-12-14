@@ -263,6 +263,7 @@ func (s *Server) setupRoutes() {
 	// System controls
 	api.HandleFunc("/system/stop", s.stopServer).Methods("POST", "OPTIONS")
 	api.HandleFunc("/system/restart", s.restartServer).Methods("POST", "OPTIONS")
+	api.HandleFunc("/system/bus", s.getBusStats).Methods("GET")
 
 	// Config endpoint
 	api.HandleFunc("/config", s.getConfig).Methods("GET", "OPTIONS")

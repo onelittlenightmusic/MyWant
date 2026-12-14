@@ -21,6 +21,9 @@ func (h *paramExposeHandler) GetSubscriberName() string {
 	return fmt.Sprintf("%s:param-expose:%s→%s", h.want.Metadata.Name, h.upperKey, h.localKey)
 }
 
+func (h *paramExposeHandler) Topic() (string, string) { return h.sourceFilter, h.upperKey }
+func (h *paramExposeHandler) SubscriptionOwner() string { return h.want.Metadata.Name }
+
 func (h *paramExposeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
 	pce, ok := event.(*ParameterChangeEvent)
 	if !ok {
@@ -46,6 +49,9 @@ func (h *globalStateExposeHandler) GetSubscriberName() string {
 	return fmt.Sprintf("%s:global-state-expose:%s→%s", h.want.Metadata.Name, h.localKey, h.globalKey)
 }
 
+func (h *globalStateExposeHandler) Topic() (string, string) { return h.want.Metadata.Name, h.localKey }
+func (h *globalStateExposeHandler) SubscriptionOwner() string        { return h.want.Metadata.Name }
+
 func (h *globalStateExposeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
 	sce, ok := event.(*StateChangeEvent)
 	if !ok {
@@ -55,6 +61,33 @@ func (h *globalStateExposeHandler) OnEvent(ctx context.Context, event WantEvent)
 		return EventResponse{}
 	}
 	StoreGlobalState(h.globalKey, sce.StateValue)
+	return EventResponse{Handled: true}
+}
+
+// importWakeHandler wakes a want when a global state key it imports changes:
+// its monitor runs now, rather than at its next poll — a chain of wants on
+// the board (mouth → esophagus → …) waited up to a poll interval at every
+// link. A wake, not a restart: a want reads its imports where it is
+// (getState), so its monitor running again is all it takes; one already
+// pending is not asked twice (PollingAgent.Trigger). A parameter handed on
+// (asGlobalParam) restarts its readers instead: a new request to them, this a
+// new value to read.
+type importWakeHandler struct {
+	want *Want
+	key  string // the global state key imported (a key of Spec.Imports)
+}
+
+func (h *importWakeHandler) GetSubscriberName() string {
+	return fmt.Sprintf("%s:import-wake:%s", h.want.Metadata.Name, h.key)
+}
+func (h *importWakeHandler) Topic() (string, string) { return globalStateSource, h.key }
+func (h *importWakeHandler) SubscriptionOwner() string { return h.want.Metadata.Name }
+
+func (h *importWakeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
+	if _, ok := event.(*GlobalStateChangeEvent); !ok {
+		return EventResponse{}
+	}
+	h.want.TriggerMonitorAgents()
 	return EventResponse{Handled: true}
 }
 
@@ -71,6 +104,9 @@ type currentStateExposeHandler struct {
 func (h *currentStateExposeHandler) GetSubscriberName() string {
 	return fmt.Sprintf("%s:state-expose:%s→%s.%s", h.want.Metadata.Name, h.localKey, h.parentName, h.parentKey)
 }
+
+func (h *currentStateExposeHandler) Topic() (string, string) { return h.want.Metadata.Name, h.localKey }
+func (h *currentStateExposeHandler) SubscriptionOwner() string        { return h.want.Metadata.Name }
 
 func (h *currentStateExposeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
 	sce, ok := event.(*StateChangeEvent)
@@ -106,6 +142,9 @@ func (h *goalStateExposeHandler) GetSubscriberName() string {
 	return fmt.Sprintf("%s:goal-expose:%s→%s.%s", h.want.Metadata.Name, h.localKey, h.parentName, h.parentKey)
 }
 
+func (h *goalStateExposeHandler) Topic() (string, string) { return h.want.Metadata.Name, h.localKey }
+func (h *goalStateExposeHandler) SubscriptionOwner() string        { return h.want.Metadata.Name }
+
 func (h *goalStateExposeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
 	sce, ok := event.(*StateChangeEvent)
 	if !ok {
@@ -139,6 +178,9 @@ type planStateExposeHandler struct {
 func (h *planStateExposeHandler) GetSubscriberName() string {
 	return fmt.Sprintf("%s:plan-expose:%s→%s.%s", h.want.Metadata.Name, h.localKey, h.parentName, h.parentKey)
 }
+
+func (h *planStateExposeHandler) Topic() (string, string) { return h.want.Metadata.Name, h.localKey }
+func (h *planStateExposeHandler) SubscriptionOwner() string        { return h.want.Metadata.Name }
 
 func (h *planStateExposeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
 	sce, ok := event.(*StateChangeEvent)
@@ -176,6 +218,9 @@ func (h *globalParamExposeHandler) GetSubscriberName() string {
 	return fmt.Sprintf("%s:global-param-expose:%s→%s", h.want.Metadata.Name, h.localKey, h.paramKey)
 }
 
+func (h *globalParamExposeHandler) Topic() (string, string) { return h.want.Metadata.Name, h.localKey }
+func (h *globalParamExposeHandler) SubscriptionOwner() string        { return h.want.Metadata.Name }
+
 func (h *globalParamExposeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
 	sce, ok := event.(*StateChangeEvent)
 	if !ok {
@@ -202,13 +247,6 @@ var (
 	notificationRing = newRingBuffer[StateNotification](1000)
 )
 
-// finalResultExposeSubscriberName returns the subscriber name for the auto-generated
-// final_result → parent propagation handler (registered when FinalResultField is set).
-// parentName may be "" for top-level wants; must match GetSubscriberName() on currentStateExposeHandler.
-func finalResultExposeSubscriberName(wantName, parentName string) string {
-	return fmt.Sprintf("%s:state-expose:final_result→%s.final_result", wantName, parentName)
-}
-
 // getControllerParentName returns the parent want's name from OwnerReferences
 // without calling GetParentWant (which takes reconcileMutex and can deadlock
 // when called from within the reconcile loop).
@@ -230,19 +268,23 @@ func RegisterWant(want *Want) {
 	wantRegistry[want.Metadata.Name] = want
 	wantRegistryMutex.Unlock()
 
+	// Registered again (its spec changed, a wire was added): what it
+	// subscribed to before goes first, so nothing is subscribed twice.
+	want.GetSubscriptionSystem().UnsubscribeOwner(want.Metadata.Name)
+
 	parentName := getControllerParentName(want)
 
-	// Auto-register handler for FinalResultField shorthand:
-	// When final_result state changes, propagate to parent/global via MergeParentState.
-	// (EndProgressCycle handles the source→final_result copy with dot-notation and zero-value skipping.)
-	if want.Spec.FinalResultField != "" {
-		handler := &currentStateExposeHandler{
-			want:       want,
-			localKey:   "final_result",
-			parentName: parentName,
-			parentKey:  "final_result",
+	// FinalResultField needs no handler: EndProgressCycle stores final_result,
+	// and the handler once registered for it only returned — called, in a
+	// goroutine of its own, for every state written on the board.
+
+	// A top-level want is woken when a global state key it imports changes
+	// (a child imports its parent's state, and is restarted for it:
+	// sendStateNotifications).
+	if parentName == "" {
+		for key := range want.Spec.Imports {
+			want.GetSubscriptionSystem().Subscribe(EventTypeGlobalStateChange, &importWakeHandler{want: want, key: key})
 		}
-		want.GetSubscriptionSystem().Subscribe(EventTypeStateChange, handler)
 	}
 
 	// AutoExpose: register expose handlers for every exposable field in the type definition.
@@ -367,32 +409,9 @@ func UnregisterWant(wantName string) {
 	if want == nil {
 		return
 	}
-	// Unsubscribe all expose handlers
-	parentName := getControllerParentName(want)
-	// Unsubscribe auto-generated FinalResultField handler (parentName must match GetSubscriberName)
-	if want.Spec.FinalResultField != "" {
-		want.GetSubscriptionSystem().Unsubscribe(EventTypeStateChange, finalResultExposeSubscriberName(wantName, parentName))
-	}
-	for _, entry := range want.Spec.Exposes {
-		if entry.Param != "" {
-			subscriberName := fmt.Sprintf("%s:param-expose:%s→%s", wantName, entry.As, entry.Param)
-			want.GetSubscriptionSystem().Unsubscribe(EventTypeParameterChange, subscriberName)
-		} else if entry.CurrentState != "" {
-			if entry.AsGoal != "" {
-				subscriberName := fmt.Sprintf("%s:goal-expose:%s→%s.%s", wantName, entry.CurrentState, parentName, entry.AsGoal)
-				want.GetSubscriptionSystem().Unsubscribe(EventTypeStateChange, subscriberName)
-			} else if entry.AsPlan != "" {
-				subscriberName := fmt.Sprintf("%s:plan-expose:%s→%s.%s", wantName, entry.CurrentState, parentName, entry.AsPlan)
-				want.GetSubscriptionSystem().Unsubscribe(EventTypeStateChange, subscriberName)
-			} else if parentName == "" && entry.As != "final_result" {
-				subscriberName := fmt.Sprintf("%s:global-state-expose:%s→%s", wantName, entry.CurrentState, entry.As)
-				want.GetSubscriptionSystem().Unsubscribe(EventTypeStateChange, subscriberName)
-			} else {
-				subscriberName := fmt.Sprintf("%s:state-expose:%s→%s.%s", wantName, entry.CurrentState, parentName, entry.As)
-				want.GetSubscriptionSystem().Unsubscribe(EventTypeStateChange, subscriberName)
-			}
-		}
-	}
+	// Everything it subscribed to for itself: its exposes (AutoExpose and
+	// asGlobalParam ones included, once left behind) and its imports.
+	want.GetSubscriptionSystem().UnsubscribeOwner(wantName)
 }
 func findWantByName(wantName string) *Want {
 	wantRegistryMutex.RLock()

@@ -17,8 +17,13 @@ func (cb *ChainBuilder) GetGlobalStateValue(key string) (any, bool) {
 
 // StoreGlobalState stores a single key-value in the global state and persists to disk.
 func (cb *ChainBuilder) StoreGlobalState(key string, value any) {
+	prev, had := cb.globalState.Load(key)
 	cb.globalState.Store(key, value)
 	cb.saveGlobalStateToFile()
+	// Changed: the wants importing it read a new value (importWakeHandler).
+	if !had || !reflectDeepEqualSafe(prev, value) {
+		emitGlobalStateChange(key, value, prev)
+	}
 }
 
 // MergeGlobalState deep-merges a map into the global state and persists to disk.
@@ -38,10 +43,16 @@ func (cb *ChainBuilder) MergeGlobalState(updates map[string]any) {
 					merged[k] = v
 				}
 				cb.globalState.Store(key, merged)
+				if !reflectDeepEqualSafe(existing, merged) {
+					emitGlobalStateChange(key, merged, existing)
+				}
 				continue
 			}
 		}
 		cb.globalState.Store(key, value)
+		if !ok || !reflectDeepEqualSafe(existing, value) {
+			emitGlobalStateChange(key, value, existing)
+		}
 	}
 	cb.saveGlobalStateToFile()
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -170,6 +171,55 @@ type UnifiedSubscriptionSystem struct {
 
 	// Enable/disable logging
 	enableLogging bool
+
+	// What it has done since it started, by event type (BusStats): to see
+	// what a change costs — how many handlers each one calls, how many
+	// goroutines it starts.
+	counters sync.Map // EventType -> *busCounters
+
+	// Subscriptions by topic (bus_topics.go), and the mailboxes of those
+	// delivered to as values.
+	index     map[EventType]map[topicKey][]EventSubscription
+	mailboxes sync.Map // EventSubscription -> *mailbox
+}
+
+type busCounters struct {
+	emits, calls, goroutines atomic.Int64
+}
+
+func (uss *UnifiedSubscriptionSystem) count(t EventType) *busCounters {
+	if c, ok := uss.counters.Load(t); ok {
+		return c.(*busCounters)
+	}
+	c, _ := uss.counters.LoadOrStore(t, &busCounters{})
+	return c.(*busCounters)
+}
+
+// BusEventStats is what the bus did for one event type: events emitted,
+// handlers called, goroutines started, and subscribers now.
+type BusEventStats struct {
+	Emits       int64 `json:"emits"`
+	Calls       int64 `json:"calls"`
+	Goroutines  int64 `json:"goroutines"`
+	Subscribers int   `json:"subscribers"`
+}
+
+// BusStats is what the bus has done since the server started, by event type.
+func (uss *UnifiedSubscriptionSystem) BusStats() map[EventType]BusEventStats {
+	out := map[EventType]BusEventStats{}
+	uss.counters.Range(func(k, v any) bool {
+		c := v.(*busCounters)
+		out[k.(EventType)] = BusEventStats{Emits: c.emits.Load(), Calls: c.calls.Load(), Goroutines: c.goroutines.Load()}
+		return true
+	})
+	uss.mutex.RLock()
+	for t, subs := range uss.subscriptions {
+		st := out[t]
+		st.Subscribers = len(subs)
+		out[t] = st
+	}
+	uss.mutex.RUnlock()
+	return out
 }
 
 // NewUnifiedSubscriptionSystem creates a new subscription system
@@ -195,6 +245,9 @@ func NewUnifiedSubscriptionSystem() *UnifiedSubscriptionSystem {
 	uss.SetProcessingMode(EventTypeOwnerCompletion, ProcessAsync)
 	uss.SetProcessingMode(EventTypeChannelSync, ProcessBlock)
 
+	// A global state key changed: delivered as a value, like a state.
+	uss.SetProcessingMode(EventTypeGlobalStateChange, ProcessAsync)
+
 	return uss
 }
 func (uss *UnifiedSubscriptionSystem) SetProcessingMode(eventType EventType, mode ProcessingMode) {
@@ -211,7 +264,11 @@ func (uss *UnifiedSubscriptionSystem) Subscribe(
 	uss.mutex.Lock()
 	defer uss.mutex.Unlock()
 
-	uss.subscriptions[eventType] = append(uss.subscriptions[eventType], subscription)
+	subs := uss.subscriptions[eventType]
+	next := make([]EventSubscription, len(subs), len(subs)+1)
+	copy(next, subs)
+	uss.subscriptions[eventType] = append(next, subscription)
+	uss.indexAdd(eventType, subscription)
 
 	// DEBUG: Always log OwnerCompletion subscriptions
 	subscriberName := subscription.GetSubscriberName()
@@ -234,7 +291,12 @@ func (uss *UnifiedSubscriptionSystem) Unsubscribe(eventType EventType, subscribe
 	subs := uss.subscriptions[eventType]
 	for i, sub := range subs {
 		if sub.GetSubscriberName() == subscriberName {
-			uss.subscriptions[eventType] = append(subs[:i], subs[i+1:]...)
+			// A new slice: an Emit may be reading the old one.
+			next := make([]EventSubscription, 0, len(subs)-1)
+			next = append(next, subs[:i]...)
+			uss.subscriptions[eventType] = append(next, subs[i+1:]...)
+			uss.indexRemove(eventType, sub)
+			uss.mailboxes.Delete(sub)
 			if uss.enableLogging {
 				log.Printf("[SUBSCRIPTION] %s unsubscribed from %s events\n",
 					subscriberName, eventType)
@@ -250,8 +312,23 @@ func (uss *UnifiedSubscriptionSystem) Emit(ctx context.Context, event WantEvent)
 
 	uss.mutex.RLock()
 	mode := uss.processingMode[eventType]
-	subscribers := uss.subscriptions[eventType]
+	subscribers := uss.subscribersFor(eventType, event)
 	uss.mutex.RUnlock()
+	c := uss.count(eventType)
+	c.emits.Add(1)
+
+	// A value (a state, a global state) goes to each subscriber's mailbox:
+	// newest kept, drained in order by one goroutine (bus_topics.go).
+	if mode == ProcessAsync && (eventType == EventTypeStateChange || eventType == EventTypeGlobalStateChange) {
+		for _, s := range subscribers {
+			uss.post(s, event, c)
+		}
+		return nil
+	}
+	c.calls.Add(int64(len(subscribers)))
+	if mode == ProcessAsync {
+		c.goroutines.Add(int64(len(subscribers)))
+	}
 
 	if len(subscribers) == 0 {
 		// DEBUG: Log missing subscribers for owner completion events

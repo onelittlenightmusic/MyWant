@@ -196,6 +196,13 @@ func (s *Server) stopServer(w http.ResponseWriter, r *http.Request) {
 	}()
 }
 
+// getBusStats is what the want event bus has done since the server started:
+// per event type, events emitted, handlers called, goroutines started, and
+// subscribers now — what a state change costs (docs/want-pubsub-design.md).
+func (s *Server) getBusStats(w http.ResponseWriter, r *http.Request) {
+	s.JSONResponse(w, http.StatusOK, mywant.GetGlobalSubscriptionSystem().BusStats())
+}
+
 func (s *Server) restartServer(w http.ResponseWriter, r *http.Request) {
 	log.Printf("[SYSTEM] Restart requested via API from %s", r.RemoteAddr)
 	s.JSONResponse(w, http.StatusOK, map[string]string{"message": "Server restarting..."})

@@ -16,12 +16,27 @@ func (h *pollingAgentTriggerHandler) GetSubscriberName() string {
 	return fmt.Sprintf("polling-agent:%s:monitor-trigger", h.pa.id)
 }
 
+// Topic: the wakes of its own want, whichever agent they name (OnEvent
+// checks the name: a wake naming none is for all of them).
+func (h *pollingAgentTriggerHandler) Topic() (string, string) {
+	if h.pa.want == nil {
+		return AnyTopic, AnyTopic
+	}
+	return h.pa.want.Metadata.Name, AnyTopic
+}
+
 func (h *pollingAgentTriggerHandler) OnEvent(_ context.Context, event WantEvent) EventResponse {
 	mae, ok := event.(*MonitorAgentEvent)
 	if !ok {
 		return EventResponse{}
 	}
 	if mae.AgentName != "" && mae.AgentName != h.pa.name {
+		return EventResponse{}
+	}
+	// The subscription system is one for every want (GetSubscriptionSystem):
+	// a wake is for the agents of the want that sent it, not every monitor on
+	// the board, as it was.
+	if h.pa.want != nil && mae.GetSourceName() != h.pa.want.Metadata.Name {
 		return EventResponse{}
 	}
 	h.pa.Trigger()
