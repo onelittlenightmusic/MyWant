@@ -53,7 +53,7 @@ func memoryKeyOf(config, runtime *Want, asJSON bool) memoryCacheKey {
 	k := memoryCacheKey{config: config, runtime: runtime, asJSON: asJSON}
 	if runtime != nil {
 		k.rev = runtime.persistRev.Load()
-		if h := runtime.history; h != nil && h.ResultHistoryRing != nil {
+		if h := runtime.history.Load(); h != nil && h.ResultHistoryRing != nil {
 			k.ring = h.ResultHistoryRing.Version()
 		}
 	}

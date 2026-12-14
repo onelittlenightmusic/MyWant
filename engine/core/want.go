@@ -281,7 +281,9 @@ type Want struct {
 
 	// History ring buffers - private, lock-free concurrent stores (populated at runtime, not serialized)
 	// History tracking (ring buffers)
-	history *HistoryManager `json:"-" yaml:"-"`
+	// Made the first time it is needed — which may be by two goroutines at
+	// once (a restart from a subscription's mailbox, the want's own run).
+	history atomic.Pointer[HistoryManager] `json:"-" yaml:"-"`
 
 	// Lifecycle control
 	PreservePendingState bool `json:"-" yaml:"-"` // Deprecated: no longer used
@@ -552,22 +554,6 @@ func (n *Want) SetStatus(status WantStatus) {
 		bumpStateEpoch() // Status is persisted alongside state
 		n.changed()
 		n.wantMoment(MomentStatusKey, status, oldStatus)
-	}
-
-	// Emit StatusChange event (Group B - synchronous control)
-	if oldStatus != status {
-		event := &StatusChangeEvent{
-			BaseEvent: BaseEvent{
-				EventType:  EventTypeStatusChange,
-				SourceName: n.Metadata.Name,
-				TargetName: "", // Broadcast to all subscribers
-				Timestamp:  time.Now(),
-				Priority:   5,
-			},
-			OldStatus: oldStatus,
-			NewStatus: status,
-		}
-		n.GetSubscriptionSystem().Emit(context.Background(), event)
 
 		// Automatically notify ChainBuilder when want reaches achieved status (with or without warnings).
 		if IsAchievedStatus(status) {
@@ -934,28 +920,6 @@ func (n *Want) GetProgressable() Progressable {
 // This allows Want to own the goroutine state for proper encapsulation
 func (n *Want) SetGoroutineActive(active bool) {
 	n.goroutineActive.Store(active)
-}
-
-// ShouldRetrigger determines if retrigger should happen when a packet arrives
-// Returns true if goroutine is NOT running AND there are pending packets
-// This encapsulates the retrigger decision logic within Want itself
-func (n *Want) ShouldRetrigger() bool {
-	isGoroutineActive := n.goroutineActive.Load()
-
-	status := n.GetStatus()
-
-	// Retrigger if:
-	// 1. Goroutine is NOT running (Idle, Suspended) AND has pending packets (check UnusedExists)
-	// 2. OR want is already in terminal state (Achieved) but new packets arrived (check UnusedExists)
-	// 3. OR want is currently reaching/running (isGoroutineActive == true) but has new packets (check UnusedExists)
-	if (!isGoroutineActive && (status == WantStatusIdle || status == WantStatusSuspended)) || status == WantStatusAchieved || (isGoroutineActive && (status == WantStatusReaching || status == WantStatusWaitingUserAction)) {
-		// Check for pending packets (non-blocking)
-		// Use 0 timeout since packet should already be in channel if we're called after Provide()
-		hasUnused := n.UnusedExists(0)
-		return hasUnused
-	}
-	// Goroutine is active and not terminal, and no unused packets
-	return false
 }
 
 // checkCountBounds returns false when actual is below the required minimum (if > 0)
@@ -1909,20 +1873,6 @@ func (n *Want) OnProcessEnd(finalState map[string]any) {
 	if err := n.StopAllBackgroundAgents(); err != nil {
 		n.StoreLog("ERROR: Failed to stop background agents on process end: %v", err)
 	}
-
-	// Emit ProcessEnd event (Group B - synchronous control)
-	event := &ProcessEndEvent{
-		BaseEvent: BaseEvent{
-			EventType:  EventTypeProcessEnd,
-			SourceName: n.Metadata.Name,
-			TargetName: "", // Broadcast to all subscribers
-			Timestamp:  time.Now(),
-			Priority:   5,
-		},
-		FinalState: n.GetAllState(),
-		Success:    true,
-	}
-	n.GetSubscriptionSystem().Emit(context.Background(), event)
 }
 
 // OnProcessFail handles state storage when the want process fails
@@ -1944,20 +1894,6 @@ func (n *Want) OnProcessFail(errorState map[string]any, err error) {
 	if err := n.StopAllBackgroundAgents(); err != nil {
 		n.StoreLog("ERROR: Failed to stop background agents on process fail: %v", err)
 	}
-
-	// Emit ProcessEnd event with failure (Group B - synchronous control)
-	event := &ProcessEndEvent{
-		BaseEvent: BaseEvent{
-			EventType:  EventTypeProcessEnd,
-			SourceName: n.Metadata.Name,
-			TargetName: "", // Broadcast to all subscribers
-			Timestamp:  time.Now(),
-			Priority:   5,
-		},
-		FinalState: n.GetAllState(),
-		Success:    false,
-	}
-	n.GetSubscriptionSystem().Emit(context.Background(), event)
 }
 
 // Init initializes the Want base type with metadata and spec, plus type-specific fields This is a helper method used by all want constructors to reduce boilerplate Usage in want types: func NewMyWant(metadata Metadata, spec WantSpec) *MyWant {
@@ -1999,12 +1935,15 @@ func (n *Want) FinishAgentRun(agentName string, permanent bool) {
 }
 
 func (n *Want) getHistoryManager() *HistoryManager {
-	if n.history == nil {
-		hm := NewHistoryManager()
-		hm.OnStateEntry = func(key string, value any) { n.otelEmitStateChange(key, value) }
-		n.history = hm
+	if h := n.history.Load(); h != nil {
+		return h
 	}
-	return n.history
+	hm := NewHistoryManager()
+	hm.OnStateEntry = func(key string, value any) { n.otelEmitStateChange(key, value) }
+	if n.history.CompareAndSwap(nil, hm) {
+		return hm
+	}
+	return n.history.Load()
 }
 
 // BuildHistory constructs a WantHistory snapshot from the ring buffers.

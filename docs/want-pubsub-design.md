@@ -35,7 +35,39 @@
 
 ついでに直したもの：`dispatch_thinker_test.go` が考える処理を止め忘れ、後のテストとデータ競合になっていた。
 
-**次は P4〜P7**：親子の直接呼び出し、共有 param・Hear・パケットの購読化、フック、古い道の削除。
+2026-12-15：**P4〜P7 を実装した**（P6 は見送り、P7 は一部）。
+
+- **P4 親子**
+  - 子は、`RegisterWant` で親の話題を購読する。
+    - `state/親/import名`：その名前の値が変わったら、再起動する（`parentStateHandler`）。
+    - `param/親/*`：param が変わったら、`shouldRestartOnParamChange` で判断して再起動する（`parentParamHandler`）。
+  - state や param が書かれるたびに全 want から子どもを探していた `gatherChildWants` は消した。
+- **P5 共有 param**
+  - `fromGlobalParam` を持つ want は、`globalParam/__global__/名前` を購読し、変わったら組み直しを頼む（`paramRefHandler`）。
+  - 共有 param が書かれるたびに設定中の全 want を調べていた `hasParamRef` は消した。
+- **P5 Hear**
+  - 聞く want は、聞く型ごとに `want_output` の `type:型/*` を購読する（`subscribeHearing`）。
+  - サーバーは、つぶやきを `PublishWantOutput` で出すだけにした。
+  - タイミングと「一番近いか」は、サーバーの `hearOne` が最後の条件として確かめる（`mywant.OnHearing`）。
+  - つぶやくたびに全 want の `spec.hear` を調べていた処理は消した。
+- **P5 using は今のまま**
+  - パケットの知らせ（`RetriggerReceiverWant`）は、どこからも呼ばれていなかったので消した。
+  - 受け手が実際に起きるのは、送り手が終わったときの `checkAndRetriggerCompletedWants` から。これは組み直しの待ち行列の中で、使う側を索引（`labelToUsers`）で引いて再起動している。もとから索引で引いていて、組み直しの錠の都合で待ち行列の中にある。載せ替えても得るものがないので、残した。
+- **P6 は見送った**
+  - `OnWantOutput` などのフック変数は、どれも 1〜3 か所から呼び、受け取るのはサーバーの関数 1 つ。全員に配ることも、全体を調べることもない。
+  - 道に載せると、引数の型がなくなり、呼び出しもすぐには動かなくなるだけなので、フックのまま残す。
+  - E（画面への知らせ）と F（保存の予約）も、サーバーの中だけの道で、まとめ方もできているので残す。
+- **P7 で消したもの**
+  - 使われていないイベントの種類：PreExecution・ChannelEnd・ChannelSync。
+  - 出しているのに誰も購読していない種類：StatusChange（状態が変わるたび）・ProcessEnd（終わるたびに state を丸ごと写していた）・OwnerChildState（子の state が書かれるたび）。
+  - 残る種類は 6 つ：state_change・parameter_change・monitor_agent・owner_completion・global_state_change・want_output。
+- **ついでに直したもの**：want の履歴の入れ物（`getHistoryManager`）は、初めて使うときに作る。これを 2 つの goroutine が同時に初めて使っても大丈夫にした（`atomic.Pointer`）。受け口の goroutine から再起動が来るようになったため。
+
+P4〜P7 のあとに測った結果：何もしていない盤面で、state の変化は毎秒 3.5 回あり、呼ぶ受け取り手は毎秒 0.0 回だった。bio-body の各段が前の出力に気づくまでは 0.2 秒以内。
+
+**まだ決めていないこと**：§5 の 1〜4。とくに 3（`stateSubscriptions` / `notificationFilters`）は want-spec の欄なので、消すか使い直すかを決めてから触る。
+
+**分かっていること（今回の範囲の外）**：want の `Status` は、ほかの goroutine から直接書き換えられる（`cb.RestartWant` → `RestartWant` → `SetStatus`）。画面からの再起動などでも同じで、前からある作り。
 
 ## 1. いまの姿
 

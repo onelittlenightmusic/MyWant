@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	ws "github.com/onelittlenightmusic/want-spec"
@@ -43,44 +44,71 @@ type wantConverse struct {
 }
 
 // hearMurmur hands a murmur just said to every want that hears it, and wakes
-// each.
+// each. Its hearers are subscribed to its type (core: subscribeHearing, from
+// spec.hear), so it is published, not searched for: each is asked here
+// (hearOne) whether it hears this one.
 func (s *Server) hearMurmur(src *mywant.Want, murmurID, text string, out mywant.ResultHistoryEntry, labels map[string]string) {
 	if src == nil || murmurID == "" || s.globalBuilder == nil {
 		return
 	}
-	wants := s.globalBuilder.GetWants()
-	srcType := src.Metadata.Type
 	keepMurmur(timingMurmur(src, murmurID, text, out, labels))
-	for _, w := range wants {
-		// A system want too (the robot, asking the person) — when it was
-		// given something to hear.
-		if w.Metadata.ID == src.Metadata.ID {
+	mywant.PublishWantOutput(src.Metadata.Name, src.Metadata.Type, &murmurHearing{
+		s: s, src: src, murmurID: murmurID, text: text, out: out, labels: labels,
+	})
+}
+
+// murmurHearing is one murmur as its hearers are handed it.
+type murmurHearing struct {
+	s        *Server
+	src      *mywant.Want
+	murmurID string
+	text     string
+	out      mywant.ResultHistoryEntry
+	labels   map[string]string
+
+	once  sync.Once
+	board []*mywant.Want // the wants on the board, for who is nearest — read once a murmur, and only when a hearer asks
+}
+
+func (h *murmurHearing) wants() []*mywant.Want {
+	h.once.Do(func() { h.board = h.s.globalBuilder.GetWants() })
+	return h.board
+}
+
+// hearOne is one want hearing a murmur of a type it listens for (core:
+// OnHearing): heard if one of its entries for the type listens at the
+// murmur's timings and the speaker is among the nearest of the type to it —
+// then handed over and woken, once, however many entries match.
+func hearOne(w *mywant.Want, entries []mywant.HearSpec, ev *mywant.WantOutputEvent) {
+	h, ok := ev.Data.(*murmurHearing)
+	if !ok || h.src == nil || w.Metadata.ID == h.src.Metadata.ID {
+		return
+	}
+	s, src, out := h.s, h.src, h.out
+	srcType := src.Metadata.Type
+	for _, e := range entries {
+		if !hearsAt(e.Timings, out.Timings) {
 			continue
 		}
-		for _, h := range w.GetSpec().Hear {
-			if h.Type != srcType || !hearsAt(h.Timings, out.Timings) {
-				continue
-			}
-			if !amongNearest(src, w, wants, srcType, h.Nearest) {
-				continue
-			}
-			m := mywant.HeardMurmur{
-				MurmurID: murmurID, FromID: src.Metadata.ID, FromName: src.Metadata.Name, FromType: srcType,
-				Timings: out.Timings, Text: text, Result: out.Result, Fields: out.Fields, Labels: labels, At: time.Now(),
-				Change: out.Change, Advice: out.Advice,
-			}
-			if w.Metadata.Type == characterChatWantType {
-				s.hearInMouth(w, src, text)
-			} else {
-				mywant.DeliverHeard(w.Metadata.ID, m)
-				go s.answerHeard(w.Metadata.ID, m)
-			}
-			murmurHeard(murmurID, ws.MurmurHearing{WantID: w.Metadata.ID, WantName: w.Metadata.Name, At: time.Now().Format(time.RFC3339)})
-			c := wantConverse{From: src.Metadata.ID, To: w.Metadata.ID, MurmurID: murmurID, At: time.Now().Format(time.RFC3339)}
-			noteConverse(c)
-			broadcastSSE(converseEvent, c)
-			break // heard once, however many of its hear entries match
+		if !amongNearest(src, w, h.wants(), srcType, e.Nearest) {
+			continue
 		}
+		m := mywant.HeardMurmur{
+			MurmurID: h.murmurID, FromID: src.Metadata.ID, FromName: src.Metadata.Name, FromType: srcType,
+			Timings: out.Timings, Text: h.text, Result: out.Result, Fields: out.Fields, Labels: h.labels, At: time.Now(),
+			Change: out.Change, Advice: out.Advice,
+		}
+		if w.Metadata.Type == characterChatWantType {
+			s.hearInMouth(w, src, h.text)
+		} else {
+			mywant.DeliverHeard(w.Metadata.ID, m)
+			go s.answerHeard(w.Metadata.ID, m)
+		}
+		murmurHeard(h.murmurID, ws.MurmurHearing{WantID: w.Metadata.ID, WantName: w.Metadata.Name, At: time.Now().Format(time.RFC3339)})
+		c := wantConverse{From: src.Metadata.ID, To: w.Metadata.ID, MurmurID: h.murmurID, At: time.Now().Format(time.RFC3339)}
+		noteConverse(c)
+		broadcastSSE(converseEvent, c)
+		return // heard once, however many of its entries match
 	}
 }
 

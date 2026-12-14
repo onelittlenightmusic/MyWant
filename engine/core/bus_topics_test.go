@@ -2,6 +2,7 @@ package mywant
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -162,5 +163,139 @@ func TestImportWakesOnGlobalStateChange(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if polls["wake-other"].Load() != before["wake-other"] {
 		t.Error("a want importing another key was woken")
+	}
+}
+
+// A child is restarted when a key it imports from its parent changes, or a
+// parameter of its parent it uses — by its own subscription to its parent,
+// not by searching the board for children. A key it does not import, and
+// another parent, leave it be.
+func TestChildRestartedByParentTopics(t *testing.T) {
+	prev := GetGlobalChainBuilder()
+	SetGlobalChainBuilder(nil) // restartWantWithFallback: the want's own restart
+	t.Cleanup(func() { SetGlobalChainBuilder(prev) })
+
+	owner := []OwnerReference{{Kind: "Want", Name: "p4-parent", Controller: true}}
+	// A child of its own for each case: two restarts of one want at once
+	// would race on its status, which is not what this is about.
+	newChild := func(i int) *Want {
+		name := fmt.Sprintf("p4-child-%d", i)
+		child := &Want{Metadata: Metadata{Name: name, OwnerReferences: owner}, Spec: WantSpec{
+			Imports: map[string]string{"budget": "budget"},
+			Params:  map[string]any{"city": "Nakano"},
+		}}
+		RegisterWant(child)
+		return child
+	}
+
+	for i, c := range []struct {
+		what string
+		emit func()
+		want bool
+	}{
+		{"its import changed", func() {
+			emitStateChangeEvent(StateNotification{SourceWantName: "p4-parent", StateKey: "budget", StateValue: 10.0, Timestamp: time.Now()})
+		}, true},
+		{"a key it does not import", func() {
+			emitStateChangeEvent(StateNotification{SourceWantName: "p4-parent", StateKey: "costs", StateValue: 1.0, Timestamp: time.Now()})
+		}, false},
+		{"another parent's import", func() {
+			emitStateChangeEvent(StateNotification{SourceWantName: "p4-other", StateKey: "budget", StateValue: 1.0, Timestamp: time.Now()})
+		}, false},
+		{"a parameter it uses", func() {
+			emitParameterChangeEvent(StateNotification{SourceWantName: "p4-parent", StateKey: "city", StateValue: "Ogikubo", Timestamp: time.Now()})
+		}, true},
+		{"a parameter it does not use", func() {
+			emitParameterChangeEvent(StateNotification{SourceWantName: "p4-parent", StateKey: "mood", StateValue: "x", Timestamp: time.Now()})
+		}, false},
+	} {
+		child := newChild(i)
+		// Whom it was restarted by: set by RestartWant, atomically (its
+		// status is the want's own to read and write, not a test's).
+		restarted := func() bool { return child.restartBy.Load() != nil }
+		c.emit()
+		if c.want {
+			busWait(t, c.what, restarted)
+		} else {
+			time.Sleep(60 * time.Millisecond)
+			if restarted() {
+				t.Errorf("%s: restarted", c.what)
+			}
+		}
+		// Gone before the next case, which it is not part of.
+		UnregisterWant(child.Metadata.Name)
+	}
+}
+
+// A murmur reaches the wants that hear its type, each once with its entries
+// for that type — not the speaker, not wants hearing another type.
+func TestMurmurReachesItsHearers(t *testing.T) {
+	prev := OnHearing
+	t.Cleanup(func() { OnHearing = prev })
+	var mu sync.Mutex
+	heard := map[string]int{}
+	OnHearing = func(w *Want, entries []HearSpec, ev *WantOutputEvent) {
+		mu.Lock()
+		defer mu.Unlock()
+		heard[w.Metadata.Name] += len(entries)
+	}
+	mk := func(name, typ string, hear ...HearSpec) {
+		w := &Want{Metadata: Metadata{Name: name, Type: typ}, Spec: WantSpec{Hear: hear}}
+		RegisterWant(w)
+		t.Cleanup(func() { UnregisterWant(name) })
+	}
+	mk("hear-weather", "weather", HearSpec{Type: "smartgolf", Timings: []string{"booked"}}, HearSpec{Type: "smartgolf", Timings: []string{"cancelled"}})
+	mk("hear-golf", "smartgolf", HearSpec{Type: "smartgolf"}) // its own type: hears the others, not itself
+	mk("hear-other", "note", HearSpec{Type: "timer"})
+
+	PublishWantOutput("hear-golf", "smartgolf", nil)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if heard["hear-weather"] != 2 {
+		t.Errorf("the weather was handed %d entries, want its 2 for smartgolf", heard["hear-weather"])
+	}
+	if heard["hear-golf"] != 0 || heard["hear-other"] != 0 {
+		t.Errorf("heard by the speaker (%d) or by a want hearing another type (%d)", heard["hear-golf"], heard["hear-other"])
+	}
+}
+
+// A global parameter changing asks for a reconcile when a want's parameter
+// references it, and not otherwise.
+func TestParamRefAsksReconcile(t *testing.T) {
+	cb := NewChainBuilder(nil)
+	prev := GetGlobalChainBuilder()
+	SetGlobalChainBuilder(cb)
+	t.Cleanup(func() { SetGlobalChainBuilder(prev) })
+	w := &Want{Metadata: Metadata{Name: "ref-reader"}, Spec: WantSpec{Params: map[string]any{
+		"event_time": map[string]any{"fromGlobalParam": "ref_next_time"},
+	}}}
+	RegisterWant(w)
+	t.Cleanup(func() { UnregisterWant("ref-reader") })
+	drain := func() int {
+		n := 0
+		for {
+			select {
+			case <-cb.reconcileTrigger:
+				n++
+			default:
+				return n
+			}
+		}
+	}
+	emit := func(key string) {
+		GetGlobalSubscriptionSystem().Emit(context.Background(), &ParameterChangeEvent{
+			BaseEvent: BaseEvent{EventType: EventTypeParameterChange, SourceName: globalStateSource, Timestamp: time.Now()},
+			ParamName: key, ParamValue: "10:00",
+		})
+	}
+	drain()
+	emit("ref_unrelated")
+	if n := drain(); n != 0 {
+		t.Errorf("an unreferenced parameter asked for %d reconciles", n)
+	}
+	emit("ref_next_time")
+	if n := drain(); n != 1 {
+		t.Errorf("a referenced parameter asked for %d reconciles, want 1", n)
 	}
 }

@@ -21,7 +21,7 @@ func (h *paramExposeHandler) GetSubscriberName() string {
 	return fmt.Sprintf("%s:param-expose:%s→%s", h.want.Metadata.Name, h.upperKey, h.localKey)
 }
 
-func (h *paramExposeHandler) Topic() (string, string) { return h.sourceFilter, h.upperKey }
+func (h *paramExposeHandler) Topic() (string, string)   { return h.sourceFilter, h.upperKey }
 func (h *paramExposeHandler) SubscriptionOwner() string { return h.want.Metadata.Name }
 
 func (h *paramExposeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
@@ -49,8 +49,8 @@ func (h *globalStateExposeHandler) GetSubscriberName() string {
 	return fmt.Sprintf("%s:global-state-expose:%s→%s", h.want.Metadata.Name, h.localKey, h.globalKey)
 }
 
-func (h *globalStateExposeHandler) Topic() (string, string) { return h.want.Metadata.Name, h.localKey }
-func (h *globalStateExposeHandler) SubscriptionOwner() string        { return h.want.Metadata.Name }
+func (h *globalStateExposeHandler) Topic() (string, string)   { return h.want.Metadata.Name, h.localKey }
+func (h *globalStateExposeHandler) SubscriptionOwner() string { return h.want.Metadata.Name }
 
 func (h *globalStateExposeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
 	sce, ok := event.(*StateChangeEvent)
@@ -61,6 +61,78 @@ func (h *globalStateExposeHandler) OnEvent(ctx context.Context, event WantEvent)
 		return EventResponse{}
 	}
 	StoreGlobalState(h.globalKey, sce.StateValue)
+	return EventResponse{Handled: true}
+}
+
+// parentStateHandler restarts a child when a key it imports from its parent
+// changes (a child reads its parent's state where it is: getState).
+type parentStateHandler struct {
+	child  *Want
+	parent string
+	key    string // the parent's state key imported
+}
+
+func (h *parentStateHandler) GetSubscriberName() string {
+	return fmt.Sprintf("%s:parent-import:%s.%s", h.child.Metadata.Name, h.parent, h.key)
+}
+func (h *parentStateHandler) Topic() (string, string)   { return h.parent, h.key }
+func (h *parentStateHandler) SubscriptionOwner() string { return h.child.Metadata.Name }
+
+func (h *parentStateHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
+	if _, ok := event.(*StateChangeEvent); !ok {
+		return EventResponse{}
+	}
+	DebugLog("[IMPORT-CHANGE] %s: key %q changed on parent %s, restarting\n", h.child.Metadata.Name, h.key, h.parent)
+	restartWantWithFallback(h.child)
+	return EventResponse{Handled: true}
+}
+
+// parentParamHandler restarts a child when a parameter of its parent it uses
+// changes (shouldRestartOnParamChange says which).
+type parentParamHandler struct {
+	child  *Want
+	parent string
+}
+
+func (h *parentParamHandler) GetSubscriberName() string {
+	return fmt.Sprintf("%s:parent-param:%s", h.child.Metadata.Name, h.parent)
+}
+func (h *parentParamHandler) Topic() (string, string)   { return h.parent, AnyTopic }
+func (h *parentParamHandler) SubscriptionOwner() string { return h.child.Metadata.Name }
+
+func (h *parentParamHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
+	pce, ok := event.(*ParameterChangeEvent)
+	if !ok || !shouldRestartOnParamChange(h.child, pce.ParamName) {
+		return EventResponse{}
+	}
+	DebugLog("[PARAMETER CHANGE] %s: param %q changed to %v, restarting\n", h.child.Metadata.Name, pce.ParamName, pce.ParamValue)
+	restartWantWithFallback(h.child)
+	return EventResponse{Handled: true}
+}
+
+// paramRefHandler asks for a reconcile when a global parameter one of the
+// want's parameters references ({fromGlobalParam}) changes: its effective
+// value has changed, which reconcile compares — that is what restarts it.
+// Before, every global parameter written searched every configured want for
+// a reference (hasParamRef).
+type paramRefHandler struct {
+	want *Want
+	key  string // the global parameter referenced
+}
+
+func (h *paramRefHandler) GetSubscriberName() string {
+	return fmt.Sprintf("%s:param-ref:%s", h.want.Metadata.Name, h.key)
+}
+func (h *paramRefHandler) Topic() (string, string)   { return globalStateSource, h.key }
+func (h *paramRefHandler) SubscriptionOwner() string { return h.want.Metadata.Name }
+
+func (h *paramRefHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
+	if _, ok := event.(*ParameterChangeEvent); !ok {
+		return EventResponse{}
+	}
+	if cb := GetGlobalChainBuilder(); cb != nil {
+		_ = cb.TriggerReconcile() // full: a reconcile is pending, and will see this too
+	}
 	return EventResponse{Handled: true}
 }
 
@@ -80,7 +152,7 @@ type importWakeHandler struct {
 func (h *importWakeHandler) GetSubscriberName() string {
 	return fmt.Sprintf("%s:import-wake:%s", h.want.Metadata.Name, h.key)
 }
-func (h *importWakeHandler) Topic() (string, string) { return globalStateSource, h.key }
+func (h *importWakeHandler) Topic() (string, string)   { return globalStateSource, h.key }
 func (h *importWakeHandler) SubscriptionOwner() string { return h.want.Metadata.Name }
 
 func (h *importWakeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
@@ -105,8 +177,8 @@ func (h *currentStateExposeHandler) GetSubscriberName() string {
 	return fmt.Sprintf("%s:state-expose:%s→%s.%s", h.want.Metadata.Name, h.localKey, h.parentName, h.parentKey)
 }
 
-func (h *currentStateExposeHandler) Topic() (string, string) { return h.want.Metadata.Name, h.localKey }
-func (h *currentStateExposeHandler) SubscriptionOwner() string        { return h.want.Metadata.Name }
+func (h *currentStateExposeHandler) Topic() (string, string)   { return h.want.Metadata.Name, h.localKey }
+func (h *currentStateExposeHandler) SubscriptionOwner() string { return h.want.Metadata.Name }
 
 func (h *currentStateExposeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
 	sce, ok := event.(*StateChangeEvent)
@@ -142,8 +214,8 @@ func (h *goalStateExposeHandler) GetSubscriberName() string {
 	return fmt.Sprintf("%s:goal-expose:%s→%s.%s", h.want.Metadata.Name, h.localKey, h.parentName, h.parentKey)
 }
 
-func (h *goalStateExposeHandler) Topic() (string, string) { return h.want.Metadata.Name, h.localKey }
-func (h *goalStateExposeHandler) SubscriptionOwner() string        { return h.want.Metadata.Name }
+func (h *goalStateExposeHandler) Topic() (string, string)   { return h.want.Metadata.Name, h.localKey }
+func (h *goalStateExposeHandler) SubscriptionOwner() string { return h.want.Metadata.Name }
 
 func (h *goalStateExposeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
 	sce, ok := event.(*StateChangeEvent)
@@ -179,8 +251,8 @@ func (h *planStateExposeHandler) GetSubscriberName() string {
 	return fmt.Sprintf("%s:plan-expose:%s→%s.%s", h.want.Metadata.Name, h.localKey, h.parentName, h.parentKey)
 }
 
-func (h *planStateExposeHandler) Topic() (string, string) { return h.want.Metadata.Name, h.localKey }
-func (h *planStateExposeHandler) SubscriptionOwner() string        { return h.want.Metadata.Name }
+func (h *planStateExposeHandler) Topic() (string, string)   { return h.want.Metadata.Name, h.localKey }
+func (h *planStateExposeHandler) SubscriptionOwner() string { return h.want.Metadata.Name }
 
 func (h *planStateExposeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
 	sce, ok := event.(*StateChangeEvent)
@@ -218,8 +290,8 @@ func (h *globalParamExposeHandler) GetSubscriberName() string {
 	return fmt.Sprintf("%s:global-param-expose:%s→%s", h.want.Metadata.Name, h.localKey, h.paramKey)
 }
 
-func (h *globalParamExposeHandler) Topic() (string, string) { return h.want.Metadata.Name, h.localKey }
-func (h *globalParamExposeHandler) SubscriptionOwner() string        { return h.want.Metadata.Name }
+func (h *globalParamExposeHandler) Topic() (string, string)   { return h.want.Metadata.Name, h.localKey }
+func (h *globalParamExposeHandler) SubscriptionOwner() string { return h.want.Metadata.Name }
 
 func (h *globalParamExposeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
 	sce, ok := event.(*StateChangeEvent)
@@ -281,10 +353,27 @@ func RegisterWant(want *Want) {
 	// A top-level want is woken when a global state key it imports changes
 	// (a child imports its parent's state, and is restarted for it:
 	// sendStateNotifications).
+	// The types it hears (spec.hear): their murmurs reach it.
+	subscribeHearing(want)
+
+	// A parameter taken from a global parameter: reconciled when it changes.
+	refs := map[string]bool{}
+	for _, v := range want.Spec.Params {
+		if key := paramRefKey(v); key != "" && !refs[key] {
+			refs[key] = true
+			want.GetSubscriptionSystem().Subscribe(EventTypeParameterChange, &paramRefHandler{want: want, key: key})
+		}
+	}
+
 	if parentName == "" {
 		for key := range want.Spec.Imports {
 			want.GetSubscriptionSystem().Subscribe(EventTypeGlobalStateChange, &importWakeHandler{want: want, key: key})
 		}
+	} else {
+		for key := range want.Spec.Imports {
+			want.GetSubscriptionSystem().Subscribe(EventTypeStateChange, &parentStateHandler{child: want, parent: parentName, key: key})
+		}
+		want.GetSubscriptionSystem().Subscribe(EventTypeParameterChange, &parentParamHandler{child: want, parent: parentName})
 	}
 
 	// AutoExpose: register expose handlers for every exposable field in the type definition.
@@ -428,25 +517,13 @@ func sendStateNotifications(notification StateNotification) {
 			linesSaid([]string{line})
 		}
 	}
-	sendOwnerChildNotifications(notification)
-	// Restart children that import the changed state key from this parent.
-	// Uses the same restartDependentChildren infrastructure as sendParameterNotifications.
-	for _, child := range gatherChildWants(notification.SourceWantName) {
-		if _, ok := child.Spec.Imports[notification.StateKey]; ok {
-			DebugLog("[IMPORT-CHANGE] %s: key %q changed on parent %s, restarting\n",
-				child.Metadata.Name, notification.StateKey, notification.SourceWantName)
-			restartWantWithFallback(child)
-		}
-	}
+	// A child importing the key from this parent is restarted by its own
+	// subscription (parentStateHandler): no search of the board for children.
 	storeNotificationHistory(notification)
 }
 
 // emitStateChangeEvent emits a state change through the unified subscription system
 func emitStateChangeEvent(notification StateNotification) {
-	want := findWantByName(notification.SourceWantName)
-	if want == nil {
-		return
-	}
 	event := &StateChangeEvent{
 		BaseEvent: BaseEvent{
 			EventType:  EventTypeStateChange,
@@ -459,21 +536,13 @@ func emitStateChangeEvent(notification StateNotification) {
 		StateValue:    notification.StateValue,
 		PreviousValue: notification.PreviousValue,
 	}
-
-	// Emit through subscription system (async)
-	want.GetSubscriptionSystem().Emit(context.Background(), event)
+	GetGlobalSubscriptionSystem().Emit(context.Background(), event)
 }
 func sendParameterNotifications(notification StateNotification) {
 	// Emit through unified subscription system
 	emitParameterChangeEvent(notification)
-	for _, child := range gatherChildWants(notification.SourceWantName) {
-		if !shouldRestartOnParamChange(child, notification.StateKey) {
-			continue
-		}
-		DebugLog("[PARAMETER CHANGE] %s: param %q changed to %v, restarting\n",
-			child.Metadata.Name, notification.StateKey, notification.StateValue)
-		restartWantWithFallback(child)
-	}
+	// Its children are restarted by their own subscriptions
+	// (parentParamHandler), each deciding by shouldRestartOnParamChange.
 	storeNotificationHistory(notification)
 }
 
@@ -500,23 +569,6 @@ func shouldRestartOnParamChange(child *Want, key string) bool {
 	return true
 }
 
-// gatherChildWants returns all wants that have a controlling ownerReference pointing
-// to sourceName. The registry mutex must NOT be held by the caller.
-func gatherChildWants(sourceName string) []*Want {
-	wantRegistryMutex.RLock()
-	defer wantRegistryMutex.RUnlock()
-	var children []*Want
-	for _, w := range wantRegistry {
-		for _, ref := range w.Metadata.OwnerReferences {
-			if ref.Name == sourceName && ref.Controller && ref.Kind == "Want" {
-				children = append(children, w)
-				break
-			}
-		}
-	}
-	return children
-}
-
 // restartWantWithFallback restarts a want via the global ChainBuilder, falling back
 // to the want's own RestartWant if the builder is unavailable or returns an error.
 func restartWantWithFallback(want *Want) {
@@ -534,10 +586,6 @@ func restartWantWithFallback(want *Want) {
 
 // emitParameterChangeEvent emits a parameter change through the unified subscription system
 func emitParameterChangeEvent(notification StateNotification) {
-	want := findWantByName(notification.SourceWantName)
-	if want == nil {
-		return
-	}
 	event := &ParameterChangeEvent{
 		BaseEvent: BaseEvent{
 			EventType:  EventTypeParameterChange,
@@ -551,46 +599,7 @@ func emitParameterChangeEvent(notification StateNotification) {
 		PreviousValue: notification.PreviousValue,
 	}
 
-	// Emit through subscription system (async)
-	want.GetSubscriptionSystem().Emit(context.Background(), event)
-}
-func sendOwnerChildNotifications(notification StateNotification) {
-	want := findWantByName(notification.SourceWantName)
-	if want == nil {
-		return
-	}
-
-	if len(want.Metadata.OwnerReferences) > 0 {
-		for _, ownerRef := range want.Metadata.OwnerReferences {
-			if ownerRef.Controller && ownerRef.Kind == "Want" {
-				// Emit through unified subscription system
-				emitOwnerChildStateEvent(notification, ownerRef.Name)
-				break
-			}
-		}
-	}
-}
-
-// emitOwnerChildStateEvent emits an owner-child state notification through the unified subscription system
-func emitOwnerChildStateEvent(notification StateNotification, ownerName string) {
-	want := findWantByName(notification.SourceWantName)
-	if want == nil {
-		return
-	}
-	event := &OwnerChildStateEvent{
-		BaseEvent: BaseEvent{
-			EventType:  EventTypeOwnerChildState,
-			SourceName: notification.SourceWantName,
-			TargetName: ownerName,
-			Timestamp:  notification.Timestamp,
-			Priority:   0,
-		},
-		StateKey:   notification.StateKey,
-		StateValue: notification.StateValue,
-	}
-
-	// Emit through subscription system (async)
-	want.GetSubscriptionSystem().Emit(context.Background(), event)
+	GetGlobalSubscriptionSystem().Emit(context.Background(), event)
 }
 func storeNotificationHistory(notification StateNotification) {
 	notificationRing.Append(notification)

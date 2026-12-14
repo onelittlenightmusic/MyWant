@@ -1,8 +1,10 @@
 package server
 
 import (
+	"fmt"
 	"testing"
 
+	ws "github.com/onelittlenightmusic/want-spec"
 	mywant "mywant/engine/core"
 )
 
@@ -58,5 +60,52 @@ func TestHearAsksLabelsFirst(t *testing.T) {
 	m.Labels = nil
 	if got := mywant.Interpret(nil, m, []string{mywant.HearWhere}); got.Meaning["where"].Choice != "北新宿店" {
 		t.Fatalf("where from result %+v", got.Meaning)
+	}
+}
+
+// A hearer asked about a murmur of a type it listens for (hearOne, from its
+// subscription) hears it when an entry listens at its timings and the
+// speaker is among the nearest of the type — and not otherwise.
+func TestHearOneHearsTheNearestAtItsTimings(t *testing.T) {
+	at := func(id, name, typ, x, y string) *mywant.Want {
+		return &mywant.Want{Metadata: mywant.Metadata{ID: id, Name: name, Type: typ, Annotations: map[string]string{
+			"mywant.io/canvas-x": x, "mywant.io/canvas-y": y}}}
+	}
+	hearer := at("hear1-h", "hear1-weather", "weather", "0", "0")
+	near := at("hear1-g1", "hear1-golf-near", "golf", "1", "0")
+	far := at("hear1-g2", "hear1-golf-far", "golf", "6", "6")
+	board := []*mywant.Want{hearer, near, far}
+	entries := []mywant.HearSpec{{Type: "golf", Timings: []string{"booked"}}}
+	s := &Server{}
+	heardBy := func(id string) []string {
+		var names []string
+		updateMurmur(id, func(m *ws.Murmur) {
+			for _, h := range m.Status.HeardBy {
+				names = append(names, h.WantName)
+			}
+		})
+		return names
+	}
+	for i, c := range []struct {
+		what    string
+		src     *mywant.Want
+		timings []string
+		heard   bool
+	}{
+		{"the nearest, at its timing", near, []string{"answer", "booked"}, true},
+		{"not at its timing", near, []string{"answer"}, false},
+		{"not the nearest", far, []string{"booked"}, false},
+		{"itself", hearer, []string{"booked"}, false},
+	} {
+		id := fmt.Sprintf("hear1-murmur-%d", i)
+		out := mywant.ResultHistoryEntry{Timings: c.timings}
+		keepMurmur(timingMurmur(c.src, id, "booked", out, nil))
+		h := &murmurHearing{s: s, src: c.src, murmurID: id, text: "booked", out: out}
+		h.once.Do(func() { h.board = board })
+		hearOne(hearer, entries, &mywant.WantOutputEvent{Data: h})
+		got := heardBy(id)
+		if c.heard != (len(got) == 1 && got[0] == "hear1-weather") {
+			t.Errorf("%s: heard by %v", c.what, got)
+		}
 	}
 }

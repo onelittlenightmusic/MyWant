@@ -50,21 +50,6 @@ func (cb *ChainBuilder) wantsEqual(a, b *Want) bool {
 	return true
 }
 
-// hasParamRef reports whether any configured want has a parameter declared as
-// {fromGlobalParam: key}.
-func (cb *ChainBuilder) hasParamRef(key string) bool {
-	cb.wantsMu.RLock()
-	defer cb.wantsMu.RUnlock()
-	for _, w := range cb.config {
-		for _, v := range w.Spec.Params {
-			if paramRefKey(v) == key {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // paramRefKey returns the global parameter a value references, or "" if the
 // value is a plain one. Persistence can bring the map back keyed by `any`.
 func paramRefKey(v any) string {

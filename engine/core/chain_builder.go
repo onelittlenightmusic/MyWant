@@ -954,10 +954,9 @@ func (cb *ChainBuilder) startPhase() {
 			}
 		}
 
-		// NOTE: Second pass removed - no longer needed
-		// All packet transmission goes through SendPacketMulti() which calls RetriggerReceiverWant()
-		// RetriggerReceiverWant() uses tryRetriggerWithUnusedPackets(100) to detect packets within 100ms
-		// This covers all normal retrigger scenarios - no need for periodic reconcile-based retrigger
+		// A want that uses another (spec.using) is restarted when that one
+		// completes: checkAndRetriggerCompletedWants, from the reconcile queue,
+		// finds its users by label (labelToUsers).
 
 		// Third pass: start any idle wants that now have required connections available This allows wants with inputs from just-completed upstream wants to execute
 		additionalStarted := 0

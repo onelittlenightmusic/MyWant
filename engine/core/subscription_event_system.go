@@ -22,22 +22,20 @@ func GetGlobalSubscriptionSystem() *UnifiedSubscriptionSystem {
 // EventType identifies the type of event
 type EventType string
 
+// The kinds of event on the bus (docs/want-pubsub-design.md). Each is
+// published on a topic — its source want and a key — and reaches the
+// subscriptions of that topic (bus_topics.go). The others are there too:
+// global_state_change (a global state key changed) and want_output (a
+// want's murmur, on its type).
 const (
-	// Group A: Async notifications (post-execution)
-	EventTypeStateChange     EventType = "state_change"
+	// A want's state key changed: a value, to subscribers' mailboxes.
+	EventTypeStateChange EventType = "state_change"
+	// A parameter changed, a want's or a global one: handed over at once.
 	EventTypeParameterChange EventType = "parameter_change"
-	EventTypeOwnerChildState EventType = "owner_child_state"
-
-	// Group B: Sync control (pre-execution) - for future use
-	EventTypePreExecution EventType = "pre_execution"
+	// Wake a want's monitors now: handed over at once.
 	EventTypeMonitorAgent EventType = "monitor_agent"
-	EventTypeChannelEnd   EventType = "channel_end"
-	EventTypeStatusChange EventType = "status_change"
-	EventTypeProcessEnd   EventType = "process_end"
-
-	// Group C: Blocking coordination
+	// A child achieved, to its owner.
 	EventTypeOwnerCompletion EventType = "owner_completion"
-	EventTypeChannelSync     EventType = "channel_sync"
 )
 
 // ExecutionControl defines how events control want execution
@@ -112,23 +110,10 @@ type ParameterChangeEvent struct {
 	PreviousValue any
 }
 
-// OwnerChildStateEvent represents child->parent state notification (Group A)
-type OwnerChildStateEvent struct {
-	BaseEvent
-	StateKey   string
-	StateValue any
-}
-
 // OwnerCompletionEvent represents child completion notification to parent (Group C)
 type OwnerCompletionEvent struct {
 	BaseEvent
 	ChildName string
-}
-
-// PreExecutionEvent represents pre-execution control event (Group B)
-type PreExecutionEvent struct {
-	BaseEvent
-	ExecutionContext map[string]any
 }
 
 // MonitorAgentEvent represents agent monitoring event (Group B)
@@ -136,25 +121,6 @@ type MonitorAgentEvent struct {
 	BaseEvent
 	AgentName   string
 	MonitorData map[string]any
-}
-type ProcessEndEvent struct {
-	BaseEvent
-	FinalState map[string]any
-	Success    bool
-}
-
-// StatusChangeEvent represents status change notification (Group B)
-type StatusChangeEvent struct {
-	BaseEvent
-	OldStatus WantStatus
-	NewStatus WantStatus
-}
-
-// ChannelEndEvent represents channel lifecycle event (Group B)
-type ChannelEndEvent struct {
-	BaseEvent
-	ChannelName string
-	Direction   string // "input" or "output"
 }
 
 // UnifiedSubscriptionSystem manages all event subscriptions and delivery
@@ -232,21 +198,17 @@ func NewUnifiedSubscriptionSystem() *UnifiedSubscriptionSystem {
 	}
 	uss.SetProcessingMode(EventTypeStateChange, ProcessAsync)
 	uss.SetProcessingMode(EventTypeParameterChange, ProcessSync)
-	uss.SetProcessingMode(EventTypeOwnerChildState, ProcessAsync)
 
 	// Group B: Sync control (for future use)
-	uss.SetProcessingMode(EventTypePreExecution, ProcessSync)
 	uss.SetProcessingMode(EventTypeMonitorAgent, ProcessSync)
-	uss.SetProcessingMode(EventTypeChannelEnd, ProcessSync)
-	uss.SetProcessingMode(EventTypeStatusChange, ProcessSync)
-	uss.SetProcessingMode(EventTypeProcessEnd, ProcessSync)
 
 	// Group C: Blocking coordination - Changed to Async to prevent deadlocks
 	uss.SetProcessingMode(EventTypeOwnerCompletion, ProcessAsync)
-	uss.SetProcessingMode(EventTypeChannelSync, ProcessBlock)
 
 	// A global state key changed: delivered as a value, like a state.
 	uss.SetProcessingMode(EventTypeGlobalStateChange, ProcessAsync)
+	// A murmur: handed to its hearers before PublishWantOutput returns.
+	uss.SetProcessingMode(EventTypeWantOutput, ProcessSync)
 
 	return uss
 }

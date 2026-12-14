@@ -214,3 +214,78 @@ func emitGlobalStateChange(key string, value, previous any) {
 		Key:       key, Value: value, Previous: previous,
 	})
 }
+
+// EventTypeWantOutput is a want's murmur: its answer told at one of its
+// type's timings. Published on the topic "type:<its type>", for the wants
+// that hear that type (spec.hear) — each subscribed for itself, so a murmur
+// no longer searches the board for its hearers.
+const EventTypeWantOutput EventType = "want_output"
+
+// TypeTopic is the topic source for every want of a type.
+func TypeTopic(wantType string) string { return "type:" + wantType }
+
+// WantOutputEvent is one murmur. Data is what the server publishing it hands
+// its hearers (OnHearing): the murmur and what it is about.
+type WantOutputEvent struct {
+	BaseEvent
+	FromName string // the want that said it
+	FromType string
+	Data     any
+}
+
+// PublishWantOutput publishes a murmur of a want of wantType, synchronously:
+// its hearers are handed it before this returns, in order.
+func PublishWantOutput(fromName, fromType string, data any) {
+	GetGlobalSubscriptionSystem().Emit(context.Background(), &WantOutputEvent{
+		BaseEvent: BaseEvent{EventType: EventTypeWantOutput, SourceName: TypeTopic(fromType), Timestamp: time.Now()},
+		FromName:  fromName, FromType: fromType, Data: data,
+	})
+}
+
+// OnHearing is what hearing a murmur does, set by the server: whether the
+// hearer hears it — its entries' timings, and whether it is among the nearest
+// of the type on the board, which only the server knows — and if so handing
+// it over and waking it. Heard once, however many of its entries match.
+var OnHearing func(hearer *Want, entries []HearSpec, ev *WantOutputEvent)
+
+// hearHandler is a want hearing the wants of one type (its spec.hear
+// entries for that type).
+type hearHandler struct {
+	want    *Want
+	typ     string
+	entries []HearSpec
+}
+
+func (h *hearHandler) GetSubscriberName() string {
+	return h.want.Metadata.Name + ":hear:" + h.typ
+}
+func (h *hearHandler) Topic() (string, string)   { return TypeTopic(h.typ), AnyTopic }
+func (h *hearHandler) SubscriptionOwner() string { return h.want.Metadata.Name }
+
+func (h *hearHandler) OnEvent(_ context.Context, event WantEvent) EventResponse {
+	ev, ok := event.(*WantOutputEvent)
+	if !ok || ev.FromName == h.want.Metadata.Name || OnHearing == nil {
+		return EventResponse{}
+	}
+	OnHearing(h.want, h.entries, ev)
+	return EventResponse{Handled: true}
+}
+
+// subscribeHearing subscribes a want to the types it hears, one subscription
+// a type. What comes from off the board (HearOutside) is not a want's murmur.
+func subscribeHearing(w *Want) {
+	byType := map[string][]HearSpec{}
+	var order []string
+	for _, h := range w.Spec.Hear {
+		if h.Type == "" || h.Type == HearOutside {
+			continue
+		}
+		if _, ok := byType[h.Type]; !ok {
+			order = append(order, h.Type)
+		}
+		byType[h.Type] = append(byType[h.Type], h)
+	}
+	for _, t := range order {
+		w.GetSubscriptionSystem().Subscribe(EventTypeWantOutput, &hearHandler{want: w, typ: t, entries: byType[t]})
+	}
+}

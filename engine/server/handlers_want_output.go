@@ -26,6 +26,8 @@ import (
 // RegisterOutputCallback wires the engine's OnWantOutput to the per-want alert
 // store and push. Called once during server startup.
 func (s *Server) RegisterOutputCallback() {
+	// A murmur's hearers are asked here whether they hear it (hear.go).
+	mywant.OnHearing = hearOne
 	mywant.OnWantOutput = func(w *mywant.Want, out mywant.ResultHistoryEntry) {
 		defer func() {
 			// A notice must never take down the server.

@@ -46,39 +46,6 @@ func (cb *ChainBuilder) buildLabelToUsersMapping() {
 	}
 }
 
-// RetriggerReceiverWant is called when a packet is provided to a receiver
-// This is more reliable because it directly reflects execution state
-func (cb *ChainBuilder) RetriggerReceiverWant(wantName string) {
-	cb.wantsMu.RLock()
-	wantID, idExists := cb.wantNameToID[wantName]
-	var runtimeWant *runtimeWant
-	if idExists {
-		runtimeWant = cb.wants[wantID]
-	}
-	cb.wantsMu.RUnlock()
-
-	if !idExists || runtimeWant == nil {
-		InfoLog("[RETRIGGER-RECEIVER] WARNING: receiver want '%s' not found\n", wantName)
-		return
-	}
-
-	want := runtimeWant.want
-
-	// Use want's retrigger decision function to determine if retrigger is needed
-	// This encapsulates the logic: check goroutine state and pending packets
-	if want.ShouldRetrigger() {
-		// Restart the want's execution (sets status to Idle)
-		// The reconcile loop's startPhase() will detect the Idle status and restart the want
-		// This avoids duplicate execution and keeps retrigger logic in one place
-		want.NewRequest(RequestByInput)
-		want.RestartWant()
-
-		if err := cb.TriggerReconcile(); err != nil {
-			InfoLog("[RETRIGGER-RECEIVER] WARNING: failed to trigger reconcile for '%s': %v\n", wantName, err)
-		}
-	}
-}
-
 func (cb *ChainBuilder) checkAndRetriggerCompletedWants() {
 
 	// Take snapshot of completed flags to avoid holding lock during notification
