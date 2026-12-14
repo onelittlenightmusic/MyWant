@@ -2,10 +2,13 @@ package server
 
 import (
 	_ "embed"
+	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 	"log"
+	mywant "mywant/engine/core"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,9 +21,14 @@ import (
 //go:embed datatypes.yaml
 var datatypesYAML []byte
 
-// dataTypeDefs is the data type catalog: the embedded datatypes.yaml, with the
-// user's own file laid over it.
-var dataTypeDefs map[string]DataTypeInfo
+// The data type catalog: the embedded datatypes.yaml, then what installed
+// customs bring, then the user's own file over both. It is built whole and
+// swapped in (dataTypeCatalog), so a custom installed while requests read it
+// changes it for the next reader, not under one; read it with dataTypes().
+var dataTypeCatalog atomic.Pointer[map[string]DataTypeInfo]
+
+// dataTypes is the current catalog. Never written to: build a new one.
+func dataTypes() map[string]DataTypeInfo { return *dataTypeCatalog.Load() }
 
 // userDataTypesFile is where a deployment adds subtypes of its own.
 //
@@ -33,72 +41,145 @@ var dataTypeDefs map[string]DataTypeInfo
 // from every list built from it, including the one the Add Thing form offers.
 // A kind you can write and cannot choose is a kind that only half exists.
 //
-// Read at startup and never written: this is a deployment's declaration, not
-// state, and a registry that grows by itself at runtime is a registry nobody
-// ever prunes.
+// Read, never written: this is a deployment's declaration, not state, and a
+// registry that grows by itself at runtime is a registry nobody ever prunes.
 const userDataTypesFile = "datatypes.yaml"
 
+// customDataTypesFile is the same file at the root of an installed custom:
+// the kinds its want types file things under (bio-body's food, blood), which
+// come and go with the custom instead of being copied into the user's file.
+const customDataTypesFile = "datatypes.yaml"
+
 func init() {
-	dataTypeDefs = make(map[string]DataTypeInfo)
-	_ = yaml.Unmarshal(datatypesYAML, &dataTypeDefs)
-	loadUserDataTypes()
+	report := reloadDataTypes()
+	// A malformed file complains from init(), on any command: that is a
+	// problem somebody has to fix, and a CLI user who never starts a server
+	// would otherwise never hear about it. What was added is the server's
+	// to say, at startup (reportUserDataTypes).
+	for _, w := range report.warnings {
+		log.Printf("[WARN] %s", w)
+	}
+	lastDataTypesReport = report
 }
 
-// userDataTypes records what loadUserDataTypes found, for the server to report
-// at startup instead of from init().
+// dataTypesReport is what a build of the catalog found, for the server to
+// report at startup instead of from init().
 //
-// The load has to happen in init() — dataTypeDefs is read by anything that
+// The load has to happen in init() — the catalog is read by anything that
 // touches a thing — but init() runs in every binary that LINKS this package,
 // before main() has even seen which command was asked for. So the line
 // "[thing] 1 data type(s) added from ~/.mywant/datatypes.yaml" was printed by
 // every `mywant` invocation there is: a config get, a wants list, a shell
 // completion. It is a startup fact about a server, and a server says it at
 // startup (see reportUserDataTypes).
-//
-// A malformed file still complains from init(), on any command: that is a
-// problem somebody has to fix, and a CLI user who never starts a server would
-// otherwise never hear about it.
-var userDataTypes struct {
-	count int
-	path  string
+type dataTypesReport struct {
+	user     int
+	userPath string
+	customs  map[string]int // custom name → kinds it added
+	warnings []string
 }
 
-// reportUserDataTypes logs the overrides the embedded catalog was given, if
-// any. Called once from the server's startup.
+var lastDataTypesReport dataTypesReport
+
+// reportUserDataTypes logs what the embedded catalog was given, if anything.
+// Called once from the server's startup.
 func reportUserDataTypes() {
-	if userDataTypes.count > 0 {
-		log.Printf("[thing] %d data type(s) added from %s", userDataTypes.count, userDataTypes.path)
+	r := lastDataTypesReport
+	names := make([]string, 0, len(r.customs))
+	for n := range r.customs {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		log.Printf("[thing] %d data type(s) added by custom %s", r.customs[n], n)
+	}
+	if r.user > 0 {
+		log.Printf("[thing] %d data type(s) added from %s", r.user, r.userPath)
 	}
 }
 
-// loadUserDataTypes merges ~/.mywant/datatypes.yaml over the embedded catalog.
-// Same shape, same keys; an entry naming a type that already exists replaces
-// it, which is how a deployment recolours a kind it disagrees with rather than
-// only adding new ones. A missing file is the ordinary case and says nothing.
-func loadUserDataTypes() {
+// reloadDataTypes builds the catalog again and swaps it in: on startup, and
+// when customs are installed, updated or removed (with the want types).
+//
+// Order and who wins:
+//   - the embedded catalog;
+//   - each installed custom's datatypes.yaml, by custom name. A custom only
+//     ADDS kinds: one naming a kind already there (built in, or from a custom
+//     before it) is skipped with a warning — a plugin does not recolour the
+//     city on everybody's board;
+//   - ~/.mywant/datatypes.yaml last, over all of them: the deployment's word,
+//     which may recolour anything.
+func reloadDataTypes() dataTypesReport {
+	defs := make(map[string]DataTypeInfo)
+	_ = yaml.Unmarshal(datatypesYAML, &defs)
+	report := dataTypesReport{customs: map[string]int{}}
+
+	if reg, err := mywant.LoadCustomRegistry(); err == nil {
+		recs := append([]mywant.CustomRecord(nil), reg.Customs...)
+		sort.Slice(recs, func(i, j int) bool { return recs[i].Name < recs[j].Name })
+		for _, rec := range recs {
+			path := filepath.Join(mywant.CustomStorePath(rec.Name), customDataTypesFile)
+			extra, err := readDataTypesFile(path)
+			if err != nil {
+				report.warnings = append(report.warnings, err.Error())
+				continue
+			}
+			for _, name := range sortedDataTypeNames(extra) {
+				if _, taken := defs[name]; taken {
+					report.warnings = append(report.warnings, fmt.Sprintf("custom %s: data type %q is already defined — skipped", rec.Name, name))
+					continue
+				}
+				defs[name] = extra[name]
+				report.customs[rec.Name]++
+			}
+		}
+	}
+
 	path := thingPath(userDataTypesFile)
+	extra, err := readDataTypesFile(path)
+	if err != nil {
+		report.warnings = append(report.warnings, err.Error()+" — ignored")
+	}
+	for name, info := range extra {
+		defs[name] = info
+	}
+	report.user, report.userPath = len(extra), path
+
+	dataTypeCatalog.Store(&defs)
+	return report
+}
+
+// readDataTypesFile reads one datatypes.yaml: same shape and keys as the
+// embedded one. A missing file is the ordinary case: no kinds, no error.
+func readDataTypesFile(path string) (map[string]DataTypeInfo, error) {
 	body, err := os.ReadFile(path)
 	if err != nil {
-		return
+		return nil, nil
 	}
 	extra := map[string]DataTypeInfo{}
 	if err := yaml.Unmarshal(body, &extra); err != nil {
-		log.Printf("[WARN] %s: %v — ignored, using the built-in data types only", path, err)
-		return
+		return nil, fmt.Errorf("%s: %v", path, err)
 	}
+	delete(extra, "")
 	for name, info := range extra {
-		if name == "" {
-			continue
-		}
-		// A subtype with no catalog key of its own is filed under its own name
-		// pluralised, which is what every built-in one does and what the write
-		// path already assumes.
+		// A subtype with no catalog key of its own is filed under its own
+		// name pluralised, which is what every built-in one does and what the
+		// write path already assumes.
 		if info.Key == "" {
 			info.Key = name + "s"
+			extra[name] = info
 		}
-		dataTypeDefs[name] = info
 	}
-	userDataTypes.count, userDataTypes.path = len(extra), path
+	return extra, nil
+}
+
+func sortedDataTypeNames(m map[string]DataTypeInfo) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // ThingStore persists user-entered values to ~/.mywant/thing.yaml.
@@ -595,8 +676,9 @@ type DataTypeInfo struct {
 
 // DataTypeDefinitions returns a copy of all known data type definitions.
 func DataTypeDefinitions() map[string]DataTypeInfo {
-	out := make(map[string]DataTypeInfo, len(dataTypeDefs))
-	for k, v := range dataTypeDefs {
+	defs := dataTypes()
+	out := make(map[string]DataTypeInfo, len(defs))
+	for k, v := range defs {
 		out[k] = v
 	}
 	return out
@@ -605,7 +687,7 @@ func DataTypeDefinitions() map[string]DataTypeInfo {
 // baseTypeOf is what a subtype ultimately IS — "station" and "location" are
 // both strings, "percentage" is a number. Primitives are their own base.
 func baseTypeOf(subtype string) string {
-	info, ok := dataTypeDefs[subtype]
+	info, ok := dataTypes()[subtype]
 	if !ok {
 		return ""
 	}
@@ -651,7 +733,7 @@ func orderedInterchangeable(subtype string) []string {
 	}
 	out := []string{subtype}
 	var rest []string
-	for name, info := range dataTypeDefs {
+	for name, info := range dataTypes() {
 		if name == subtype || info.BaseType == "" {
 			continue // itself, or a primitive: a bare "string" names nothing
 		}
@@ -664,7 +746,7 @@ func orderedInterchangeable(subtype string) []string {
 }
 
 func subtypeToKey(subtype string) string {
-	if info, ok := dataTypeDefs[subtype]; ok {
+	if info, ok := dataTypes()[subtype]; ok {
 		return info.Key
 	}
 	// Default: append "s"
@@ -678,11 +760,12 @@ func subtypeToKey(subtype string) string {
 // buildKeyToType.
 func keyToSubtype(key string) string {
 	best := ""
-	for name, info := range dataTypeDefs {
+	defs := dataTypes()
+	for name, info := range defs {
 		if info.Key != key {
 			continue
 		}
-		if best == "" || (dataTypeDefs[best].BaseType == "" && info.BaseType != "") {
+		if best == "" || (defs[best].BaseType == "" && info.BaseType != "") {
 			best = name
 		}
 	}

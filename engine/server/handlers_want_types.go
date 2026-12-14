@@ -17,6 +17,9 @@ import (
 // new wants and the ones already running alike.
 func (s *Server) reloadUserCustomTypesAndSync() (loaded int, warnings []string) {
 	loaded, warnings = s.wantTypeLoader.ReloadUserCustomTypes()
+	// The kinds of thing a custom brings come and go with it too.
+	dt := reloadDataTypes()
+	warnings = append(warnings, dt.warnings...)
 	for _, def := range s.wantTypeLoader.GetAll() {
 		s.globalBuilder.StoreWantTypeDefinition(def)
 		// ...and to the wants of the type already running, or a field the new

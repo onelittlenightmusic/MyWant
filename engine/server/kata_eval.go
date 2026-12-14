@@ -205,8 +205,9 @@ func (g *thingScope) has(subtype string) bool { return len(g.BySubtype[subtype])
 // Members arrive as "catalogKey::value" (e.g. "stations::<name>"), so the catalog
 // key is mapped back to its data type name.
 func (s *Server) collectKataScopes() []thingScope {
-	keyToSubtype := make(map[string]string, len(dataTypeDefs))
-	for name, info := range dataTypeDefs {
+	defs := dataTypes()
+	keyToSubtype := make(map[string]string, len(defs))
+	for name, info := range defs {
 		// First declaration wins: several subtypes share a key (int/integer),
 		// and either name resolves the same values.
 		if _, seen := keyToSubtype[info.Key]; !seen {
@@ -671,7 +672,7 @@ func joinsOneGroup(kind string) bool {
 // thingCatalogKey maps a data type name to the thing.yaml section it is stored
 // under ("station" → "stations"), falling back to the naive plural.
 func thingCatalogKey(subtype string) string {
-	if info, ok := dataTypeDefs[subtype]; ok && info.Key != "" {
+	if info, ok := dataTypes()[subtype]; ok && info.Key != "" {
 		return info.Key
 	}
 	return subtype + "s"
