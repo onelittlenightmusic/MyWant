@@ -26,6 +26,11 @@ wantType:
       aliases: "hotel,ホテル"
       child-role: doer
       type-tone-color: "#8b7355"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I book the hotel
   finalResultField: reservation_name
 
   # When it tells of its answer, besides the standard timing "answer": cancelled: the reservation was cancelled.

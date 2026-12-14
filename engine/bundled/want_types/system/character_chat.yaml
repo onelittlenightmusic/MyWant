@@ -32,6 +32,11 @@ wantType:
       # from their cursor — it simply sits on their cell so that arriving there
       # finds something to open.
       list-visible: "false"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Leave me a message
 
   # Its answer, one kept each time it changes, so the moments below
   # can be told of.

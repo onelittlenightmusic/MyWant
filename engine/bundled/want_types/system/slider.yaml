@@ -10,6 +10,11 @@ wantType:
       aliases: "slider,スライダー"
       user-control: "true"
       type-icon: "SlidersHorizontal"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Slide me to change the value
   parameters:
   - name: target_param
     description: Name of the parent parameter to control

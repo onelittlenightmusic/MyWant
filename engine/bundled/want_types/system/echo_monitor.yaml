@@ -10,6 +10,11 @@ wantType:
     category: system
     pattern: independent
     system_type: true
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I count up until I reach the limit
 
   parameters:
     - name: limit

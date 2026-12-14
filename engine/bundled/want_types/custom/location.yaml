@@ -9,6 +9,11 @@ wantType:
     labels:
       user-control: "true"
       type-icon: MapPin
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I keep where your browser says you are
 
   parameters:
     - name: label

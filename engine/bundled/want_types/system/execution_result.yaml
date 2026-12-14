@@ -12,6 +12,11 @@ wantType:
       laya-option: "シェルのコマンドを実行する"
       aliases: "command,コマンド"
       type-tone-color: "#3a6a4f"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I keep what the command said
 
   finalResultField: stdout
 

@@ -10,6 +10,11 @@ wantType:
       aliases: "aura,オーラ"
       type-icon: "Sparkles"
       user-control: "true"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I color the ground I stand on
   parameters:
     - name: characters
       description: Character ID whose color is painted (drive-style single-target binding)

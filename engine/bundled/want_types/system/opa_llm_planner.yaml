@@ -15,6 +15,11 @@ wantType:
     version: '1.0'
     category: system
     pattern: coordinator
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I work out the steps from here to the goal
 
   parameters:
   - name: goal

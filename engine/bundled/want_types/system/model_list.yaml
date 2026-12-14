@@ -36,6 +36,11 @@ wantType:
     labels:
       aliases: "models,モデル"
       type-icon: "Bot"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I find out which models you can use
 
   parameters:
     - name: provider

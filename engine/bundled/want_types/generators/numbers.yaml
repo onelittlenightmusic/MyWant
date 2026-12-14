@@ -8,6 +8,11 @@ wantType:
     version: '1.0'
     category: mathematics
     pattern: generator
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I count out numbers, one after another
   finalResultField: current_count
   parameters:
   - name: start

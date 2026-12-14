@@ -16,6 +16,11 @@ wantType:
       # Its tile is a clock face, its hands at the time it holds — turning
       # by themselves while `now` is on (the GUI's clock surface).
       form-style: clock
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I keep a date and a time
   parameters:
   - name: default_date
     description: Initial date in YYYY-MM-DD format (empty = no date selected)

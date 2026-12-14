@@ -20,6 +20,11 @@ wantType:
     version: '1.0'
     category: system
     pattern: independent
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I keep an eye on a Claude Code session
 
   parameters:
   - name: session_id

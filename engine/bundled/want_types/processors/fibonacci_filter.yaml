@@ -21,6 +21,11 @@ wantType:
     labels:
       aliases: "fibonacci,フィボナッチ"
       type-tone-color: "#2d8a7a"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I keep the Fibonacci numbers in range
   finalResultField: filtered
   parameters:
   - name: min_value

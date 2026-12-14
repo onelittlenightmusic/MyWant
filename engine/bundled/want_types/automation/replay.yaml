@@ -23,6 +23,11 @@ wantType:
     version: '1.0'
     category: automation
     pattern: independent
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I record what you do in the browser and play it back
 
   parameters:
   - name: target_url

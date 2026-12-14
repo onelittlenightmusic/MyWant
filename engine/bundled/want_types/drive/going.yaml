@@ -15,6 +15,11 @@ wantType:
       category-icon: "Car"
       category-bg-light: "linear-gradient(160deg, #a7f3d0 0%, #93c5fd 100%)"
       category-bg-dark: "linear-gradient(160deg, #065f46 0%, #1e3a8a 100%)"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Step on me to start or stop
   parameters:
   - name: characters
     description: Character IDs this want targets

@@ -33,6 +33,11 @@ wantType:
       type-tone-color: "#8a5a3b"
       type-icon: "DoorClosed"
       list-visible: "false"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Unlock me and you can pass
 
   parameters:
     - name: locked

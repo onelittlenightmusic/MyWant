@@ -19,6 +19,11 @@ wantType:
       # filter, result_history_keep.go). Not every move.
       history-if: near_place
       history-on-change: near_place
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I keep where your browser says you are
 
   # When it tells of an answer (the engine's timings, core/result_timings.go):
   # a want chooses which it murmurs and notifies at (labels murmur / notify).

@@ -9,6 +9,11 @@ wantType:
     labels:
       aliases: "erase,オーラ消去"
       type-icon: "Eraser"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I wipe the colors off the ground around me
   parameters:
     - name: characters
       description: Character ID whose position drives the erase (drive-style single-target binding)

@@ -15,6 +15,11 @@ wantType:
       type-icon: StickyNote
       form-type: button
       form-style: book
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Jot anything down on me
   # What a want of this type does with a murmur it heard (spec.hear): what
   # it heard is written at the end of its content, a line of its own
   # (note.hear.py) — from a want on the board, or shared to it from off it.

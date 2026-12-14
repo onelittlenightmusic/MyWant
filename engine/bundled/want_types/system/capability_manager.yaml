@@ -9,6 +9,11 @@ wantType:
       awards achievements and unlocks capabilities for agents.
     pattern: coordinator
     system_type: true
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I hand out achievements when wants are done
   requires:
     - capability_management
   state:

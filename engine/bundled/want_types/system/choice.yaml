@@ -10,6 +10,11 @@ wantType:
       aliases: "choice,選択"
       user-control: "true"
       type-icon: "ListFilter"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Pick one from the list
   parameters:
   - name: default
     description: Initial selected value

@@ -25,6 +25,11 @@ wantType:
       aliases: "picture,写真,画像"
       user-control: "true"
       type-icon: "ImagePlus"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I pin a photo beside me
 
   parameters:
     - name: url

@@ -13,6 +13,11 @@ wantType:
       aliases: "heart,ハート"
       riffable: reaction
       type-icon: Heart
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Press X for hearts
   parameters:
     - name: input_button
       type: string

@@ -17,6 +17,11 @@ wantType:
     labels:
       aliases: "itinerary,旅程"
       child-role: thinker
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I plan the trip and book what it needs
 
   parameters:
   - name: goal

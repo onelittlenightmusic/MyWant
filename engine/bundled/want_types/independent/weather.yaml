@@ -17,6 +17,11 @@ wantType:
       # And it dresses for the weather: an umbrella up over it while it reads
       # rain, storm or snow, a sun while it reads sunny, nothing otherwise.
       tile-effect: weather
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I look up the weather
   finalResultField: weather_text
 
   parameters:

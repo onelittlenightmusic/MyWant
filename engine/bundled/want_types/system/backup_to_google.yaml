@@ -29,6 +29,11 @@ wantType:
       type-icon: DatabaseBackup
       # A reach out to the service it writes to.
       form-type: probe
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I back up the board to Google Drive
 
   achievedWhen:
     field: backup_status

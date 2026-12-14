@@ -13,6 +13,11 @@ wantType:
       aliases: "chime,チャイム"
       riffable: reaction
       type-icon: Bell
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Press the button and I chime
   # What a want of this type does with a murmur it heard (spec.hear).
   hearing:
     kind: act

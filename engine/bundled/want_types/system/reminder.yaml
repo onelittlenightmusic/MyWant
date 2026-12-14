@@ -21,6 +21,11 @@ wantType:
       laya-option: "決まった時刻にリマインドして知らせる"
       aliases: "reminder,リマインダー"
       type-icon: BellRing
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I remind you when it's time
   finalResultField: reaction_result
 
   # When it tells of its answer, besides the standard timing "answer": timed_out: it ran out with nobody answering.

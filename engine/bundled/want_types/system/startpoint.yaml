@@ -42,6 +42,11 @@ wantType:
       # The card carries a control the user presses, so the card can be
       # operated: Enter/A drills into it and the button joins the tab ring.
       user-control: "true"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - You start here
 
   parameters:
     - name: label

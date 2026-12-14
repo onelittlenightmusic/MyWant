@@ -24,6 +24,11 @@ wantType:
     version: '1.0'
     category: system
     pattern: coordinator
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I break your goal into smaller wants
 
   parameters:
   - name: goal_text

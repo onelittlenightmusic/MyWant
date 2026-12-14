@@ -17,6 +17,11 @@ wantType:
     labels:
       aliases: "effect,天気エフェクト"
       user-control: "true"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I show the weather on the board
 
   state:
     - name: weather_condition

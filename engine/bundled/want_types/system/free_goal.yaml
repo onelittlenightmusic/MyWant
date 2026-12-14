@@ -27,6 +27,11 @@ wantType:
       category-icon: ListChecks
       category-bg-light: "linear-gradient(160deg, #ddd6fe 0%, #bfdbfe 100%)"
       category-bg-dark: "linear-gradient(160deg, #5b21b6 0%, #1e3a8a 100%)"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Tell me what you want done, in your own words
 
   finalResultField: answer
 

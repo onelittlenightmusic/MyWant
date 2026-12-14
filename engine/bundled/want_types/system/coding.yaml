@@ -22,6 +22,11 @@ wantType:
       aliases: "coding,コーディング"
       user-control: "true"
       type-icon: "Bot"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Ask me to write some code
 
   # Its answer, one kept each time it changes, so the moments below
   # can be told of.

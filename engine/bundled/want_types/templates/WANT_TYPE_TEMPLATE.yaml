@@ -17,6 +17,17 @@ wantType:
     category: "example"                   # For grouping (travel, queue, math, etc)
     pattern: "generator"                  # Choose one: generator | processor | sink | coordinator | independent
 
+  # What a want of this type says when someone stands on it, in English
+  # (translated for each reader). One line is picked and kept until the want
+  # changes; status: lines for where it stands, else the engine's words.
+  # A <type>.voice.py beside this file says it instead.
+  voice:
+    locale: en
+    lines:
+      - "I do what this type is for"
+    # status:
+    #   waiting_user_action: ["Your turn"]
+
   # =====================================================================
   # PARAMETERS - What configuration does this want accept?
   # =====================================================================

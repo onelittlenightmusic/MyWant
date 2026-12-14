@@ -37,6 +37,11 @@ wantType:
       category-icon: "BrickWall"
       list-visible: "false"
       type-tone-color: "#7a5230"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - No way through here
 
   parameters:
     - name: _dummy

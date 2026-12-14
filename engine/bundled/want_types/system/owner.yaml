@@ -7,6 +7,11 @@ wantType:
     category: system
     pattern: independent
     system_type: true
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I say who these wants belong to
   parameters:
   - name: owner_id
     description: Unique identifier for the owner

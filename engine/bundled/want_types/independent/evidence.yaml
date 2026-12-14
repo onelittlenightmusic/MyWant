@@ -19,6 +19,11 @@ wantType:
     labels:
       aliases: "evidence,証拠"
       type-tone-color: "#4a6080"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I gather the evidence for an approval
   finalResultField: evidence
   parameters:
   - name: evidence_type

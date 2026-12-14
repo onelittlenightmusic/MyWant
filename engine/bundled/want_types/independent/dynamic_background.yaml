@@ -17,6 +17,11 @@ wantType:
     labels:
       aliases: "background,背景"
       type-icon: "Image"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I put a picture behind the board
 
   parameters:
     - name: character_id

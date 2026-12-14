@@ -16,6 +16,11 @@ wantType:
       # Without this it falls back to the travel category's plane, which is
       # indistinguishable from every other travel type at a glance.
       type-icon: UtensilsCrossed
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I book the restaurant
   finalResultField: reservation_name
 
   # When it tells of its answer, besides the standard timing "answer": cancelled: the reservation was cancelled.

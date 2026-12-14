@@ -8,6 +8,11 @@ wantType:
     version: '1.0'
     category: queue
     pattern: processor
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I take things in turn, first come first served
   finalResultField: average_wait_time
   parameters:
   - name: service_time

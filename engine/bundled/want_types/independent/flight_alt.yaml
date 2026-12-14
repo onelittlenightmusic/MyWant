@@ -18,6 +18,11 @@ wantType:
     labels:
       aliases: "flight,代替フライト"
       child-role: doer
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I find another flight if the first one falls through
   finalResultField: reservation_name
   parameters:
   - name: flight_type

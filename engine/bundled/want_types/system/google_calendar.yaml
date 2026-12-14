@@ -34,6 +34,11 @@ wantType:
       # the calendar (or off it) within that.
       default-every: 30m
       tile-readout: sync_status
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I put what's coming up on your Google Calendar
 
   achievedWhen:
     field: sync_status

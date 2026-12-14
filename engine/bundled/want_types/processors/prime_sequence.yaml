@@ -20,6 +20,11 @@ wantType:
     labels:
       aliases: "prime,素数"
       type-tone-color: "#2d8a7a"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I pick out the primes
   finalResultField: foundPrimes
   parameters:
   - name: prime

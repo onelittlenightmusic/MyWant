@@ -17,6 +17,11 @@ wantType:
       category-icon: MapPin
       category-bg-light: "linear-gradient(160deg, #bbf7d0 0%, #bfdbfe 100%)"
       category-bg-dark:  "linear-gradient(160deg, #14532d 0%, #1e3a8a 100%)"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I let you know when you get there
   # Its answer is whether it is there: one kept each time that changes, so
   # the arrivals are on its history and can be told of.
   finalResultField: inside

@@ -17,6 +17,11 @@ wantType:
     labels:
       aliases: "file,ファイル"
       type-icon: File
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I make sure the file is there
 
   finalResultField: ensure_file_phase
 

@@ -12,6 +12,11 @@ wantType:
     pattern: independent
     labels:
       user-control: "true"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I show how much Claude is left to use
 
   state:
     - name: session_usage_pct

@@ -23,6 +23,11 @@ wantType:
       aliases: "buffet,ビュッフェ"
       child-role: doer
       type-tone-color: "#c8a035"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I book the breakfast buffet
   finalResultField: reservation_name
 
   # When it tells of its answer, besides the standard timing "answer": cancelled: the reservation was cancelled.

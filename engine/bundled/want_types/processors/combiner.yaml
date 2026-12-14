@@ -19,6 +19,11 @@ wantType:
     version: '1.0'
     category: queue
     pattern: processor
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I bring several streams together into one
   finalResultField: total_processed
   parameters:
   - name: operation

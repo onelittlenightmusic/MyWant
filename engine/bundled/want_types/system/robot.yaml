@@ -23,6 +23,11 @@ wantType:
       aliases: "robot,ロボット"
       user-control: "true"
       type-icon: "Bot"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Ask me anything about the board
 
   # What a want of this type does with a murmur it heard (spec.hear).
   hearing:

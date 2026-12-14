@@ -13,6 +13,11 @@ wantType:
       aliases: "timer,タイマー"
       user-control: "true"
       type-icon: "Timer"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I set how often things run
   parameters:
   - name: default_every
     description: Initial interval value if the global parameter is not yet set

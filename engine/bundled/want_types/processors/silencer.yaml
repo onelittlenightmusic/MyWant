@@ -13,6 +13,11 @@ wantType:
     labels:
       aliases: "silencer"
       type-icon: BellOff
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I answer approvals by the policy, so you don't have to
   parameters:
   - name: policy
     description: Processing policy (e.g., 'all_true')

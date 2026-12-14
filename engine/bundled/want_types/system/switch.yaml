@@ -12,6 +12,11 @@ wantType:
       laya-option: "オンオフのスイッチを置く"
       aliases: "switch,スイッチ"
       user-control: "true"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Flip me on or off
   parameters:
   - name: label
     description: Text displayed below the switch

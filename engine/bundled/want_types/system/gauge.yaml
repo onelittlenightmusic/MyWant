@@ -15,6 +15,11 @@ wantType:
       aliases: "gauge,ゲージ"
       user-control: "true"
       type-icon: "Gauge"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I show how far along it is
 
   state:
     - name: value_pct

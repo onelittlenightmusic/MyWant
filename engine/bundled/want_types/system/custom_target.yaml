@@ -7,6 +7,11 @@ wantType:
     category: system
     pattern: independent
     system_type: true
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I run a tool for you
   parameters:
   - name: target_value
     description: Desired value or state for this target

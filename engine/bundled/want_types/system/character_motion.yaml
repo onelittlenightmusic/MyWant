@@ -34,6 +34,11 @@ wantType:
       # cursor. It sits beside the board rather than opening anything when
       # walked onto.
       list-visible: "false"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I move my character
 
   parameters:
   - name: character_id

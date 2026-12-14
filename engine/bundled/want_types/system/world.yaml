@@ -22,6 +22,11 @@ wantType:
       aliases: "world,ワールド"
       type-icon: "Milestone"
       list-visible: "false"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Open me to go to another world
 
   parameters:
     - name: world_name

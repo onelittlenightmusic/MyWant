@@ -10,6 +10,11 @@ wantType:
       aliases: "budget,予算"
       child-role: thinker
       type-icon: Wallet
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I add up what the trip costs against the budget
   finalResultField: budget_summary
 
   # When it tells of its answer, besides the standard timing "answer": exceeded: the budget went over.

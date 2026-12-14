@@ -13,6 +13,11 @@ wantType:
       aliases: "fireworks,花火"
       riffable: reaction
       type-icon: Sparkles
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Press the button for fireworks
   # What a want of this type does with a murmur it heard (spec.hear).
   hearing:
     kind: act

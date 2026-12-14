@@ -13,6 +13,11 @@ wantType:
     labels:
       aliases: "gui,画面"
       system-internal: "true"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I remember what the screen is showing
 
   parameters: []
 

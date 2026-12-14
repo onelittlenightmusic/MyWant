@@ -17,6 +17,11 @@ wantType:
     labels:
       aliases: "log,作業ログ"
       type-icon: NotebookPen
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I write down when things change
 
   parameters:
     - name: flush_interval

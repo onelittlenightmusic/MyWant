@@ -22,6 +22,11 @@ wantType:
     labels:
       aliases: "prime,素数"
       type-tone-color: "#2d8a7a"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I hand out numbers to check for primes
   finalResultField: current_number
   parameters:
   - name: start
