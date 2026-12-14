@@ -182,6 +182,9 @@ func TestDispatchThinkerRealizesDesiredDispatch(t *testing.T) {
 	if err := parent.AddBackgroundAgent(agent); err != nil {
 		t.Fatalf("Failed to start DispatchThinker: %v", err)
 	}
+	// Stopped when the test ends: left running, it went on reading the global
+	// chain builder each second while later tests set theirs (a data race).
+	t.Cleanup(func() { _ = parent.StopAllBackgroundAgents() })
 
 	// Wait for DispatchThinker to create the child want
 	deadline := time.Now().Add(5 * time.Second)
