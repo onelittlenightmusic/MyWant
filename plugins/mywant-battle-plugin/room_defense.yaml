@@ -21,6 +21,11 @@ wantType:
       relation_road: 'false'
       category-bg-light: 'linear-gradient(160deg, #fecaca 0%, #fde68a 100%)'
       category-bg-dark: 'linear-gradient(160deg, #7f1d1d 0%, #78350f 100%)'
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Enemies are coming. Keep the room safe
   parameters:
   - name: room_x
     description: The room's left edge, in board cells

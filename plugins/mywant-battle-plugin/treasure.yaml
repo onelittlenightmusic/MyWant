@@ -20,6 +20,11 @@ wantType:
       form-style: book
       category-bg-light: 'linear-gradient(160deg, #fde68a 0%, #fbcfe8 100%)'
       category-bg-dark: 'linear-gradient(160deg, #78350f 0%, #831843 100%)'
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Keep me safe from the enemies
   parameters:
   - name: max_hp
     description: How much it can take

@@ -14,6 +14,11 @@ wantType:
       aliases: "fighter,ファイター"
       type-icon: Sword
       category-icon: Gamepad2
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - I fight anything that comes near
   parameters:
   - name: character_id
     description: Whose skill it is
