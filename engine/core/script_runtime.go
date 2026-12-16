@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ScriptRuntime executes inline scripts with want state I/O.
@@ -36,6 +37,10 @@ type scriptOutput struct {
 	ShouldStop     bool           `json:"should_stop"`
 	JSONData       map[string]any `json:"json_data"`     // structured data for onFetchData JSON path extraction
 	LabelUpdates   map[string]any `json:"label_updates"` // tile-* labels the script sets (see applyLabelUpdates)
+	// WakeAt: when to be woken, once (RFC3339; "" takes it back) — its own
+	// moment, such as when what it started will be done. The scheduler keeps
+	// the time and wakes it then (Want.WakeAt): its monitor, while it runs.
+	WakeAt *string `json:"wake_at"`
 }
 
 // stateFiles is goal/current/plan state as the files a script reads:
@@ -91,6 +96,9 @@ func applyScriptOutput(want *Want, out *scriptOutput, agentLabel string) {
 	}
 	if out.Result != nil {
 		want.SetPlan("result", out.Result)
+	}
+	if out.WakeAt != nil {
+		applyWakeAt(want, *out.WakeAt, agentLabel)
 	}
 	for k, v := range out.CurrentUpdates {
 		if want.StateLabels.Is(k, LabelCurrent) {
@@ -192,4 +200,23 @@ func resolveRuntime(runtime string) ScriptRuntime {
 	default: // "shell" and anything else
 		return &shellRuntime{}
 	}
+}
+
+// applyWakeAt asks for the wake a script named (RFC3339, "" for none). A
+// script running every few seconds names the same one each time: the state
+// write that changes nothing is dropped (storeState), so it is asked once.
+func applyWakeAt(want *Want, value, agentLabel string) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		if _, ok := wakeOf(want); ok {
+			want.WakeAt(time.Time{})
+		}
+		return
+	}
+	at, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		want.StoreLog("[%s] wake_at %q is not RFC3339; ignored", agentLabel, value)
+		return
+	}
+	want.WakeAt(at)
 }

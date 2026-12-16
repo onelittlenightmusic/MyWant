@@ -1,6 +1,8 @@
 package mywant
 
 import (
+	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -132,5 +134,111 @@ func TestRestartTakesBackAPassedWake(t *testing.T) {
 	w.prepareForRestart()
 	if v, _ := w.State.Load(WakeAtState); v != future {
 		t.Fatalf("wake to come changed to %v by a restart", v)
+	}
+}
+
+// wakeMonitorSpy stands for a want's monitor on the subscription system.
+type wakeMonitorSpy struct {
+	name  string
+	woken atomic.Int32
+}
+
+func (s *wakeMonitorSpy) GetSubscriberName() string { return "wake-spy:" + s.name }
+func (s *wakeMonitorSpy) Topic() (string, string)   { return s.name, AnyTopic }
+func (s *wakeMonitorSpy) SubscriptionOwner() string { return s.name }
+func (s *wakeMonitorSpy) OnEvent(_ context.Context, ev WantEvent) EventResponse {
+	if ev.GetSourceName() != s.name {
+		return EventResponse{}
+	}
+	s.woken.Add(1)
+	return EventResponse{Handled: true}
+}
+
+// A wake come for a want running a monitor wakes the monitor, by the
+// subscription system, and is done; the want is not restarted. One not
+// running, or with no monitor, is left to be restarted.
+func TestWakeOfARunningWantWakesItsMonitor(t *testing.T) {
+	cb := NewChainBuilder(nil)
+	s := &SchedulerWant{builder: cb}
+	add := func(id string, status WantStatus) *Want {
+		w := &Want{Metadata: Metadata{ID: id, Name: id}}
+		w.Status = status
+		w.State.Store(WakeAtState, time.Now().Add(-time.Second).Format(time.RFC3339))
+		cb.wantsMu.Lock()
+		cb.wants[id] = &runtimeWant{want: w}
+		cb.wantsMu.Unlock()
+		return w
+	}
+	spy := &wakeMonitorSpy{name: "wake-running"}
+	GetGlobalSubscriptionSystem().Subscribe(EventTypeMonitorAgent, spy)
+	t.Cleanup(func() { GetGlobalSubscriptionSystem().UnsubscribeOwner("wake-running") })
+
+	running := add("wake-running", WantStatusReaching)
+	if !s.wakeRunning("wake-running", time.Now()) || spy.woken.Load() != 1 {
+		t.Fatalf("running want's monitor not woken (woken %d)", spy.woken.Load())
+	}
+	if _, ok := wakeOf(running); ok {
+		t.Fatal("the wake was not done once")
+	}
+
+	add("wake-no-monitor", WantStatusReaching)
+	if s.wakeRunning("wake-no-monitor", time.Now()) {
+		t.Fatal("a want with no monitor was taken as woken")
+	}
+	spy2 := &wakeMonitorSpy{name: "wake-failed"}
+	GetGlobalSubscriptionSystem().Subscribe(EventTypeMonitorAgent, spy2)
+	t.Cleanup(func() { GetGlobalSubscriptionSystem().UnsubscribeOwner("wake-failed") })
+	add("wake-failed", WantStatusFailed)
+	if s.wakeRunning("wake-failed", time.Now()) || spy2.woken.Load() != 0 {
+		t.Fatal("a failed want was woken instead of run again")
+	}
+}
+
+// A script's wake_at is kept to the millisecond, and "" takes it back.
+func TestScriptWakeAtIsAskedOnce(t *testing.T) {
+	w := &Want{Metadata: Metadata{ID: "want-script-wake", Name: "want-script-wake"}}
+	at := time.Now().Add(8500 * time.Millisecond)
+	applyWakeAt(w, at.Format(time.RFC3339Nano), "T")
+	got, ok := wakeOf(w)
+	if !ok || got.Sub(at).Abs() >= time.Millisecond {
+		t.Fatalf("wake %v for %v", got, at)
+	}
+	applyWakeAt(w, "", "T")
+	if _, ok := wakeOf(w); ok {
+		t.Fatal(`"" did not take the wake back`)
+	}
+}
+
+// A want labelled mywant.io/wait is woken that long after what it imports
+// changes — by its wake, not at once; one with no label at once.
+func TestWaitLabelWakesLater(t *testing.T) {
+	w := &Want{Metadata: Metadata{ID: "want-wait", Name: "want-wait", Labels: map[string]string{WaitLabel: "1s"}}}
+	spy := &wakeMonitorSpy{name: "want-wait"}
+	GetGlobalSubscriptionSystem().Subscribe(EventTypeMonitorAgent, spy)
+	t.Cleanup(func() { GetGlobalSubscriptionSystem().UnsubscribeOwner("want-wait") })
+	h := &importWakeHandler{want: w, key: "k"}
+	before := time.Now()
+	h.OnEvent(context.Background(), &GlobalStateChangeEvent{})
+	at, ok := wakeOf(w)
+	if !ok || spy.woken.Load() != 0 {
+		t.Fatalf("woken at once (%d) or no wake asked (%v)", spy.woken.Load(), ok)
+	}
+	if d := at.Sub(before); d < 999*time.Millisecond || d > 1100*time.Millisecond {
+		t.Fatalf("wake %v after the change", d)
+	}
+	// A second change close after does not put the first wait off.
+	time.Sleep(50 * time.Millisecond)
+	h.OnEvent(context.Background(), &GlobalStateChangeEvent{})
+	if again, _ := wakeOf(w); !again.Equal(at) {
+		t.Fatalf("wake moved %v → %v", at, again)
+	}
+
+	w2 := &Want{Metadata: Metadata{ID: "want-nowait", Name: "want-nowait"}}
+	spy2 := &wakeMonitorSpy{name: "want-nowait"}
+	GetGlobalSubscriptionSystem().Subscribe(EventTypeMonitorAgent, spy2)
+	t.Cleanup(func() { GetGlobalSubscriptionSystem().UnsubscribeOwner("want-nowait") })
+	(&importWakeHandler{want: w2, key: "k"}).OnEvent(context.Background(), &GlobalStateChangeEvent{})
+	if spy2.woken.Load() != 1 {
+		t.Fatal("a want with no wait was not woken at once")
 	}
 }

@@ -122,6 +122,15 @@ func (p *PollingAgent) Start(ctx context.Context, w *Want) error {
 			}
 		}
 
+		// Started on a running server — a want restarted, or added — it looks
+		// at once, not one interval later: a restart is someone waiting for
+		// what it finds. Started with the server, every monitor on the board
+		// at once, it waits for its first tick as before (a small Machine
+		// would run them all in the same second).
+		if time.Since(processStarted) > pollAtOnceAfterStart {
+			runPoll()
+		}
+
 		for {
 			select {
 			case <-p.ctx.Done():
@@ -137,6 +146,14 @@ func (p *PollingAgent) Start(ctx context.Context, w *Want) error {
 
 	return nil
 }
+
+// processStarted is when this server started: monitors started in its
+// first pollAtOnceAfterStart are the board coming up, not a want restarted.
+var processStarted = time.Now()
+
+// pollAtOnceAfterStart: how long after the server starts a new monitor
+// still waits for its first tick.
+const pollAtOnceAfterStart = 30 * time.Second
 
 // Trigger signals the agent to run its poll function immediately, without
 // waiting for the next ticker tick. Non-blocking: skipped if already pending.

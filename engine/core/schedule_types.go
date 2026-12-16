@@ -51,7 +51,38 @@ func (n *Want) WakeAt(t time.Time) {
 		n.StoreState(WakeAtState, "")
 		return
 	}
-	n.StoreState(WakeAtState, t.Format(time.RFC3339))
+	n.StoreState(WakeAtState, t.Format(wakeAtLayout))
+}
+
+// wakeAtLayout keeps a wake to the millisecond: a second's wait is a second,
+// not up to two (RFC3339 parses it back).
+const wakeAtLayout = "2006-01-02T15:04:05.000Z07:00"
+
+// WaitLabel is the label that has a want wait before it takes in a change
+// to what it imports ("1s", "500ms": a Go duration): its monitor is woken
+// that long after the change, by the scheduler, instead of at once. On the
+// want, not in its type, and the same for every type: how fast a chain
+// steps on the board is the board's to say, not each want's work.
+const WaitLabel = "mywant.io/wait"
+
+// waitBeforeWake is the want's wait (WaitLabel); 0 for none or one that does
+// not read as a duration.
+func (n *Want) waitBeforeWake() time.Duration {
+	d, err := time.ParseDuration(strings.TrimSpace(n.GetLabel(WaitLabel)))
+	if err != nil || d <= 0 {
+		return 0
+	}
+	return d
+}
+
+// wakeBy asks to be woken by t: a wake already asked for, sooner, stands
+// (changes coming close together are taken in together, the first wait
+// not put off by the next).
+func (n *Want) wakeBy(t time.Time) {
+	if had, ok := wakeOf(n); ok && !had.After(t) && had.After(time.Now()) {
+		return
+	}
+	n.WakeAt(t)
 }
 
 // wakeOf is the want's wake, if it has one.

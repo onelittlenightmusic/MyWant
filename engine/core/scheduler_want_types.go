@@ -113,6 +113,9 @@ func (s *SchedulerWant) Progress() {
 	now := time.Now()
 	for _, id := range s.book.due(now) {
 		name := s.book.name(id)
+		if s.wakeRunning(id, now) {
+			continue
+		}
 		InfoLog("[SCHEDULER] Triggering restart for Want '%s' at %s\n", name, now.Format("15:04:05"))
 		if err := s.builder.RestartWantAsked(id, RequestByWake); err != nil {
 			InfoLog("[SCHEDULER] Failed to restart Want '%s': %v\n", name, err)
@@ -275,4 +278,30 @@ func scheduleOf(want *Want) []WhenSpec {
 		}
 	}
 	return nil
+}
+
+// wakeRunning does a want's own wake, come now, by waking its monitor when it
+// is running one: the want is asked to look again, not started over — a
+// restart would take back what it is part way through (a wait it was
+// labelled with, mywant.io/wait). The wake goes on the subscription system
+// (monitor_agent), as a wake from what it imports does. False when it has no
+// monitor running, or has failed: it is restarted, as for any schedule.
+func (s *SchedulerWant) wakeRunning(id string, now time.Time) bool {
+	s.builder.wantsMu.RLock()
+	rw, ok := s.builder.wants[id]
+	s.builder.wantsMu.RUnlock()
+	if !ok || rw.want == nil || rw.want.GetStatus() == WantStatusFailed {
+		return false // a failed want is run again (want_retry.go)
+	}
+	w := rw.want
+	at, ok := wakeOf(w)
+	if !ok || at.After(now) {
+		return false // come for its when, not its wake
+	}
+	if !w.wakeMonitors() {
+		return false
+	}
+	w.WakeAt(time.Time{}) // done once
+	InfoLog("[SCHEDULER] Woke the monitor of Want '%s' at %s\n", w.Metadata.Name, now.Format("15:04:05"))
+	return true
 }

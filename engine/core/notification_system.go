@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
+	"time"
 )
 
 // paramExposeHandler handles ParameterChangeEvent from upper scope (global or parent want)
@@ -158,6 +159,12 @@ func (h *importWakeHandler) SubscriptionOwner() string { return h.want.Metadata.
 func (h *importWakeHandler) OnEvent(ctx context.Context, event WantEvent) EventResponse {
 	if _, ok := event.(*GlobalStateChangeEvent); !ok {
 		return EventResponse{}
+	}
+	// A want labelled to wait (mywant.io/wait) is woken that much later, by
+	// the scheduler (its wake), not now.
+	if d := h.want.waitBeforeWake(); d > 0 {
+		h.want.wakeBy(time.Now().Add(d))
+		return EventResponse{Handled: true}
 	}
 	h.want.TriggerMonitorAgents()
 	return EventResponse{Handled: true}

@@ -579,6 +579,20 @@ func (w *Want) TriggerMonitorAgents() {
 	w.EmitMonitorAgentEvent("")
 }
 
+// wakeMonitors wakes the want's monitors and says whether any was there to
+// be woken: the wake goes by the subscription system, as every other one.
+func (w *Want) wakeMonitors() bool {
+	event := &MonitorAgentEvent{BaseEvent: BaseEvent{
+		EventType: EventTypeMonitorAgent, SourceName: w.Metadata.Name, Timestamp: time.Now(), Priority: 5,
+	}}
+	for _, r := range w.GetSubscriptionSystem().Emit(context.Background(), event) {
+		if r.Handled {
+			return true
+		}
+	}
+	return false
+}
+
 // EmitMonitorAgentEvent wakes up the PollingAgent whose name matches agentName.
 // Pass "" to broadcast to all agents (equivalent to TriggerMonitorAgents).
 // The event is processed synchronously via the want's subscription system,
