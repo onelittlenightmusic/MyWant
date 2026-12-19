@@ -168,6 +168,21 @@ type VoiceEvent struct {
 // home now, or the type no word for it. The words are the script's.
 var WantHomeOf func(w *Want) map[string]any
 
+// WantBondOf, when set (by the server), is w's bond with a character — how
+// far they have come together (want_context.go): handed to its voice script
+// as "bond" when the line is for that character (WantVoiceFor), nil when they
+// never met. key is what of it changes the words (its stage, how long they
+// were apart, a milestone): the line is worked out again when key changes,
+// not at every count.
+var WantBondOf func(w *Want, character string) (bond map[string]any, key string)
+
+func wantBond(w *Want, character string) (map[string]any, string) {
+	if WantBondOf == nil || character == "" {
+		return nil, ""
+	}
+	return WantBondOf(w, character)
+}
+
 func wantHome(w *Want) map[string]any {
 	if WantHomeOf == nil {
 		return nil
@@ -176,7 +191,8 @@ func wantHome(w *Want) map[string]any {
 }
 
 // voiceInput is what a script is handed; ev is nil standing on the tile.
-func voiceInput(w *Want, ev *VoiceEvent) map[string]any {
+// character, when known, is whom the line is for ("bond").
+func voiceInput(w *Want, ev *VoiceEvent, character string) map[string]any {
 	entries := w.ResultHistoryEntries()
 	var last any
 	if len(entries) > 0 {
@@ -192,7 +208,15 @@ func voiceInput(w *Want, ev *VoiceEvent) map[string]any {
 		"params":      w.GetSpec().Params,
 		"event":       voiceEventInput(ev),
 		"home":        wantHome(w),
+		"bond":        bondInput(w, character),
 	}
+}
+
+func bondInput(w *Want, character string) any {
+	if b, _ := wantBond(w, character); b != nil {
+		return b
+	}
+	return nil
 }
 
 func voiceEventInput(ev *VoiceEvent) any {
@@ -370,27 +394,40 @@ var voiceCache sync.Map // want ID → voiceCacheEntry
 // WantVoice is what w says now (Say "" for nothing). script is its type's
 // voice script ("" when the type has none — see WantTypeLoader.GetVoiceScript).
 func WantVoice(ctx context.Context, w *Want, script string) VoiceLine {
+	return WantVoiceFor(ctx, w, script, "")
+}
+
+// WantVoiceFor is what w says now to character (its script handed their bond,
+// WantBondOf); "" is to no one in particular, as WantVoice.
+func WantVoiceFor(ctx context.Context, w *Want, script, character string) VoiceLine {
 	id := w.GetMetadata().ID
-	hash := voiceHash(w, script)
+	if character != "" && script != "" {
+		id += "|" + character
+	}
+	hash := voiceHash(w, script, character)
 	if e, ok := voiceCache.Load(id); ok && e.(voiceCacheEntry).hash == hash {
 		return e.(voiceCacheEntry).line
 	}
-	line := computeVoice(ctx, w, script)
+	line := computeVoice(ctx, w, script, character)
 	// Its mood kept in its state first, and the line cached against the want
 	// as it is with it — else the mood just written would be a change, and the
 	// next ask would work the same line out again.
 	noteMood(w, line.Mood)
-	voiceCache.Store(id, voiceCacheEntry{hash: voiceHash(w, script), line: line})
+	voiceCache.Store(id, voiceCacheEntry{hash: voiceHash(w, script, character), line: line})
 	return line
 }
 
 // voiceHash is what a want's line depends on: the want, its script, and — with
-// a script — its home, which changes with the time of day and the asks.
-func voiceHash(w *Want, script string) string {
+// a script — its home, which changes with the time of day and the asks, and
+// its bond with whom it speaks to (only what of it changes the words).
+func voiceHash(w *Want, script, character string) string {
 	hash := CalculateWantHash(w) + "|" + script
 	if script != "" {
 		if h, err := json.Marshal(wantHome(w)); err == nil {
 			hash += "|" + string(h)
+		}
+		if _, key := wantBond(w, character); key != "" {
+			hash += "|" + key
 		}
 	}
 	return hash
@@ -414,14 +451,14 @@ func noteMood(w *Want, mood string) {
 
 // computeVoice picks the line, and its mood: the script's "mood" when it gave
 // one the board knows, or else the line's own words (moodOf).
-func computeVoice(ctx context.Context, w *Want, script string) VoiceLine {
+func computeVoice(ctx context.Context, w *Want, script, character string) VoiceLine {
 	var lines []string
 	mood := ""
 	if script == "" {
 		lines = defaultVoiceFor(w.GetStatus(), typeVoice(w))
 	} else {
 		var said bool
-		lines, mood, _, said = scriptVoice(ctx, w, script, nil)
+		lines, mood, _, said = scriptVoice(ctx, w, script, nil, character)
 		if !said {
 			// A script that gives no "say" at all (one there only for its
 			// labels) leaves the want its default lines; "say": null is silence.
@@ -446,7 +483,7 @@ func WantGuideVoice(ctx context.Context, w *Want, script string, guide any) map[
 	if script == "" {
 		return nil
 	}
-	input, err := json.Marshal(voiceInput(w, &VoiceEvent{Kind: "guide", Guide: guide}))
+	input, err := json.Marshal(voiceInput(w, &VoiceEvent{Kind: "guide", Guide: guide}, ""))
 	if err != nil {
 		return nil
 	}
@@ -475,7 +512,7 @@ func WantNewsVoice(ctx context.Context, w *Want, script string, ev VoiceEvent) V
 	var mood string
 	var labels map[string]string
 	if script != "" {
-		lines, mood, labels, _ = scriptVoice(ctx, w, script, &ev)
+		lines, mood, labels, _ = scriptVoice(ctx, w, script, &ev, "")
 	}
 	// Nothing of its own to say about it: what any want says
 	// (want_voice_defaults.go), if anything.
@@ -494,8 +531,8 @@ func WantNewsVoice(ctx context.Context, w *Want, script string, ev VoiceEvent) V
 // the board knows, and the labels it gave its line ("labels": {"time", "place"}).
 //
 // said: whether it gave "say" at all (null included).
-func scriptVoice(ctx context.Context, w *Want, script string, ev *VoiceEvent) ([]string, string, map[string]string, bool) {
-	input, err := json.Marshal(voiceInput(w, ev))
+func scriptVoice(ctx context.Context, w *Want, script string, ev *VoiceEvent, character string) ([]string, string, map[string]string, bool) {
+	input, err := json.Marshal(voiceInput(w, ev, character))
 	if err != nil {
 		return nil, "", nil, true
 	}

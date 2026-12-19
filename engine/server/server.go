@@ -576,6 +576,12 @@ func (s *Server) Start() error {
 	go s.seedCharacterHomes()
 	// …and a want's voice script hears its asker's home (character_home.go).
 	mywant.WantHomeOf = s.wantHome
+	// …and its bond with whoever stands on it (want_context.go), the stories
+	// counted into the wants' contexts the first time.
+	mywant.WantBondOf = wantBondFor
+	if err := wantContexts.fromStories(story.root()); err != nil {
+		log.Printf("[SERVER] Warning: want contexts from stories: %v\n", err)
+	}
 
 	// The robot acting on events, not only when spoken to (off unless asked).
 	s.startRobotInitiative()

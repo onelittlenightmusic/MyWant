@@ -146,6 +146,45 @@ func TestWantVoiceScript(t *testing.T) {
 	}
 }
 
+// A line for a character is worked out with their bond (WantBondOf): handed
+// to the script, and worked out again when what of it changes the words does.
+func TestWantVoiceForBond(t *testing.T) {
+	saved, savedBond := runVoiceScript, WantBondOf
+	defer func() { runVoiceScript, WantBondOf = saved, savedBond }()
+	stage := "new"
+	WantBondOf = func(w *Want, character string) (map[string]any, string) {
+		if character != "chr-a" {
+			return nil, ""
+		}
+		return map[string]any{"character": character, "stage": stage}, stage
+	}
+	runs := 0
+	runVoiceScript = func(_ context.Context, _ string, input []byte) (map[string]any, error) {
+		runs++
+		var got map[string]any
+		_ = json.Unmarshal(input, &got)
+		if b, ok := got["bond"].(map[string]any); ok {
+			return map[string]any{"say": fmt.Sprintf("%vのあなた", b["stage"])}, nil
+		}
+		return map[string]any{"say": "こんにちは"}, nil
+	}
+	w := voiceWant(t, "bond", 1, time.Now())
+	if say := WantVoiceFor(context.Background(), w, "voice.py", "chr-a").Say; say != "newのあなた" {
+		t.Errorf("say = %q", say)
+	}
+	if say := WantVoice(context.Background(), w, "voice.py").Say; say != "こんにちは" {
+		t.Errorf("to no one: %q", say)
+	}
+	WantVoiceFor(context.Background(), w, "voice.py", "chr-a")
+	if runs != 2 {
+		t.Errorf("an unchanged bond ran the script again (runs %d)", runs)
+	}
+	stage = "friend"
+	if say := WantVoiceFor(context.Background(), w, "voice.py", "chr-a").Say; say != "friendのあなた" || runs != 3 {
+		t.Errorf("after the stage rose: %q (runs %d)", say, runs)
+	}
+}
+
 // News is said by the same script, told what happened; a type with no script,
 // or a script with nothing to say to it, leaves the news to be said plainly.
 func TestWantNewsVoice(t *testing.T) {

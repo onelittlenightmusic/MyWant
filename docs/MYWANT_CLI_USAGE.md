@@ -140,6 +140,12 @@ List, view, and manage lifecycle of wants.
 # Short version:
 ./bin/mywant w g <WANT_ID>
 
+# What a want remembers of each character: visits, looks, care, time together,
+# and the bond's stage (new → acquainted → friend → partner). Kept for good in
+# ~/.mywant/want-contexts/<want-id>.json (GET /api/v1/wants/{id}/context).
+./bin/mywant wants context <WANT_ID>
+./bin/mywant wants context <WANT_ID> -c Hero   # one bond, as the want's voice script is handed it
+
 # Create/Deploy a new want from YAML file
 ./bin/mywant wants create -f config.yaml
 # Short version:

@@ -155,6 +155,9 @@ func (r *storyRecorder) addLocked(ev ws.StoryEvent) {
 	}
 	r.judgeLocked(&ev)
 	r.pending[ev.Character] = append(r.pending[ev.Character], ev)
+	if r.dir == "" { // the server's own story, not a test's
+		wantContexts.note(ev) // and its want's bond with them (want_context.go)
+	}
 	after := r.afterEvent
 	r.afterEvent = nil
 	for _, decide := range after {
@@ -511,6 +514,11 @@ func (r *storyRecorder) flush() error {
 	if err := r.ledgerFlush(); err != nil && firstErr == nil {
 		firstErr = err
 	}
+	if r.dir == "" {
+		if err := wantContexts.flush(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
 	// Once a day (a little past midnight): the days over are digested
 	// (story_digest.go), kept for good, before old days are gzipped or let go.
 	if due := r.digestDue(); due != r.tidied {
@@ -743,6 +751,8 @@ var storyRule = intersectionRule{
 	},
 	enter: func(_ intersectionContext, w *mywant.Want, m mover) {
 		story.arrive(m.id, storyWantPlace(w))
+		// What it had found by then, for what it found while they were away.
+		wantContexts.noteExperience(w.Metadata.ID, m.id, len(w.ResultHistoryEntries()))
 		noteWantVisited(w.Metadata.ID) // importance.go: Laya reads it as visited
 	},
 	leave: func(_ intersectionContext, w *mywant.Want, m mover) { story.leave(m.id, storyWantPlace(w)) },

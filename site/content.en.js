@@ -450,6 +450,7 @@ ${shot("worlds.jpg", "The Worlds page. Press one to switch to it")}
 <h4>Wants</h4>
 <div class="code"><pre>mywant wants list                 # list them
 mywant wants get coffee-break     # look closer
+mywant wants context coffee-break # who has come to it, and how close they are
 mywant wants create -f want.yaml  # place from a file
 mywant wants delete coffee-break  # remove</pre></div>
 <h4>Server</h4>

@@ -454,6 +454,7 @@ ${shot("worlds.jpg", "画面の Worlds ページ。押すとその World に切�
 <h4>Want</h4>
 <div class="code"><pre>mywant wants list                 # 一覧
 mywant wants get coffee-break     # くわしく見る
+mywant wants context coffee-break # 誰がどれだけ会いに来たか（絆）
 mywant wants create -f want.yaml  # ファイルから置く
 mywant wants delete coffee-break  # 消す</pre></div>
 <h4>サーバー</h4>

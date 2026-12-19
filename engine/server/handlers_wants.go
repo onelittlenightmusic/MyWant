@@ -793,7 +793,9 @@ func (s *Server) getWantVoice(w http.ResponseWriter, r *http.Request) {
 	if s.wantTypeLoader != nil {
 		script = s.wantTypeLoader.GetVoiceScript(want.GetMetadata().Type)
 	}
-	line := mywant.WantVoice(r.Context(), want, script)
+	// ?character=: whom it speaks to — its script is handed their bond
+	// (want_context.go).
+	line := mywant.WantVoiceFor(r.Context(), want, script, r.URL.Query().Get("character"))
 	if line.Say == "" {
 		s.JSONResponse(w, http.StatusOK, map[string]any{"say": nil})
 		return
