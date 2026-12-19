@@ -108,6 +108,11 @@ type wantBond struct {
 	// reached between them is this visit's milestone.
 	StageAtPrevArrive string `json:"stage_at_prev_arrive,omitempty"`
 	StageAtArrive     string `json:"stage_at_arrive,omitempty"`
+	// Greetings: the words the want has for each occasion it may greet them
+	// on (want_greeting.go), made ahead by a model; GreetTried, when making
+	// one last failed, not to ask again at once.
+	Greetings  map[string]string `json:"greetings,omitempty"`
+	GreetTried map[string]string `json:"greet_tried,omitempty"`
 }
 
 type wantContext struct {
@@ -124,6 +129,9 @@ type wantContextStore struct {
 	byWant map[string]*wantContext
 	dirty  map[string]bool
 	loaded bool
+	// onLeave is told a character stepped off a want (c.mu held: it must
+	// not block, nor come back into the store).
+	onLeave func(wantID, character string)
 }
 
 var wantContexts = &wantContextStore{now: time.Now}
@@ -247,6 +255,10 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 			}
 		}
 		b.StandingSince = ""
+		// What it will greet them with next time, made while they are away.
+		if c.onLeave != nil {
+			c.onLeave(p.ID, ev.Character)
+		}
 	case ws.StoryKindWantOpen, ws.StoryKindWantExpand:
 		b.Looks++
 	case storyKindWantChange:

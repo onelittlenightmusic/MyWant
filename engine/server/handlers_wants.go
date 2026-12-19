@@ -795,12 +795,19 @@ func (s *Server) getWantVoice(w http.ResponseWriter, r *http.Request) {
 	}
 	// ?character=: whom it speaks to — its script is handed their bond
 	// (want_context.go).
-	line := mywant.WantVoiceFor(r.Context(), want, script, r.URL.Query().Get("character"))
+	character := r.URL.Query().Get("character")
+	line := mywant.WantVoiceFor(r.Context(), want, script, character)
 	if line.Say == "" {
 		s.JSONResponse(w, http.StatusOK, map[string]any{"say": nil})
 		return
 	}
-	s.JSONResponse(w, http.StatusOK, map[string]any{"say": translatedOrHeard(line.Say, lang), "mood": line.Mood})
+	say := translatedOrHeard(line.Say, lang)
+	// What it has to greet them with at this visit, made ahead
+	// (want_greeting.go), in front of its line.
+	if g := wantContexts.greeting(want.Metadata.ID, character); g != "" && character != "" {
+		say = greetingSentence(translatedOrHeard(g, lang)) + " " + say
+	}
+	s.JSONResponse(w, http.StatusOK, map[string]any{"say": say, "mood": line.Mood})
 }
 
 // getWantGuideVoice is POST /api/v1/wants/{id}/voice/guide {guide, lang}:

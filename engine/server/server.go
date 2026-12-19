@@ -582,6 +582,12 @@ func (s *Server) Start() error {
 	if err := wantContexts.fromStories(story.root()); err != nil {
 		log.Printf("[SERVER] Warning: want contexts from stories: %v\n", err)
 	}
+	// …and the word each want greets them with, made ahead (want_greeting.go).
+	greeter := newWantGreeter(s, wantContexts)
+	wantContexts.mu.Lock()
+	wantContexts.onLeave = greeter.enqueue
+	wantContexts.mu.Unlock()
+	greeter.start()
 
 	// The robot acting on events, not only when spoken to (off unless asked).
 	s.startRobotInitiative()

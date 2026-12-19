@@ -53,7 +53,7 @@ make release                                        # Build CLI only
 ```sh
 # Wants
 ./bin/mywant wants get/delete/suspend/resume <ID>
-./bin/mywant wants context <ID> [-c <character>]   # the want's bond with each character (~/.mywant/want-contexts/; voice.py gets it as "bond" via /voice?character=)
+./bin/mywant wants context <ID> [-c <character>]   # the want's bond with each character (~/.mywant/want-contexts/; voice.py gets it as "bond" via /voice?character=; the greeting for an occasion — first, stage, Nth visit, back after days, usual time — is made ahead by Apple FM, engine/server/want_greeting.go)
 
 # Recipes
 ./bin/mywant recipes list
