@@ -407,6 +407,10 @@ func (s *Server) setupRoutes() {
 	// Screenshots (replay)
 	api.HandleFunc("/screenshots/{filename}", s.serveReplayScreenshot).Methods("GET")
 
+	// The board around a character, as a picture (board_shots.go)
+	api.HandleFunc("/board-shots/{character}", s.putBoardShot).Methods("PUT")
+	api.HandleFunc("/board-shots/{character}", s.getBoardShot).Methods("GET")
+
 	// Achievements CRUD
 	achievements := api.PathPrefix("/achievements").Subrouter()
 	achievements.HandleFunc("", s.listAchievements).Methods("GET", "OPTIONS")
