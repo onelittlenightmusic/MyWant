@@ -110,17 +110,23 @@ func (n *Want) ExecuteAgents() error {
 	// The requirement → agents mapping only changes when the registry does, but
 	// this runs on every progression cycle. Resolve once per registry
 	// generation and reuse the answer in between.
+	// Two callers at once (the progression loop and a lifecycle hook) wrote this
+	// map together and the server died of "concurrent map writes"; a new map is
+	// built aside and swapped in under the lock, and readers take it under the lock.
 	generation := n.agentRegistry.Generation()
-	if n.resolvedAgents == nil || n.resolvedAgentsGen != generation {
-		n.resolvedAgents = make(map[string][]Agent, len(n.Spec.Requires))
-		n.resolvedAgentsGen = generation
+	n.resolvedAgentsMu.Lock()
+	resolved := n.resolvedAgents
+	if resolved == nil || n.resolvedAgentsGen != generation {
+		resolved = make(map[string][]Agent, len(n.Spec.Requires))
 		for _, requirement := range n.Spec.Requires {
-			n.resolvedAgents[requirement] = n.resolveRequirement(requirement)
+			resolved[requirement] = n.resolveRequirement(requirement)
 		}
+		n.resolvedAgents, n.resolvedAgentsGen = resolved, generation
 	}
+	n.resolvedAgentsMu.Unlock()
 
 	for _, requirement := range n.Spec.Requires {
-		agents := n.resolvedAgents[requirement]
+		agents := resolved[requirement]
 
 		if len(agents) == 0 {
 			n.StoreLog("⚠️ WARNING: No agents found providing requirement '%s'", requirement)

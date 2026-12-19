@@ -424,7 +424,9 @@ type Want struct {
 	fetchFromFor      *WantTypeDefinition // the definition fetchFromDefs was filtered from (a refresh swaps it — want_type_refresh.go)
 
 	// Agents resolved from Spec.Requires, valid while the registry generation
-	// they were resolved at still holds.
+	// they were resolved at still holds. ExecuteAgents runs from the progression
+	// loop and from lifecycle hooks, so the cache is read and written under its lock.
+	resolvedAgentsMu  sync.Mutex         `json:"-" yaml:"-"`
 	resolvedAgents    map[string][]Agent `json:"-" yaml:"-"`
 	resolvedAgentsGen uint64             `json:"-" yaml:"-"`
 
