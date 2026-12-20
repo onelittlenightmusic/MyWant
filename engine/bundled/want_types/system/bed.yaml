@@ -28,6 +28,34 @@ wantType:
     lines:
       - おやすみ、通知はなくなるよ
 
+  # Its answer: who is in it — kept each time someone gets in or out.
+  finalResultField: characters
+
+  timings:
+    # The standard timing "answer" says nothing itself: getting in is told by
+    # slept, getting out by nothing (the board is as before).
+    - name: answer
+      description: 誰かが入った・出たとき（ここでは知らせない）
+      icon: bed
+      murmur: false
+      notify: false
+    # Someone got in: said on its tile (bed.voice.py), not to the devices —
+    # they are going to sleep.
+    - name: slept
+      description: 誰かがベッドに入ったとき
+      icon: moon
+      onIncrease: characters
+      murmur: true
+      notify: false
+
+  # What it hears (spec.hear): what must wake whoever sleeps in it. A want
+  # it hears — a reminder or an alarm set beside it (its type, the nearest of
+  # it), or one by name, at the timings named — still pushes its notices to
+  # the devices while the board is quiet (the server's bed_quiet.go wakes).
+  hearing:
+    kind: wake
+    description: 寝ていても知らせてよい want（目覚まし、アラート）。聞いている want の通知だけは届く
+
   parameters:
     - name: _dummy
       description: Internal dummy parameter
