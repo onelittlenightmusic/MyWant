@@ -174,8 +174,9 @@ func (s *Server) bondOffer(w *mywant.Want, seed bondSeed) (offerCandidate, bool)
 		ref := name + "#" + seed.capability
 		return offerCandidate{
 			Key: seed.rule + ":cap:" + ref, Want: name, WantID: w.Metadata.ID, Type: w.Metadata.Type,
-			Text: fmt.Sprintf("「%s」で %s を調べる（%s）", name, seed.capability, why),
-			Ask:  ask, Pill: fmt.Sprintf("「%s」を調べる", name),
+			Capability: seed.capability,
+			Text:       fmt.Sprintf("「%s」で %s を調べる（%s）", name, seed.capability, why),
+			Ask:        ask, Pill: fmt.Sprintf("「%s」を調べる", name),
 			run: func(s *Server) (string, error) {
 				return s.useCapability(map[string]string{"capability": ref})
 			},

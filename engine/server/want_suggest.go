@@ -222,14 +222,26 @@ func (g *wantSuggester) make(k suggestKey, gen int, offered []string) {
 	}
 	// Not made a second before it is to be said (the model's first start
 	// is ~9 s), it is not offered.
+	// Asked through the one interface every offer has (offer_model.go:
+	// trigger stay, the want offering), its one candidate the rules chose.
+	cand := offerCandidate{Text: strings.TrimRight(sg.Fact, "。") + "。" + sg.Label, Ask: suggestPlain(sg)}
+	req := offerRequest{Trigger: triggerStay, Speaker: k.want, Person: k.character,
+		Situation: offerNow(now), Cands: []offerCandidate{cand}, Max: 1}
 	ctx, cancel := context.WithTimeout(context.Background(), suggestAfter-time.Second)
 	start := time.Now()
-	text, by, err := g.generate(ctx, suggestPrompt(role, sg.Label, sg.Fact))
+	text, by, err := g.generate(ctx, offerPrompt(req, "盤面の want「"+role+"」", characterName(k.character)))
 	cancel()
 	took := time.Since(start).Round(time.Millisecond)
 	words, good := "", false
 	if err == nil {
-		words, good = cleanSuggestion(text, sg.Fact)
+		picks, readable := parseOfferPicks(text, req.Cands, 1)
+		if readable && len(picks) == 0 {
+			log.Printf("[visitor-offer] %s → %s %s: the model offers nothing now (%v, %s)", k.want, k.character, sg.Capability, took, by)
+			return
+		}
+		if len(picks) > 0 {
+			words, good = picks[0].Words, true
+		}
 	}
 	if !good {
 		// Offered all the same, in plain words: what to offer is the
@@ -760,14 +772,6 @@ func capLabel(desc string) string {
 		r = r[:16]
 	}
 	return string(r)
-}
-
-// suggestPrompt asks for the words: the fact told, then the capability
-// asked. Not labelled (できること: …): a label was said back (2026-12-20).
-func suggestPrompt(role, label, fact string) string {
-	return fmt.Sprintf(`小さな「%s」の係が、そばにいる人にかけるセリフを1つ書いてください。
-まず「%s」ということを短く伝え、そのあと「%s？」とたずねる。
-やさしい話し言葉で、35字以内の1文か2文。セリフだけを書き、説明や記号や引用符は書かない。`, role, fact, label)
 }
 
 // suggestPlain is the words when the model gave none: the fact, then the

@@ -6,23 +6,21 @@ package server
 // could do about it — what the want it just read can look up (the type's own
 // capabilities), running it again, and what the person's story with the
 // wants gives (robot_bond_offer.go: what they go on to next, ask often now,
-// asked again, what the robot heard for them) — and asks Laya, for each,
-// whether the person would take it up, in the words of the situation and the
-// candidate ("提案: 「NakanoのWeather」を最新にする"). The likeliest, when likely
-// enough (MYWANT_ROBOT_OFFER_MIN, 0.5), it offers: 「〜しましょうか？」 with
-// はい / いいえ beside it in the chat.
+// asked again, what the robot heard for them) — those its wants let it do
+// and whose time it is (gateOffers), and has its model choose one and word
+// it, through the one interface every offer has (offer_model.go: trigger
+// news). It offers that: 「〜しましょうか？」 with はい / いいえ beside it in the
+// chat. Laya does not choose: it weighs, it does not word.
 //
-// Laya chooses only among what is offered here, and what is offered comes
-// from the board: a type or capability added (a custom) is a candidate the
-// next time, with its own description as the words Laya reads — the robot's
-// repertoire grows with the board, with no change here.
+// What is offered comes from the board: a type or capability added (a
+// custom) is a candidate the next time, with its own description as the
+// words the model reads — the robot's repertoire grows with the board.
 //
 // The reply is the person's next question (はい, お願い, いいえ…) — answered
 // here, before any model is asked (planBrief → planBriefResponse.Answered):
 // yes runs it, and what it finds may be news the robot tells and makes its
 // next offer about. Every offer is kept with the decisions; the reply is its
-// label (accept / skip — no reply is skip), so what the person takes up is
-// what the robot learns to offer.
+// label (accept / skip — no reply is skip).
 
 import (
 	"fmt"
@@ -74,6 +72,10 @@ type offerCandidate struct {
 	// The want it is about, when there is one, and its type — what a client
 	// draws its pill with (its icon, its colour).
 	WantID, Type string
+	// Capability: the want type's capability it does ("" — running it
+	// again, the way somewhere): what spec.answer and its suggest are read
+	// for (gateOffers).
+	Capability string
 	// Done is what the robot says once it is done, when the default words do
 	// not fit (a want's proposal, hear.go).
 	Done string
@@ -110,9 +112,10 @@ func (s *Server) offerCandidates(sit initiativeSituation) []offerCandidate {
 		what := strings.TrimSpace(strings.SplitN(c.def.Description, "—", 2)[0])
 		out = append(out, offerCandidate{
 			Key:  "cap:" + c.ref(),
-			Want: c.want.Metadata.Name,
-			Text: fmt.Sprintf("「%s」で、%s", c.want.Metadata.Name, firstLine(what, 60)),
-			Ask:  fmt.Sprintf("「%s」で、%s。調べましょうか？", c.want.Metadata.Name, firstLine(what, 40)),
+			Want: c.want.Metadata.Name, WantID: c.want.Metadata.ID, Type: c.want.Metadata.Type,
+			Capability: c.def.Name,
+			Text:       fmt.Sprintf("「%s」で、%s", c.want.Metadata.Name, firstLine(what, 60)),
+			Ask:        fmt.Sprintf("「%s」で、%s。調べましょうか？", c.want.Metadata.Name, firstLine(what, 40)),
 			run: func(s *Server) (string, error) {
 				return s.useCapability(map[string]string{"capability": c.ref()})
 			},
@@ -337,58 +340,36 @@ func (s *Server) boardFinders(except string) []*mywant.Want {
 // robotOffer asks Laya about each candidate and, when one is likely enough,
 // offers it. Called after the robot has told sit.Event.
 func (s *Server) robotOffer(ri *robotInitiative, sit initiativeSituation) {
-	cands := s.offerCandidates(sit)
+	now := time.Now()
+	// The candidates its want lets the robot do (spec.answer: the robot is a
+	// want), and whose time it is (their suggest).
+	cands := s.gateOffers(s.offerCandidates(sit), mywant.AnswerWant, now)
 	if len(cands) == 0 {
 		return
 	}
-	// The news as the news question reads it, and the time: an offer fits a
-	// time of day or not (offerHomes says when), and Laya weighs that.
-	// And where the person is: an offer to go somewhere fits less when they
-	// are already there.
+	// The news, the time, and where the person is: what the model weighs.
 	tiles, _ := s.robotTiles()
-	base := initiativeEventText(sit) + offerNow(time.Now()) + offerWhere(sit.PersonX, sit.PersonY, sit.HasPerson, tiles)
-	items := make([]decisionItem, len(cands))
-	for i, c := range cands {
-		items[i] = decisionItem{State: base + "提案: " + c.Text + "。",
-			Questions: map[string]decisionQuestion{offerQuestionID: offerQuestion}}
-	}
-	started := time.Now()
-	answers, by, err := ri.decider.decideMany(items)
-	if err != nil {
-		if err != errNoModel {
-			log.Printf("[offer] no decision (%v)", err)
-		}
+	situation := initiativeEventText(sit) + offerNow(now) + offerWhere(sit.PersonX, sit.PersonY, sit.HasPerson, tiles)
+	person := newestCursorCharacter()
+	picks := s.decideOffer(offerRequest{Trigger: triggerNews, Speaker: robotCharacterID, Person: person,
+		Situation: situation, Cands: cands, Max: 1})
+	if len(picks) == 0 {
 		return
 	}
-	best, bestP := -1, 0.0
-	for i, a := range answers {
-		if p := a[offerQuestionID].Probabilities["accept"]; p > bestP {
-			best, bestP = i, p
-		}
-	}
-	log.Printf("[offer] %d candidates by %s in %s; best %v at %.2f", len(cands), by,
-		time.Since(started).Round(time.Millisecond), func() string {
-			if best < 0 {
-				return "-"
-			}
-			return cands[best].Key
-		}(), bestP)
-	if best < 0 || bestP < offerMin() {
-		return
-	}
-	c := cands[best]
+	c := picks[0].Cand
+	c.Ask = picks[0].Words
 	rec := initiativeRecord{
-		ID: fmt.Sprintf("offer-%d", time.Now().UnixNano()), WantID: sit.Event.WantID,
-		At: time.Now().Format(time.RFC3339), Event: "offer", Want: c.Want,
-		State: items[best].State, Questions: items[best].Questions, By: by,
-		Answers: answers[best], Did: c.Key, Result: c.Ask, Injected: sit.Event.Injected,
+		ID: fmt.Sprintf("offer-%d", now.UnixNano()), WantID: sit.Event.WantID,
+		At: now.Format(time.RFC3339), Event: "offer", Want: c.Want,
+		State: situation, By: offerModelOf(robotCharacterID),
+		Did: c.Key, Result: c.Ask, Injected: sit.Event.Injected,
 	}
 	for _, x := range cands {
 		rec.Offered = append(rec.Offered, x.Key)
 	}
 	ri.keep(rec)
 	robotOffers.Lock()
-	robotOffers.pending = &pendingOffer{ID: rec.ID, Cand: c, At: time.Now(), Asked: c.Ask, Injected: sit.Event.Injected}
+	robotOffers.pending = &pendingOffer{ID: rec.ID, Cand: c, At: now, Asked: c.Ask, Injected: sit.Event.Injected}
 	robotOffers.Unlock()
 	// In the chat with its replies beside it, and said (sayTurnAnswer: the
 	// bubble and the conversation) — the bubble keeps it, with the replies as

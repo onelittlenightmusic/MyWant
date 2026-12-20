@@ -2,11 +2,12 @@ package server
 
 import (
 	"fmt"
-	"log"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	mywant "mywant/engine/core"
 )
 
 // What the robot would offer now, as pills in its chat when the chat is
@@ -20,13 +21,11 @@ import (
 // for anything asked — the plan, what is done, the answer in its words, the
 // wants it is about as cards. Nothing here does it.
 //
-// The candidates are the offers' own (robot_offer.go) with no news to follow:
-// the way to where the person goes (offerHomes, every part of the day) and
-// running again the wants that find things. Each is read by Laya with the
-// time and where the person is, as an offer is, after "the chat was opened";
-// the three likeliest it would take up are the pills. Without Laya, by the
-// rules: the home of this part of the day first, then the wants with news
-// lately.
+// The candidates are the offers' own with no news to follow: what the
+// person's story with the wants gives (robot_bond_offer.go) and the way to
+// where the person goes (offerHomes) — those the wants let the robot do
+// (gateOffers) — chosen and worded by its model through the one interface
+// every offer has (offer_model.go: trigger chat_open), up to suggestMaxAll.
 //
 // A pill pressed is a yes to it and a no to the others shown with it, kept as
 // the offer's replies are (robot-initiative-labels.jsonl). A pill not pressed
@@ -38,14 +37,11 @@ const (
 	// suggestMaxAll is the most worked out, and shown on any one ask.
 	suggestMaxAll = 6
 	// suggestFresh is how long the pills worked out stand for the same
-	// situation: a chat opened and closed again is not asked of Laya twice.
+	// situation: a chat opened and closed again is not asked of its model twice.
 	suggestFresh = 2 * time.Minute
 	// suggestKept is how long a pill shown can still be pressed: a widget
 	// shows what it fetched a while ago (mywant-ios MyWantWidgets).
 	suggestKept = time.Hour
-	// suggestFloor: a candidate less likely than this is not shown even to
-	// make up the chat's pills.
-	suggestFloor = 0.1
 )
 
 type robotSuggestion struct {
@@ -108,25 +104,6 @@ func (s *Server) suggestBase(now time.Time) string {
 	}
 	tiles, _ := s.robotTiles()
 	return suggestEvent + offerNow(now) + offerWhere(px, py, ok, tiles)
-}
-
-// pickLikely is the candidates to show, likeliest first: every one Laya finds
-// likely (at least min), and when those are fewer than the chat's pills
-// (want), the next likeliest to make them up — a chat opened is offered
-// something even when nothing is sure — but none below floor.
-func pickLikely(ps []float64, min, floor float64, want int) []int {
-	order := make([]int, len(ps))
-	for i := range order {
-		order[i] = i
-	}
-	sort.SliceStable(order, func(a, b int) bool { return ps[order[a]] > ps[order[b]] })
-	var out []int
-	for _, i := range order {
-		if ps[i] >= min || (len(out) < want && ps[i] >= floor) {
-			out = append(out, i)
-		}
-	}
-	return out
 }
 
 // suggestCandidates: what their story with the wants gives (robot_bond_offer.go:
@@ -245,120 +222,38 @@ func suggestView(shown []shownSuggestion, by string, max int) robotSuggestionsVi
 // pickSuggestions asks Laya about each candidate and keeps the likeliest
 // it would take up; by the rules when there is no Laya to ask.
 func (s *Server) pickSuggestions(base string, cands []offerCandidate, now time.Time) ([]shownSuggestion, string) {
+	// What the wants let the robot do, and whose time it is (gateOffers);
+	// then chosen and worded through the one interface (offer_model.go).
+	cands = s.gateOffers(cands, mywant.AnswerWant, now)
 	if len(cands) == 0 {
 		return nil, ""
 	}
 	ri := s.initiative
-	items := make([]decisionItem, len(cands))
-	for i, c := range cands {
-		items[i] = decisionItem{State: base + "提案: " + c.Text + "。",
-			Questions: map[string]decisionQuestion{offerQuestionID: offerQuestion}}
-	}
-	type scored struct {
-		i int
-		p float64
-	}
-	var picked []scored
-	by := "rules"
-	var answers []map[string]decisionAnswer
-	if ri != nil && ri.decider != nil {
-		started := time.Now()
-		a, who, err := ri.decider.decideMany(items)
-		if err == nil {
-			answers, by = a, who
-			ps := make([]float64, len(a))
-			// What the person looks at most (want_looked_at.go) leans its
-			// suggestions up a little.
-			looked := wantLookedAt(now)
-			for i, x := range a {
-				ps[i] = x[offerQuestionID].Probabilities["accept"] + lookBoost(looked[cands[i].WantID])
-			}
-			for _, i := range pickLikely(ps, offerMin(), suggestFloor, suggestMax) {
-				picked = append(picked, scored{i, ps[i]})
-			}
-			likely := 0
-			for _, x := range picked {
-				if x.p >= offerMin() {
-					likely++
-				}
-			}
-			log.Printf("[suggest] %d candidates by %s in %s; %d likely, %d shown", len(cands), who,
-				time.Since(started).Round(time.Millisecond), likely, len(picked))
-			if likely == 0 && len(a) > 0 {
-				// None likely: the nearest misses, so why none is not a guess.
-				order := make([]int, len(a))
-				for i := range order {
-					order[i] = i
-				}
-				pOf := func(i int) float64 { return a[i][offerQuestionID].Probabilities["accept"] }
-				sort.SliceStable(order, func(x, y int) bool { return pOf(order[x]) > pOf(order[y]) })
-				var near []string
-				for _, i := range order[:min(3, len(order))] {
-					near = append(near, fmt.Sprintf("%s=%.2f", cands[i].Key, pOf(i)))
-				}
-				log.Printf("[suggest] none at %.2f or more; likeliest: %s; asked as: %s", offerMin(),
-					strings.Join(near, ", "), strings.SplitN(items[0].State, "提案:", 2)[0])
-			}
-		} else if err != errNoModel {
-			log.Printf("[suggest] no decision (%v); by the rules", err)
-		}
-	}
-	if answers == nil {
-		for _, i := range suggestByRules(cands, now) {
-			picked = append(picked, scored{i, 0})
-		}
-		// What the person looks at most first, the rules' order otherwise.
-		looked := wantLookedAt(now)
-		sort.SliceStable(picked, func(x, y int) bool {
-			return looked[cands[picked[x].i].WantID] > looked[cands[picked[y].i].WantID]
-		})
-	}
-	if len(picked) > suggestMaxAll {
-		picked = picked[:suggestMaxAll]
-	}
+	by := offerModelOf(robotCharacterID)
+	picks := s.decideOffer(offerRequest{Trigger: triggerChatOpen, Speaker: robotCharacterID,
+		Person: newestCursorCharacter(), Situation: base, Cands: cands, Max: suggestMaxAll})
 	var shown []shownSuggestion
 	batch := fmt.Sprintf("suggest-%d", now.UnixNano())
-	for _, x := range picked {
-		c := cands[x.i]
+	for i, pk := range picks {
+		c := pk.Cand
+		c.Ask = pk.Words
 		pill := c.Pill
 		if pill == "" {
 			pill = strings.TrimSuffix(c.Ask, "？")
 		}
 		rec := initiativeRecord{
-			ID: fmt.Sprintf("%s-%d", batch, x.i), At: now.Format(time.RFC3339),
-			Event: "suggest", Want: c.Want, State: items[x.i].State, Questions: items[x.i].Questions,
-			By: by, Did: c.Key, Result: pill,
-		}
-		if answers != nil {
-			rec.Answers = answers[x.i]
+			ID: fmt.Sprintf("%s-%d", batch, i), At: now.Format(time.RFC3339),
+			Event: "suggest", Want: c.Want, State: base, By: by, Did: c.Key, Result: pill,
 		}
 		if ri != nil {
 			ri.keep(rec)
 		}
 		shown = append(shown, shownSuggestion{
-			robotSuggestion: robotSuggestion{ID: rec.ID, Pill: pill, Ask: c.Ask, P: x.p, WantID: c.WantID, Type: c.Type},
+			robotSuggestion: robotSuggestion{ID: rec.ID, Pill: pill, Ask: c.Ask, WantID: c.WantID, Type: c.Type},
 			cand:            c, batch: batch, at: now,
 		})
 	}
 	return shown, by
-}
-
-// suggestByRules orders the candidates without Laya: the home of this part
-// of the day, then the wants that find things as offerFinders ranked them
-// (news lately first). Homes of other parts of the day are left out.
-func suggestByRules(cands []offerCandidate, now time.Time) []int {
-	part := "home:" + dayPart(now) + ":"
-	var homes, rest []int
-	for i, c := range cands {
-		switch {
-		case strings.HasPrefix(c.Key, part):
-			homes = append(homes, i)
-		case strings.HasPrefix(c.Key, "home:"):
-		default:
-			rest = append(rest, i)
-		}
-	}
-	return append(homes, rest...)
 }
 
 // takeSuggestion notes the pill pressed — a yes to it and a no to the rest

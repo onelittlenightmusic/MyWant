@@ -5,18 +5,16 @@ package server
 //
 // What it may offer is the rule's (robot_bond_offer.go): the person's story
 // with the wants — what they go on to next, ask often now, asked again — and
-// what the character heard and is asked to do. Whether to say one, which,
-// and how, is the character's model's: its mind (an ACP agent such as Claude
-// Code), or Apple FM for a character labelled speaks-with: apple-fm. Laya is
-// the robot's; a character speaks for itself.
+// what the character heard and is asked to do; and only what the wants let
+// it (gateOffers). Which, and in what words, is its model's, through the one
+// interface every offer has (offer_model.go): its mind (an ACP agent such as
+// Claude Code), or Apple FM for a character labelled speaks-with: apple-fm.
 //
 //   - asked: each message said to a mind carries the offers for the one who
 //     said it (types.MindBondContext), for it to take up if they fit;
-//   - unasked: a person beside the character for characterOfferAfter is
-//     offered one, once a meeting — a mind gets a turn of its own
-//     (types.MindNudge) and may answer なし; Apple FM words one, said over
-//     the character with はい / いいえ in its chat (types.MindAsk), and a yes
-//     does it.
+//   - unasked (trigger beside): a person beside the character for
+//     characterOfferAfter is offered one, once a meeting — said over it with
+//     はい / いいえ in its chat (types.MindAsk), and a yes done by the server.
 //
 //	GET /api/v1/characters/{id}/offers[?for=<person>] → {for, offers: [{key, want, text, ask}]}
 //
@@ -27,10 +25,10 @@ package server
 import (
 	"context"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -79,7 +77,8 @@ func characterSpeaker(c mywant.Character) string {
 
 // offersText: the offers for person from teller, as lines a model reads.
 func (s *Server) offersText(person, teller string) string {
-	cands := s.bondOffers(person, teller, "", "", time.Now())
+	now := time.Now()
+	cands := s.gateOffers(s.bondOffers(person, teller, "", "", now), mywant.AnswerWant, now)
 	if len(cands) == 0 {
 		return ""
 	}
@@ -110,7 +109,8 @@ func (s *Server) getCharacterOffers(w http.ResponseWriter, r *http.Request) {
 		person = newestCursorCharacter()
 	}
 	offers := []map[string]string{}
-	for _, c := range s.bondOffers(person, id, "", "", time.Now()) {
+	now := time.Now()
+	for _, c := range s.gateOffers(s.bondOffers(person, id, "", "", now), mywant.AnswerWant, now) {
 		offers = append(offers, map[string]string{"key": c.Key, "want": c.Want, "text": c.Text, "ask": c.Ask})
 	}
 	s.JSONResponse(w, http.StatusOK, map[string]any{"for": person, "offers": offers})
@@ -198,82 +198,37 @@ func (s *Server) characterOffersStep(now time.Time) {
 	}
 }
 
-// characterOffer: character c offers person p one thing, in its own model's
-// words — or nothing.
+// characterOffer: character c offers person p one thing, chosen and worded
+// by its model (decideOffer), or nothing; said over it with はい / いいえ in its
+// chat, and a yes done by the server — whichever model it speaks with.
 func (s *Server) characterOffer(c, p, speaker string) {
-	cands := s.bondOffers(p, c, "", "", time.Now())
-	if len(cands) == 0 {
+	now := time.Now()
+	cands := s.gateOffers(s.bondOffers(p, c, "", "", now), mywant.AnswerWant, now)
+	picks := s.decideOffer(offerRequest{Trigger: triggerBeside, Speaker: c, Person: p,
+		Situation: offerNow(now), Cands: cands, Max: 1})
+	if len(picks) == 0 {
 		return
-	}
-	if len(cands) > characterOffersMax {
-		cands = cands[:characterOffersMax]
 	}
 	mouth := s.findWantByIDOrName(characterChatWantName(c))
 	if mouth == nil {
 		return
 	}
-	var list strings.Builder
-	for i, x := range cands {
-		fmt.Fprintf(&list, "\n%d. %s", i+1, x.Text)
-	}
-	switch speaker {
-	case "mind":
-		types.MindNudge(mouth, c, fmt.Sprintf("（きっかけ）%s（%s）が、あなたのそばに%d秒います。"+
-			"その人とのこれまでから規則で選んだ、勧めの候補です:%s\n"+
-			"今合うものが1つあれば、%s に短く一言（30字以内の問いかけ）で勧めてください。はいと言われたら、それをしてください。"+
-			"どれも合わなければ「%s」とだけ答えてください。",
-			characterName(p), p, int(characterOfferAfter.Seconds()), list.String(), characterName(p), types.MindQuiet))
-	case speaksWithAppleFM:
-		s.appleFMOffer(mouth, c, p, cands, list.String())
-	}
-}
-
-var offerChoice = regexp.MustCompile(`^\s*(\d+)\s*[:：.．、)]\s*(.+)$`)
-
-// appleFMOffer: Apple FM chooses one (or none) and words it; it is said over
-// the character and asked in its chat, and a yes does it.
-func (s *Server) appleFMOffer(mouth *mywant.Want, c, p string, cands []offerCandidate, list string) {
-	prompt := fmt.Sprintf("あなたは盤面のキャラクター「%s」です。隣に「%s」がいます。"+
-		"次の候補から、今言うと役に立つものを1つ選び、「番号: 一言」の形で答えてください。一言は30字以内の問いかけです。"+
-		"どれも合わなければ「%s」とだけ答えてください。\n候補:%s",
-		characterName(c), characterName(p), types.MindQuiet, list)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	text, _, err := generateText(ctx, prompt, false, 20*time.Second)
-	cancel()
-	pick, line := 0, ""
-	switch text = strings.TrimSpace(text); {
-	case err != nil || text == "":
-		// No model now: the first, in its plain words.
-		line = cands[0].Ask
-	case strings.HasPrefix(text, types.MindQuiet):
-		return
-	default:
-		m := offerChoice.FindStringSubmatch(strings.SplitN(text, "\n", 2)[0])
-		if m == nil {
-			line = cands[0].Ask
-			break
-		}
-		n, _ := strconv.Atoi(m[1])
-		if n < 1 || n > len(cands) {
-			return
-		}
-		pick, line = n-1, strings.TrimSpace(m[2])
-	}
-	cand := cands[pick]
-	recordSpeech(c, line, "offer")
-	s.appendToCharacterChat(c, line)
-	ctx, cancel = context.WithTimeout(context.Background(), 10*time.Minute)
+	pick := picks[0]
+	recordSpeech(c, pick.Words, "offer")
+	s.appendToCharacterChat(c, pick.Words)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	chosen, ok := types.MindAsk(ctx, mouth, line, []types.MindOption{
+	chosen, ok := types.MindAsk(ctx, mouth, pick.Words, []types.MindOption{
 		{ID: "yes", Name: "はい", Kind: "allow_once"},
 		{ID: "no", Name: "いいえ", Kind: "reject_once"},
 	})
 	mywant.StoreStateMulti(mouth, map[string]any{"mind_status": "idle"})
-	if !ok || chosen != "yes" || cand.run == nil {
+	log.Printf("[offer] beside %s → %s: %s (%v)", c, p, pick.Cand.Key, chosen)
+	if !ok || chosen != "yes" || pick.Cand.run == nil {
 		return
 	}
-	said := cand.Done
-	if _, err := cand.run(s); err != nil {
+	said := pick.Cand.Done
+	if _, err := pick.Cand.run(s); err != nil {
 		said = "うまくいかなかった…"
 	} else if said == "" {
 		said = "わかった、やってみるね"
@@ -281,3 +236,6 @@ func (s *Server) appleFMOffer(mouth *mywant.Want, c, p string, cands []offerCand
 	recordSpeech(c, said, "offer")
 	s.appendToCharacterChat(c, said)
 }
+
+// offerChoice reads one line of a model's answer: "番号: 一言".
+var offerChoice = regexp.MustCompile(`^\s*(\d+)\s*[:：.．、)]\s*(.+)$`)

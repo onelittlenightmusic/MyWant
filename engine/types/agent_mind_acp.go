@@ -85,21 +85,32 @@ var MindBondContext func(self, person string) string
 // it was not asked (MindNudge): not put in its chat.
 const MindQuiet = "なし"
 
-// MindNudge gives a character's mind a turn nobody asked for — a person has
-// stayed beside it (server/character_offer.go) — the text its prompt; its
-// answer is said as any other, unless it is MindQuiet. False when the mind
-// is busy or the character has none that is an ACP agent.
-func MindNudge(mouth *Want, self, text string) bool {
+// MindReply gives a character's mind a turn nobody asked for, on text, and
+// gives back what it answered (MindQuiet too) — not said in its chat: the
+// caller (an offer, server/offer_model.go) reads it. False when the mind is busy, has none
+// that is an ACP agent, or does not answer within wait.
+func MindReply(mouth *Want, self, text string, wait time.Duration) (string, bool) {
 	c, ok := GetCharacter(self)
 	if !ok || c.Mind == nil || mouth == nil {
-		return false
+		return "", false
 	}
 	def, ok := acpCommands.Load(c.Mind.Agent)
 	if !ok || acpBusy(mouth.Metadata.ID) {
-		return false
+		return "", false
 	}
-	acpStart(mouth, def.(string), self, text)
-	return true
+	command, cwd, mode := acpMindParams(self, def.(string))
+	acpSetBusy(mouth.Metadata.ID, true)
+	got := make(chan string, 1)
+	go func() {
+		defer acpSetBusy(mouth.Metadata.ID, false)
+		got <- acpTurnTo(mouth, command, cwd, mode, self, text, nil)
+	}()
+	select {
+	case a := <-got:
+		return a, a != ""
+	case <-time.After(wait):
+		return "", false
+	}
 }
 
 // acpSeen: the mouths this process has looked at — a turn their state says is
@@ -169,9 +180,20 @@ func acpMindStep(want *Want, defaultCommand string) {
 	acpStart(want, defaultCommand, self, text)
 }
 
-// acpStart runs one turn of the character's mind on text, in the background.
+// acpStart runs one turn of the character's mind on text, in the background,
+// its answer said in the chat.
 func acpStart(want *Want, defaultCommand, self, text string) {
-	// What the character's mind was made with.
+	command, cwd, mode := acpMindParams(self, defaultCommand)
+	acpSetBusy(want.Metadata.ID, true)
+	go func() {
+		defer acpSetBusy(want.Metadata.ID, false)
+		acpTurn(want, command, cwd, mode, self, text)
+	}()
+}
+
+// acpMindParams: the command, directory and mode the character's mind was
+// made with, else the defaults.
+func acpMindParams(self, defaultCommand string) (command, cwd, mode string) {
 	var params map[string]any
 	if c, ok := GetCharacter(self); ok && c.Mind != nil {
 		params = c.Mind.Params
@@ -183,14 +205,7 @@ func acpStart(want *Want, defaultCommand, self, text string) {
 		return def
 	}
 	home, _ := os.UserHomeDir()
-	command := str("command", defaultCommand)
-	cwd := expandHome(str("cwd", home), home)
-	mode := str("mode", "default")
-	acpSetBusy(want.Metadata.ID, true)
-	go func() {
-		defer acpSetBusy(want.Metadata.ID, false)
-		acpTurn(want, command, cwd, mode, self, text)
-	}()
+	return str("command", defaultCommand), expandHome(str("cwd", home), home), str("mode", "default")
 }
 
 func expandHome(p, home string) string {
@@ -341,11 +356,16 @@ func acpDrop(wantID string) {
 
 // acpTurn: one message to the agent and its answer back in the chat.
 func acpTurn(want *Want, command, cwd, mode, self, text string) {
+	acpTurnTo(want, command, cwd, mode, self, text, func(answer string) { acpSay(want, self, answer) })
+}
+
+// acpTurnTo: one turn, its answer handed to say (nil: only given back).
+func acpTurnTo(want *Want, command, cwd, mode, self, text string, say func(string)) string {
 	StoreStateMulti(want, map[string]any{"mind_status": ws_thinking, "mind_doing": "", "last_error": ""})
 	s, err := acpSessionFor(want, command, cwd, mode, self)
 	if err != nil {
 		acpFail(want, err)
-		return
+		return ""
 	}
 	if !s.told {
 		s.told = true
@@ -357,16 +377,15 @@ func acpTurn(want *Want, command, cwd, mode, self, text string) {
 	if _, err := s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: []acp.ContentBlock{acp.TextBlock(text)}}); err != nil {
 		acpDrop(want.Metadata.ID)
 		acpFail(want, fmt.Errorf("prompt: %w", err))
-		return
+		return ""
 	}
 	answer := strings.TrimSpace(s.client.answer())
-	if answer == MindQuiet {
-		answer = ""
-	}
-	if answer != "" {
-		acpSay(want, self, answer)
+	// MindQuiet: nothing said — but given back as it is, read by the caller.
+	if answer != "" && answer != MindQuiet && say != nil {
+		say(answer)
 	}
 	StoreStateMulti(want, map[string]any{"mind_status": ws_idle, "mind_doing": ""})
+	return answer
 }
 
 // acpPreamble tells a session who it is on the board and how it moves there:
@@ -388,7 +407,7 @@ func acpPreamble(self string) string {
 		"board_point はロボットを歩かせる道具なので、自分が行くのには使わないでください。"+
 		"メッセージの後に「（絆から勧められること）」があれば、その人とあなたがこれまでにしてきたことから規則で選んだものです。"+
 		"場面に合うときだけ、一言で勧めてかまいません（`mywant characters offers %[2]s --for <相手のID>` でも読めます）。"+
-		"「（きっかけ）」で始まるメッセージは、人ではなく盤面からの合図です。言うことがなければ「"+MindQuiet+"」とだけ答えてください（何も言わずに済みます）。"+
+		"「あなたは…。…に勧めるか決めます。」で始まるメッセージは、人ではなく盤面からの問いです。書いてある「答え方」のとおりに答えるだけにして、何も実行しないでください（勧めた言葉は盤面が言い、はいなら盤面がします）。"+
 		"返事は短く。", name, self)
 }
 

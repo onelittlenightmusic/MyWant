@@ -96,12 +96,3 @@ func characterLooks(ch string, now time.Time, days int) map[string]wantLook {
 	}
 	return out
 }
-
-// lookBoost is how much a want looked at adds to the likelihood Laya gives a
-// suggestion about it: up to 0.15, nearer it the more it is looked at.
-func lookBoost(score float64) float64 {
-	if score <= 0 {
-		return 0
-	}
-	return 0.15 * score / (score + 10)
-}
