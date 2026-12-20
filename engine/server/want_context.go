@@ -107,7 +107,7 @@ var wantBondRules = map[string]string{
 	"named":         "この want に名前を付けた（want.change name、?by= で本人が変えたとき）",
 	"first_answer":  "頼んだことに、この want が初めて答えた（act.done action=existing の最初の1回）",
 	"reask":         "答えたあと、ほぼ同じことを聞き直された（turn.outcome reask）。同じことに答えて、そこへ行ってもらえたら消す",
-	"asked_often":   "同じことを3回以上聞かれた（turn.outcome の plan.capability）。30日聞かれなければ消す。聞かれた言葉は残さない",
+	"asked_often":   "同じことを3回以上聞かれた（turn.outcome の plan.capability。ロボットには、使いに出された能力 robot.tool も）。30日聞かれなければ消す。聞かれた言葉は残さない",
 	"told":          "来ていないあいだに、この want のことでキャラクターが知らせた（character.timing notify）。次に来たら言って消す。24時間で消す",
 	"preference":    "同じ設定を同じ値に3回以上した（want.change）。違う値にしたら数え直す",
 	"suggest_quiet": "長居したときにすすめたことに、続けて反応がなかった回数（数えるだけ。控えるのは今は止めている：want_suggest.go の suggestQuiet）。反応が1回あれば0に戻す",
@@ -296,7 +296,7 @@ func wantContextPlace(ev ws.StoryEvent) *ws.StoryPlace {
 		p = ev.To
 	case ws.StoryKindWantLeave:
 		p = ev.From
-	case ws.StoryKindActDone, storyKindCharacterTiming:
+	case ws.StoryKindActDone, storyKindCharacterTiming, storyKindRobotTool:
 		p = ev.To
 	case ws.StoryKindTurnOutcome:
 		// The want the answer showed.
@@ -347,7 +347,7 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 			}
 		}
 		return
-	case ws.StoryKindActDone, ws.StoryKindTurnOutcome:
+	case ws.StoryKindActDone, ws.StoryKindTurnOutcome, storyKindRobotTool:
 		// Asked from afar: not being with it.
 		if c.keepLocked(b, ev, stamp) {
 			c.dirty[p.ID] = true
@@ -484,6 +484,10 @@ func (c *wantContextStore) keepLocked(b *wantBond, ev ws.StoryEvent, stamp strin
 	if ev.Kind == ws.StoryKindTurnOutcome {
 		capability = d["plan.capability"]
 	}
+	// The robot sent to it (robot.tool): its capability as want#name.
+	if i := strings.LastIndex(capability, "#"); i >= 0 {
+		capability = capability[i+1:]
+	}
 	if capability == "" {
 		capability = "-"
 	}
@@ -494,7 +498,7 @@ func (c *wantContextStore) keepLocked(b *wantBond, ev ws.StoryEvent, stamp strin
 		return b.addMoment("first_answer", stamp, map[string]string{"capability": d["capability"]})
 	}
 	changed := false
-	if ev.Kind == ws.StoryKindTurnOutcome {
+	if ev.Kind == ws.StoryKindTurnOutcome || ev.Kind == storyKindRobotTool {
 		if b.Asked == nil {
 			b.Asked = map[string]*wantBondTally{}
 		}

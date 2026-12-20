@@ -129,14 +129,13 @@ func pickLikely(ps []float64, min, floor float64, want int) []int {
 	return out
 }
 
-// suggestCandidates: running again the wants that find things, and the way
-// to where the person goes in place of the same want's plain restart.
+// suggestCandidates: what their story with the wants gives (robot_bond_offer.go:
+// what comes next after the want they were on, what they ask often now,
+// what they asked again, what the robot heard for them), and the way to
+// where the person goes — not any want busy lately.
 func (s *Server) suggestCandidates(now time.Time) []offerCandidate {
-	var out []offerCandidate
-	for _, w := range s.offerFinders("") {
-		out = append(out, s.offerRestart(w, false))
-	}
-	return withHomes(out, s.offerHomes(newestCursorCharacter(), now))
+	who := newestCursorCharacter()
+	return withHomes(s.bondOffers(who, "", "", now), s.offerHomes(who, now))
 }
 
 // robotSuggestionsNow is the pills for now, worked out again only when the

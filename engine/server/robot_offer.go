@@ -3,9 +3,10 @@ package server
 // The robot offering what it can do next.
 //
 // After it tells the person something (report), the robot looks at what it
-// could do about it — its capabilities on the board: what the want it just
-// read can look up (the type's own capabilities), and running again the other
-// wants that find things (every want can restart) — and asks Laya, for each,
+// could do about it — what the want it just read can look up (the type's own
+// capabilities), running it again, and what the person's story with the
+// wants gives (robot_bond_offer.go: what they go on to next, ask often now,
+// asked again, what the robot heard for them) — and asks Laya, for each,
 // whether the person would take it up, in the words of the situation and the
 // candidate ("提案: 「NakanoのWeather」を最新にする"). The likeliest, when likely
 // enough (MYWANT_ROBOT_OFFER_MIN, 0.5), it offers: 「〜しましょうか？」 with
@@ -121,21 +122,15 @@ func (s *Server) offerCandidates(sit initiativeSituation) []offerCandidate {
 	if w := s.findWantByIDOrName(sit.Event.WantID); w != nil {
 		out = append(out, s.offerRestart(w, true))
 	}
-	// Running again the other wants that find things — only those the news is
-	// about too: one that hears the want that told it, or that it hears. Any
-	// want that was busy lately, offered after any news, was nothing the
-	// person wanted (「XXXも最新にしましょうか？」 after a train's delay).
-	if src := s.findWantByIDOrName(sit.Event.WantID); src != nil {
-		for _, w := range s.offerFinders(sit.Event.WantID) {
-			if hearsEachOther(src, w) {
-				out = append(out, s.offerRestart(w, false))
-			}
-		}
-	}
+	// What their story with the wants gives (robot_bond_offer.go): what comes
+	// next after this want, what they ask often now, what they asked again,
+	// what the robot heard for them — not any want busy lately.
+	who := newestCursorCharacter()
+	out = append(out, s.bondOffers(who, sit.Event.WantID, sit.Event.WantID, time.Now())...)
 	// Where the person goes at this time of day (character_home.go): a want
 	// there, or one already there run again. In place of the same want's plain
 	// restart, so the two are not weighed against each other.
-	return withHomes(out, s.offerHomes(newestCursorCharacter(), time.Now()))
+	return withHomes(out, s.offerHomes(who, time.Now()))
 }
 
 // withHomes adds the home candidates, each in place of its want's plain
@@ -509,22 +504,4 @@ func robotOfferExpire(now time.Time) bool {
 		Gold: map[string]string{offerQuestionID: "skip"}, Reason: "no reply to the offer",
 	})
 	return true
-}
-
-// hearsEachOther: a or b listens for the other (its spec.hear names the
-// other's type or name) — what the news of one is about to the other.
-func hearsEachOther(a, b *mywant.Want) bool {
-	hears := func(h, of *mywant.Want) bool {
-		spec := h.GetSpec()
-		if spec == nil {
-			return false
-		}
-		for _, e := range spec.Hear {
-			if e.Type == of.Metadata.Type || e.Type == of.Metadata.Name {
-				return true
-			}
-		}
-		return false
-	}
-	return hears(a, b) || hears(b, a)
 }
