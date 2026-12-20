@@ -28,6 +28,9 @@ wantType:
       type-icon: Mailbox
       default-every: 10m
       tile-readout: count
+      # Its tile is a post box (guiex forms/surfaces/mailbox): the flag up while
+      # anything is unread, letters spilling over when it has piled up.
+      form-style: mailbox
   # What it says when someone stands on it (see want-type-spec: voice): a
   # line a voice says in 5 seconds.
   voice:
