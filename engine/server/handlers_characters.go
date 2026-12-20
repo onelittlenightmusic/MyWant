@@ -774,6 +774,13 @@ func (s *Server) setCharacterMind(w http.ResponseWriter, r *http.Request) {
 	}
 	var mind *mywant.CharacterMind
 	if agent := strings.TrimSpace(body.Agent); agent != "" {
+		// One acting as a robot is answered the robot's way (robot_body.go): a
+		// mind given to it would answer nothing, only make it ask before it
+		// changes a want. Taken away, it may be.
+		if c, _ := mywant.GetCharacter(id); id != robotCharacterID && c != nil && mywant.IsRobotCharacter(*c) {
+			s.JSONError(w, r, http.StatusBadRequest, "acts as a robot", "it is answered as the robot is (its label robot=true); take that label off to give it a mind")
+			return
+		}
 		if !s.isMindAgent(agent) {
 			s.JSONError(w, r, http.StatusBadRequest, "not a mind", agent+" is no capability labelled mind (mywant characters minds)")
 			return
@@ -829,7 +836,7 @@ func (s *Server) getCharacterMind(w http.ResponseWriter, r *http.Request) {
 	}
 	// One that acts as a robot (labelled robot, made with the device's Apple
 	// FM): answered by the robot's own way on the device (robot_body.go).
-	if c.Mind == nil && mywant.IsRobotCharacter(*c) {
+	if mywant.IsRobotCharacter(*c) {
 		s.JSONResponse(w, http.StatusOK, map[string]any{"agent": robotBodyMind, "default": true})
 		return
 	}
