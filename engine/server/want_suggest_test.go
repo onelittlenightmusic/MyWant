@@ -119,10 +119,10 @@ func TestSuggesterFlow(t *testing.T) {
 	if b.SuggestUnanswered != 1 || b.SuggestQuietUntil != "" {
 		t.Fatalf("unanswered: %d %q", b.SuggestUnanswered, b.SuggestQuietUntil)
 	}
-	// A second time unanswered in a row: quiet for a day.
+	// Unanswered again: counted, held back by nothing (suggestQuiet off).
 	store.suggestOutcome("want-1", "chr-a", false, time.Now())
-	if !store.suggestQuiet("want-1", "chr-a", time.Now()) {
-		t.Fatal("not quiet after two")
+	if store.suggestQuiet("want-1", "chr-a", time.Now()) {
+		t.Fatal("held back with suggestQuiet off")
 	}
 }
 

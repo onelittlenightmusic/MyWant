@@ -103,15 +103,15 @@ const (
 // wantBondRules: what is kept of a bond besides its counts, and why — the
 // rule a moment or an unanswered question names.
 var wantBondRules = map[string]string{
-	"made":         "ロボットに頼んで、この want を作った（act.done action=new）",
-	"named":        "この want に名前を付けた（want.change name、?by= で本人が変えたとき）",
-	"first_answer": "頼んだことに、この want が初めて答えた（act.done action=existing の最初の1回）",
-	"reask":        "答えたあと、ほぼ同じことを聞き直された（turn.outcome reask）。同じことに答えて、そこへ行ってもらえたら消す",
-	"asked_often":  "同じことを3回以上聞かれた（turn.outcome の plan.capability）。30日聞かれなければ消す。聞かれた言葉は残さない",
-	"told":         "来ていないあいだに、この want のことでキャラクターが知らせた（character.timing notify）。次に来たら言って消す。24時間で消す",
-	"preference":   "同じ設定を同じ値に3回以上した（want.change）。違う値にしたら数え直す",
-	"suggest_quiet": "長居したときにすすめたことに、続けて2回反応がなかった（1日控える。3回なら7日）。反応が1回あれば元に戻す（want_suggest.go）",
-	"usual_next":   "この want のあと10分以内に同じ want へ行ったことが5回以上ある。30日行かなければ消す",
+	"made":          "ロボットに頼んで、この want を作った（act.done action=new）",
+	"named":         "この want に名前を付けた（want.change name、?by= で本人が変えたとき）",
+	"first_answer":  "頼んだことに、この want が初めて答えた（act.done action=existing の最初の1回）",
+	"reask":         "答えたあと、ほぼ同じことを聞き直された（turn.outcome reask）。同じことに答えて、そこへ行ってもらえたら消す",
+	"asked_often":   "同じことを3回以上聞かれた（turn.outcome の plan.capability）。30日聞かれなければ消す。聞かれた言葉は残さない",
+	"told":          "来ていないあいだに、この want のことでキャラクターが知らせた（character.timing notify）。次に来たら言って消す。24時間で消す",
+	"preference":    "同じ設定を同じ値に3回以上した（want.change）。違う値にしたら数え直す",
+	"suggest_quiet": "長居したときにすすめたことに、続けて反応がなかった回数（数えるだけ。控えるのは今は止めている：want_suggest.go の suggestQuiet）。反応が1回あれば0に戻す",
+	"usual_next":    "この want のあと10分以内に同じ want へ行ったことが5回以上ある。30日行かなければ消す",
 }
 
 // wantBondTally counts something again and again: how often, last when, and

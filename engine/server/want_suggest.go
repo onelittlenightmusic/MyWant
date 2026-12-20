@@ -16,9 +16,8 @@ package server
 // (POST /wants/{id}/suggestions/{sid}/take) does the capability; opening the
 // want's card, changing it or asking about it within suggestReactWithin is
 // taking it up too. Then one more, suggestNextAfter on; else none more this
-// visit, and the bond keeps count: suggestQuietAfter times unanswered in a
-// row, the want offers that one nothing for a day, a week after more
-// (wantBondRules "suggest_quiet"). At most suggestPerHour, every want
+// visit, and the bond keeps count (wantBondRules "suggest_quiet"; holding
+// the want back for days after it, suggestQuiet, is off for now). At most suggestPerHour, every want
 // together, to one character.
 //
 // Only what the engine can do for them is offered: a standard capability
@@ -59,10 +58,13 @@ const (
 )
 
 // suggestQuiet: unanswered this many times in a row, quiet this long.
+// Off for now (2026-12-20, the person: 反応なしの場合にサジェスチョンを抑止
+// するのを一旦やめたい): the count is kept, nothing is held back. It was
+// {2, 24h}, {3, 7 days}.
 var suggestQuiet = []struct {
 	After int
 	For   time.Duration
-}{{2, 24 * time.Hour}, {3, 7 * 24 * time.Hour}}
+}{}
 
 type suggestKey struct{ want, character string }
 
