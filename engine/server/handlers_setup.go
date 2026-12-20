@@ -607,6 +607,8 @@ func (s *Server) setupRoutes() {
 	api.HandleFunc("/robot/initiative/retrain", s.handleRobotInitiativeRetrain).Methods("POST")
 	api.HandleFunc("/robot/offer/reply", s.handleRobotOfferReply).Methods("POST")
 	api.HandleFunc("/robot/suggestions", s.handleRobotSuggestions).Methods("GET")
+	// What wants offer whoever stays on them, still open (want_suggest.go).
+	api.HandleFunc("/suggestions", s.listWantSuggestions).Methods("GET")
 	api.HandleFunc("/robot/suggestions/{id}", s.handleRobotSuggestionTake).Methods("POST")
 	// The robot's conversation, one record for every client — robot_chat.go.
 	api.HandleFunc("/robot/chat", s.handleRobotChat).Methods("GET")

@@ -286,6 +286,10 @@ func (g *wantSuggester) notice(sg *suggestion) {
 	}
 	labels := map[string]string{"reason": "visitor-offer", "offer": sg.ID, "offer_kind": sg.Kind,
 		"character": sg.Character, "capability": sg.Capability}
+	if sg.Open != nil {
+		// Answered from the notification, the page is opened by the device.
+		labels["open_url"] = sg.Open.URL
+	}
 	var wantType string
 	if g.s != nil && g.s.globalBuilder != nil {
 		if w, _, ok := g.s.globalBuilder.FindWantByID(sg.Want); ok {
@@ -782,6 +786,35 @@ func cleanSuggestion(text, fact string) (string, bool) {
 	return t, true
 }
 
+// open is the offers still open to character (not answered), as they were
+// said: for a page opened again, or come back to the front (the iPhone
+// unlocked from its notification), which was not there when it was said.
+func (g *wantSuggester) open(character string) []*suggestion {
+	if g == nil {
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var out []*suggestion
+	for _, sg := range g.byID {
+		if sg.taken || (character != "" && sg.Character != character) {
+			continue
+		}
+		out = append(out, sg)
+	}
+	return out
+}
+
+// listWantSuggestions is GET /api/v1/suggestions?character= — what wants
+// offer them now, still to be answered.
+func (s *Server) listWantSuggestions(w http.ResponseWriter, r *http.Request) {
+	out := wantSuggests.open(r.URL.Query().Get("character"))
+	if out == nil {
+		out = []*suggestion{}
+	}
+	s.JSONResponse(w, http.StatusOK, map[string]any{"suggestions": out})
+}
+
 // takeWantSuggestion is POST /api/v1/wants/{id}/suggestions/{sid}/take
 // [?character=]: the visitor took what was offered — done for them.
 func (s *Server) takeWantSuggestion(w http.ResponseWriter, r *http.Request) {
@@ -810,7 +843,21 @@ func (s *Server) takeWantSuggestion(w http.ResponseWriter, r *http.Request) {
 			Detail: map[string]string{"capability": sg.Capability, "kind": sg.Kind}})
 	}
 	switch sg.Kind {
-	case suggestKindGoto, suggestKindShow, suggestKindAsk:
+	case suggestKindAsk:
+		// From a notification (?via=notice), no page to ask from: the
+		// robot is asked here, as their page would ask it.
+		note()
+		if r.URL.Query().Get("via") == "notice" {
+			go func() {
+				body := map[string]any{"text": sg.Ask, "sender": "user", "character": sg.Character}
+				if err := s.backend("POST", "/api/v1/webhooks/robot", body, nil); err != nil {
+					log.Printf("[visitor-offer] could not ask the robot %q: %v", sg.Ask, err)
+				}
+			}()
+		}
+		s.JSONResponse(w, http.StatusOK, map[string]any{"taken": sg.ID, "capability": sg.Capability, "say": suggestAsking})
+		return
+	case suggestKindGoto, suggestKindShow:
 		// Done by their page as it was pressed (a page opened, the card
 		// opened, the robot asked): noted, and answered.
 		note()
