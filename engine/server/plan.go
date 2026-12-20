@@ -630,7 +630,12 @@ func (s *Server) doAct(req actRequest, onStep func(robotStep)) (prompt string, c
 			}
 		}
 	}
-	return robotAnswerPrompt(req, facts) + robotLocaleText(req.Locale), cards, steps
+	// What the one answering remembers that fits (its context in use).
+	remembered := ""
+	if ctx := s.mindContext(s.actBody(req).Character, req.Who, req.Question); ctx != "" {
+		remembered = "\n\n" + ctx + "\nUse what you remember only where it helps this answer; the lines above about the board come first."
+	}
+	return robotAnswerPrompt(req, facts) + remembered + robotLocaleText(req.Locale), cards, steps
 }
 
 // actBody is who carries an act out.

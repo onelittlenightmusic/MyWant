@@ -596,6 +596,8 @@ func (s *Server) handleTurnPost(w http.ResponseWriter, r *http.Request) {
 		if len(turn.Choices) == 0 {
 			turn.Choices = robotReplyChoices(turn.Answer)
 		}
+		// Kept in the memory of whoever answered (want_context_contexts.go).
+		s.keepRobotTurn(turn)
 		if !turn.Quiet {
 			s.sayTurnAnswerAs(b, turn.Answer, turn.Cards, turn.Choices, turn.ID)
 		}
@@ -670,6 +672,8 @@ func (s *Server) handleTurnAnswer(w http.ResponseWriter, r *http.Request) {
 		httpError(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	// Kept in the memory of whoever answered (want_context_contexts.go).
+	s.keepRobotTurn(turn)
 	b := bodyOf(turn.Body)
 	if turn.Answer != "" {
 		if step := s.robotAlignPlace(turn); step != nil {

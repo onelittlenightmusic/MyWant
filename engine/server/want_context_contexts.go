@@ -369,10 +369,7 @@ func entriesText(es []contextEntry) string {
 // mindContext is types.MindContext: what the context in use holds that fits
 // what is said (and its latest, to a new mind or a context just put in use).
 func (s *Server) mindContext(self, _ string, said string) string {
-	mind := ""
-	if c, ok := mywant.GetCharacter(self); ok && c.Mind != nil {
-		mind = c.Mind.Agent
-	}
+	mind := brainOf(self)
 	characterContexts.Lock()
 	fresh := characterContexts.fresh[self]
 	delete(characterContexts.fresh, self)
@@ -599,6 +596,42 @@ func (s *Server) deleteCharacterContext(w http.ResponseWriter, r *http.Request) 
 		_ = os.Remove(filepath.Join(contextsDir(id), "current"))
 	}
 	s.JSONResponse(w, http.StatusOK, map[string]any{"deleted": name, "current": currentContext(id)})
+}
+
+// brainOf is the brain (the model) character thinks with: its mind's agent;
+// the robot's (Apple FM unless its label names another); and Apple FM for one
+// acting as a robot — the robot's way, on the device's model.
+func brainOf(character string) string {
+	if character == robotCharacterID {
+		agent, _ := robotMind()
+		return agent
+	}
+	c, ok := mywant.GetCharacter(character)
+	if !ok {
+		return ""
+	}
+	if isRobotCharacter(*c) {
+		return "mind_apple_fm"
+	}
+	if c.Mind != nil {
+		return c.Mind.Agent
+	}
+	return ""
+}
+
+// keepRobotTurn keeps a turn the robot (or one acting as a robot) answered
+// in that character's context in use, as every mind's turn is kept: what it
+// was asked, by whom, its answer, and its brain.
+func (s *Server) keepRobotTurn(t robotTurn) {
+	if strings.TrimSpace(t.Answer) == "" {
+		return
+	}
+	who := t.Body
+	if who == "" {
+		who = robotCharacterID
+	}
+	_ = appendEntries(who, currentContext(who), []contextEntry{{Kind: entryChat, Mind: brainOf(who),
+		From: t.Character, Said: t.Question, Answer: t.Answer}})
 }
 
 // characterMouth is character's mouth: the robot's want for the robot, its
