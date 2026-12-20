@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	mywant "mywant/engine/core"
 )
 
 var (
@@ -74,24 +76,52 @@ func noteConverse(c wantConverse) {
 	}
 }
 
-// listConverses handles GET /api/v1/converse: every pair that has talked,
-// both of them still there, oldest first.
+// converseKeepFor: a pair that has not talked for this long is not talking.
+const converseKeepFor = 7 * 24 * time.Hour
+
+// stillTalking: the pair talks still — the one that heard listens for the
+// one that spoke still (its spec.hear names its type, or it by name), and
+// they talked within converseKeepFor. A pair whose hearing was taken away
+// (a checklist the chime and the fireworks no longer hear) is quiet at
+// once; one that simply stopped talking, after a week.
+func stillTalking(c wantConverse, speaker, hearer *mywant.Want, now time.Time) bool {
+	if speaker == nil || hearer == nil {
+		return false
+	}
+	if at, err := time.Parse(time.RFC3339, c.At); err == nil && now.Sub(at) > converseKeepFor {
+		return false
+	}
+	spec := hearer.GetSpec()
+	if spec == nil {
+		return false
+	}
+	for _, h := range spec.Hear {
+		if h.Type == speaker.Metadata.Type || h.Type == speaker.Metadata.Name {
+			return true
+		}
+	}
+	return false
+}
+
+// listConverses handles GET /api/v1/converse: every pair that is talking
+// still (stillTalking), both of them there, oldest first.
 func (s *Server) listConverses(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodOptions {
 		s.handleOptions(w, r)
 		return
 	}
-	present := map[string]bool{}
+	present := map[string]*mywant.Want{}
 	if s.globalBuilder != nil {
 		for _, want := range s.globalBuilder.GetWants() {
-			present[want.Metadata.ID] = true
+			present[want.Metadata.ID] = want
 		}
 	}
+	now := time.Now()
 	conversesMu.Lock()
 	loadConversesLocked()
 	list := make([]wantConverse, 0, len(converses))
 	for _, c := range converses {
-		if present[c.From] && present[c.To] {
+		if stillTalking(c, present[c.From], present[c.To], now) {
 			list = append(list, c)
 		}
 	}
