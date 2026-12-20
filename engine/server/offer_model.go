@@ -27,9 +27,11 @@ package server
 // (suggest) holds now. A yes is done by the server (the candidate's run),
 // whichever model chose it.
 //
-// The model a speaker offers with (offerModelOf): its mind (an ACP agent),
-// else Apple FM. Laya is not one: it weighs, it does not word, and an offer
-// is both (what Laya cannot do is not given to it).
+// The model a speaker offers with (offerMindOf): its mind, whatever model it
+// is (types/mind.go) — the robot's too (Apple FM unless it names another);
+// only a want, which has none, asks Apple FM directly. Laya is not one: it
+// weighs, it does not word, and an offer is both (what Laya cannot do is not
+// given to it).
 
 import (
 	"context"
@@ -156,12 +158,33 @@ var offerGenerate = func(ctx context.Context, prompt string) (string, error) {
 	return t, err
 }
 
-// offerModelOf is the model speaker offers with: "mind" for a character
-// with a mind (any: an ACP agent, Apple FM, an Ollama model — types/mind.go),
-// else "apple-fm" (the robot, a want).
-func offerModelOf(speaker string) string {
-	if types.HasMind(speaker) {
-		return "mind"
+// robotMindDefault is the robot's mind when it was given none: Apple FM.
+const robotMindDefault = "mind_apple_fm"
+
+// offerMindOf is the mind speaker offers with (a capability labelled mind,
+// types/mind.go) and its mouth: the robot's, its own (robotMindDefault
+// unless the robot character names another), with its want for a mouth; a
+// character's, with its chat. "" for none — a want, which has no mind:
+// Apple FM asked directly.
+func (s *Server) offerMindOf(speaker string) (string, *mywant.Want) {
+	if speaker == robotCharacterID {
+		agent := robotMindDefault
+		if c, ok := mywant.GetCharacter(robotCharacterID); ok && c.Mind != nil && types.IsMind(c.Mind.Agent) {
+			agent = c.Mind.Agent
+		}
+		return agent, s.findWantByIDOrName(robotCharacterID)
+	}
+	if c, ok := mywant.GetCharacter(speaker); ok && c.Mind != nil && types.IsMind(c.Mind.Agent) {
+		return c.Mind.Agent, s.findWantByIDOrName(characterChatWantName(speaker))
+	}
+	return "", nil
+}
+
+// offerModelOf names the model speaker offers with: its mind's name, else
+// apple-fm (a want).
+func (s *Server) offerModelOf(speaker string) string {
+	if agent, _ := s.offerMindOf(speaker); agent != "" {
+		return agent
 	}
 	return speaksWithAppleFM
 }
@@ -176,14 +199,14 @@ func (s *Server) decideOffer(req offerRequest) []offerPick {
 		req.Cands = req.Cands[:offerCandidatesMax]
 	}
 	prompt := offerPrompt(req, s.offerSpeakerName(req.Speaker), characterName(req.Person))
-	model := offerModelOf(req.Speaker)
+	agent, mouth := s.offerMindOf(req.Speaker)
+	model := s.offerModelOf(req.Speaker)
 	started := time.Now()
 	var text string
 	var answered bool
-	switch model {
-	case "mind":
-		mouth := s.findWantByIDOrName(characterChatWantName(req.Speaker))
-		text, answered = types.MindReply(mouth, req.Speaker, prompt, offerMindWait)
+	switch {
+	case agent != "":
+		text, answered = types.MindReplyBy(agent, mouth, req.Speaker, prompt, offerMindWait)
 	default:
 		ctx, cancel := context.WithTimeout(context.Background(), offerModelWait+5*time.Second)
 		t, err := offerGenerate(ctx, prompt)
@@ -203,8 +226,8 @@ func (s *Server) decideOffer(req offerRequest) []offerPick {
 	log.Printf("[offer] %s by %s (%s) for %s: %d candidates, %d picked, %s in %s",
 		req.Trigger, req.Speaker, model, req.Person, len(req.Cands), len(picks), how,
 		time.Since(started).Round(time.Millisecond))
-	if how == "fallback (not read)" {
-		log.Printf("[offer] the model's answer, not read: %q", text)
+	if how == "fallback (not read)" || how == "none" {
+		log.Printf("[offer] the model's answer (%s): %q", how, text)
 	}
 	return picks
 }

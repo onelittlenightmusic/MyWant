@@ -202,7 +202,31 @@ func mindTurn(want *Want, m Mind, self string, t MindTurn) string {
 // is busy, or does not answer within wait.
 func MindReply(mouth *Want, self, text string, wait time.Duration) (string, bool) {
 	m, ok := mindOf(self)
-	if !ok || mouth == nil || mindBusy(mouth.Metadata.ID) {
+	if !ok {
+		return "", false
+	}
+	return mindReply(m, mouth, self, text, wait)
+}
+
+// MindReplyBy is MindReply by the mind named agent (a capability labelled
+// mind), whatever self was made with — for one whose mouth is not a chat
+// (the robot: its want is its mouth).
+func MindReplyBy(agent string, mouth *Want, self, text string, wait time.Duration) (string, bool) {
+	m, ok := minds.Load(agent)
+	if !ok {
+		return "", false
+	}
+	return mindReply(m.(Mind), mouth, self, text, wait)
+}
+
+// IsMind: agent is a mind registered here.
+func IsMind(agent string) bool {
+	_, ok := minds.Load(agent)
+	return ok
+}
+
+func mindReply(m Mind, mouth *Want, self, text string, wait time.Duration) (string, bool) {
+	if mouth == nil || mindBusy(mouth.Metadata.ID) {
 		return "", false
 	}
 	mindSetBusy(mouth.Metadata.ID, true)

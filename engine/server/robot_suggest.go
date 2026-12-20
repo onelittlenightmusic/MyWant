@@ -229,7 +229,7 @@ func (s *Server) pickSuggestions(base string, cands []offerCandidate, now time.T
 		return nil, ""
 	}
 	ri := s.initiative
-	by := offerModelOf(robotCharacterID)
+	by := s.offerModelOf(robotCharacterID)
 	picks := s.decideOffer(offerRequest{Trigger: triggerChatOpen, Speaker: robotCharacterID,
 		Person: newestCursorCharacter(), Situation: base, Cands: cands, Max: suggestMaxAll})
 	var shown []shownSuggestion

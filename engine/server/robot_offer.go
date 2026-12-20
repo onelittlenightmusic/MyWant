@@ -361,7 +361,7 @@ func (s *Server) robotOffer(ri *robotInitiative, sit initiativeSituation) {
 	rec := initiativeRecord{
 		ID: fmt.Sprintf("offer-%d", now.UnixNano()), WantID: sit.Event.WantID,
 		At: now.Format(time.RFC3339), Event: "offer", Want: c.Want,
-		State: situation, By: offerModelOf(robotCharacterID),
+		State: situation, By: s.offerModelOf(robotCharacterID),
 		Did: c.Key, Result: c.Ask, Injected: sit.Event.Injected,
 	}
 	for _, x := range cands {

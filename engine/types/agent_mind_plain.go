@@ -60,7 +60,7 @@ type plainMind struct {
 }
 
 func (m plainMind) Turn(mouth *Want, self string, t MindTurn) string {
-	lines := []plainLine{{Role: "system", Text: plainPreamble(self)}}
+	lines := []plainLine{{Role: "system", Text: plainPreamble(self, t.Chat)}}
 	if t.Chat {
 		lines = append(lines, plainConversation(mouth, self)...)
 	}
@@ -75,16 +75,22 @@ func (m plainMind) Turn(mouth *Want, self string, t MindTurn) string {
 	return plainClean(answer)
 }
 
-// plainPreamble: who the character is, and what it can and cannot do.
-func plainPreamble(self string) string {
+// plainPreamble: who the character is, and what it can and cannot do — in
+// a conversation (chat) it only talks; a question of the board's (an offer)
+// it answers as asked, what it offers done by the board on a yes.
+func plainPreamble(self string, chat bool) string {
 	name := self
 	if c, ok := GetCharacter(self); ok && c.Name != "" {
 		name = c.Name
 	}
+	if !chat {
+		return fmt.Sprintf("あなたは MyWant の盤面にいるキャラクター「%s」です。"+
+			"これは盤面からの問いです。書いてある「答え方」のとおりにだけ答えてください。"+
+			"候補は、相手がはいと言えば盤面がするものです（案内も、調べ直しも）。", name)
+	}
 	return fmt.Sprintf("あなたは MyWant の盤面にいるキャラクター「%s」です。"+
 		"話しかけた人に、やさしい話し言葉で短く（2文まで）答えてください。"+
-		"あなたは盤面を歩いたり、want を変えたり、調べに行ったりはできません。知らないことは、知らないと言ってください。"+
-		"盤面からの問いには、書いてある「答え方」のとおりにだけ答えてください。", name)
+		"あなたは盤面を歩いたり、want を変えたり、調べに行ったりはできません。知らないことは、知らないと言ってください。", name)
 }
 
 // plainConversation: the latest lines said in the mouth, oldest first — the

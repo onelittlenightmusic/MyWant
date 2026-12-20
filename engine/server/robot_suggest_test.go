@@ -7,8 +7,9 @@ import (
 	"time"
 )
 
-// With no model to choose, the pills are the first candidates in their own
-// words — the same fallback as every offer (offer_model.go).
+// With no model to choose (no robot want here for its mind to answer in),
+// the pills are the first candidates in their own words — the same fallback
+// as every offer (offer_model.go); worked out by the robot's mind.
 func TestPickSuggestionsFallback(t *testing.T) {
 	saved := offerGenerate
 	defer func() { offerGenerate = saved }()
@@ -19,7 +20,7 @@ func TestPickSuggestionsFallback(t *testing.T) {
 		{Key: "heard:smartgolf", Pill: "「smartgolf」を見る", Ask: "「smartgolf」が空きを見つけました。見に行きますか？"},
 	}
 	shown, by := (&Server{}).pickSuggestions("base", cands, night)
-	if by != speaksWithAppleFM || len(shown) != 2 {
+	if by != robotMindDefault || len(shown) != 2 {
 		t.Fatalf("worked out %d by %q", len(shown), by)
 	}
 	if shown[0].Pill != "いつもの中野坂上への乗り換え" || shown[0].Ask != cands[0].Ask {
