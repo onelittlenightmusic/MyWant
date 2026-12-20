@@ -132,7 +132,7 @@ func executeGmail(ctx context.Context, want *Want) error {
 	want.SetCurrent("checked_at", now.Format(time.RFC3339))
 	want.SetCurrent("gmail_status", "done")
 	want.SetCurrent("error", "")
-	summary := "未読はありません"
+	summary := "新しいメールはありません"
 	if count > 0 {
 		summary = fmt.Sprintf("未読%d通。いちばん新しいのは%sから「%s」", count, first.Sender, first.Subject)
 	}

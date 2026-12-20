@@ -46,7 +46,7 @@ wantType:
     value: done
 
   # Its answer: how the inbox stands, in a sentence (summary: 未読48通。いちばん
-  # 新しいのは…, or 未読はありません) — kept each time it changes, nothing unread
+  # 新しいのは…, or 新しいメールはありません) — kept each time it changes, nothing unread
   # too, so what it says is said again of the inbox as it is now. The mail
   # itself is its state's emails (its card, the unread capability).
   finalResultField: summary

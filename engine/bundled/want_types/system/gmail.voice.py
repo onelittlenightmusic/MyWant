@@ -13,7 +13,7 @@ def line(state: dict) -> str:
     except (TypeError, ValueError):
         count = 0
     if count <= 0:
-        return "未読はないよ"
+        return "新しいメールはないよ"
     sender = str(state.get("first_sender") or "").strip()
     if len(sender) > 12:
         sender = sender[:12] + "…"
