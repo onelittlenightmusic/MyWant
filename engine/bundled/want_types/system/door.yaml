@@ -30,6 +30,8 @@ wantType:
       form-type: wall
       # Drawn as a door, not a card: the leaf swings on `locked`.
       form-style: door
+      # A wall and a door are part of the room, not someone on the board: no eyes.
+      want-tile-eyes: "false"
       type-tone-color: "#8a5a3b"
       type-icon: "DoorClosed"
       list-visible: "false"
