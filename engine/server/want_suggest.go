@@ -46,6 +46,8 @@ import (
 
 // When (vars: a test's own).
 var (
+	// suggestFreshAfter: off this long, back on is offered afresh.
+	suggestFreshAfter  = time.Minute
 	suggestAfter       = 8 * time.Second
 	suggestNextAfter   = 60 * time.Second
 	suggestReactWithin = 20 * time.Second
@@ -155,7 +157,10 @@ func (g *wantSuggester) note(ev ws.StoryEvent) {
 	switch ev.Kind {
 	case ws.StoryKindWantArrive:
 		v := g.visits[k]
-		if v != nil && !v.leftAt.IsZero() && now.Sub(v.leftAt) > wantVisitGap {
+		// Back after a while, its offers start again — though to the bond
+		// it is the same visit (wantVisitGap): coming back is what it says
+		// something to; only a flicker of the tile's edge is not.
+		if v != nil && !v.leftAt.IsZero() && now.Sub(v.leftAt) > suggestFreshAfter {
 			v = nil
 		}
 		if v == nil {

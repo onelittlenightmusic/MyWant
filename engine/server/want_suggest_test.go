@@ -256,3 +256,40 @@ func TestSuggestKinds(t *testing.T) {
 		t.Fatalf("offered what cannot be done: %+v", sg)
 	}
 }
+
+// Back after a while, offered afresh; a flicker of the tile's edge is not.
+func TestSuggestBackAfterAWhile(t *testing.T) {
+	saved := []time.Duration{suggestAfter, suggestReactWithin, suggestFreshAfter}
+	defer func() { suggestAfter, suggestReactWithin, suggestFreshAfter = saved[0], saved[1], saved[2] }()
+	suggestAfter, suggestReactWithin, suggestFreshAfter = 40*time.Millisecond, 40*time.Millisecond, 150*time.Millisecond
+	store := &wantContextStore{dir: t.TempDir(), now: time.Now}
+	g := newWantSuggester(nil, store)
+	var mu sync.Mutex
+	n := 0
+	g.publish = func(string, any) { mu.Lock(); n++; mu.Unlock() }
+	g.noticeFn = func(*suggestion) {}
+	g.generate = func(ctx context.Context, prompt string) (string, modelBy, error) { return "調べ直そうか？", "test", nil }
+	g.candidate = func(want string, offered []string, now time.Time) (*suggestion, string, bool) {
+		return &suggestion{Want: want, Capability: "restart", Fact: "古い"}, "r", len(offered) == 0
+	}
+	ev := func(kind string) { e := wcEvent(kind, "chr-a", "want-1", time.Now()); store.note(e); g.note(e) }
+	count := func() int { mu.Lock(); defer mu.Unlock(); return n }
+	ev(ws.StoryKindWantArrive)
+	time.Sleep(120 * time.Millisecond) // said, not taken up
+	ev(ws.StoryKindWantLeave)
+	ev(ws.StoryKindWantArrive) // a flicker: the same
+	time.Sleep(100 * time.Millisecond)
+	if count() != 1 {
+		t.Fatalf("a flicker offered again: %d", count())
+	}
+	ev(ws.StoryKindWantLeave)
+	time.Sleep(200 * time.Millisecond)
+	ev(ws.StoryKindWantArrive) // back after a while
+	time.Sleep(100 * time.Millisecond)
+	if count() != 2 {
+		t.Fatalf("back after a while, not offered: %d", count())
+	}
+	time.Sleep(200 * time.Millisecond) // its timers done before the timings go back,
+	g.mu.Lock() // and seen to be (what they read, under it)
+	g.mu.Unlock()
+}
