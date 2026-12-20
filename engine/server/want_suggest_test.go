@@ -199,7 +199,10 @@ func TestSuggestPlain(t *testing.T) {
 
 // goto: offered with the place its page opens, while the slot is to come.
 func TestSuggestGoto(t *testing.T) {
-	ans := mywant.ResultHistoryEntry{Timestamp: time.Date(2026, 12, 20, 11, 59, 0, 0, time.Local), Current: true,
+	// starts_at is 07:00 UTC, 16:00 in Japan: the times asked are Japan's, so
+	// the test says the same on a machine in any zone (CI runs in UTC).
+	jst := time.FixedZone("JST", 9*60*60)
+	ans := mywant.ResultHistoryEntry{Timestamp: time.Date(2026, 12, 20, 11, 59, 0, 0, jst), Current: true,
 		Fields: map[string]any{"starts_at": "2026-12-20T07:00:00.000Z", "starts": "16:00", "place": "北の店",
 			"page": "https://example.com/r", "way": map[string]any{"when": "12/20 16:00"}}}
 	caps := []mywant.WantCapabilityDef{
@@ -207,16 +210,16 @@ func TestSuggestGoto(t *testing.T) {
 		{Name: "goto", Suggest: &ws.CapabilitySuggest{Before: "starts_at", Fact: "{place}の{starts}が空いてる", Open: &ws.SuggestOpen{URL: "page", GotoValues: "way"}}},
 	}
 	all := func(string) bool { return true }
-	sg, ok := suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local), nil, nil)
+	sg, ok := suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, jst), nil, nil)
 	if !ok || sg.Capability != "goto" || sg.Open == nil || sg.Open.URL != "https://example.com/r" || sg.Fact != "北の店の16:00が空いてる" {
 		t.Fatalf("goto: %+v", sg)
 	}
-	sg, ok = suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 16, 30, 0, 0, time.Local), nil, nil)
+	sg, ok = suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 16, 30, 0, 0, jst), nil, nil)
 	if !ok || sg.Capability != "restart" {
 		t.Fatalf("after the slot: %+v", sg)
 	}
 	delete(ans.Fields, "page")
-	if sg, ok := suggestFrom(caps[1:], all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local), nil, nil); ok {
+	if sg, ok := suggestFrom(caps[1:], all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, jst), nil, nil); ok {
 		t.Fatalf("goto with no page: %+v", sg)
 	}
 }
