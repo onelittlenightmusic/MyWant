@@ -72,6 +72,7 @@ func TestSuggesterFlow(t *testing.T) {
 	var mu sync.Mutex
 	var said []*suggestion
 	g.publish = func(_ string, data any) { mu.Lock(); said = append(said, data.(*suggestion)); mu.Unlock() }
+	g.noticeFn = func(*suggestion) {}
 	g.generate = func(ctx context.Context, prompt string) (string, modelBy, error) { return "調べ直そうか？", "test", nil }
 	caps := []string{"restart", "other"}
 	g.candidate = func(want string, offered []string, now time.Time) (*suggestion, string, bool) {
@@ -138,6 +139,7 @@ func TestSuggestTakenLate(t *testing.T) {
 	var mu sync.Mutex
 	var said []*suggestion
 	g.publish = func(_ string, data any) { mu.Lock(); said = append(said, data.(*suggestion)); mu.Unlock() }
+	g.noticeFn = func(*suggestion) {}
 	g.generate = func(ctx context.Context, prompt string) (string, modelBy, error) { return "調べ直そうか？", "test", nil }
 	g.candidate = func(want string, offered []string, now time.Time) (*suggestion, string, bool) {
 		return &suggestion{Want: want, Capability: "restart", Fact: "古い"}, "乗り換え", len(offered) == 0

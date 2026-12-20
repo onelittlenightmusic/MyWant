@@ -116,7 +116,8 @@ type wantSuggester struct {
 	hour   map[string][]time.Time
 	seq    int
 	now    func() time.Time
-	// Seams for tests: the model, the page, what is offered.
+	// Seams for tests: the model, the page, the notice, what is offered.
+	noticeFn  func(sg *suggestion)
 	generate  func(ctx context.Context, prompt string) (string, modelBy, error)
 	publish   func(event string, data any)
 	candidate func(wantID string, offered []string, now time.Time) (*suggestion, string, bool)
@@ -265,8 +266,41 @@ func (g *wantSuggester) say(k suggestKey, gen int) {
 	g.byID[sg.ID] = sg
 	g.hour[k.character] = append(g.hour[k.character], now)
 	g.publish("want_suggest", sg)
+	g.notice(sg)
 	log.Printf("[visitor-offer] said %s → %s %s %s", k.want, k.character, sg.Capability, sg.ID)
 	time.AfterFunc(suggestReactWithin, func() { g.judge(k, sg.ID) })
+}
+
+// notice tells the offer as a notice too — the Mac's and the iPhone's own
+// notification (the app's Notices), its はい / いいえ answering it there
+// for what the server does (do, walk); one their page does (a page opened,
+// the card, the robot asked) opens the want on the board instead.
+func (g *wantSuggester) notice(sg *suggestion) {
+	if g.noticeFn != nil {
+		g.noticeFn(sg)
+		return
+	}
+	title := sg.WantName
+	if title == "" {
+		title = "MyWant"
+	}
+	labels := map[string]string{"reason": "visitor-offer", "offer": sg.ID, "offer_kind": sg.Kind,
+		"character": sg.Character, "capability": sg.Capability}
+	var wantType string
+	if g.s != nil && g.s.globalBuilder != nil {
+		if w, _, ok := g.s.globalBuilder.FindWantByID(sg.Want); ok {
+			wantType = w.Metadata.Type
+		}
+	}
+	noteNotice(noticeRecord{ID: sg.ID, WantID: sg.Want, Want: sg.WantName, WantType: wantType,
+		Text: sg.Say, Moment: "visitor-offer", Labels: labels})
+	broadcastSSE(noticeEvent, wantNotice{ID: sg.ID, WantID: sg.Want, WantType: wantType, Title: title, Body: sg.Say,
+		Off: mywant.GetDeviceStore().Settings().NoticesOff, Labels: labels})
+}
+
+// noticeAnswered: answered somewhere, its notification goes everywhere.
+func noticeAnswered(id string) {
+	broadcastSSE(noticeReadEvent, map[string]any{"ids": []string{id}})
 }
 
 func (g *wantSuggester) hourLeftLocked(character string, now time.Time) bool {
@@ -325,6 +359,7 @@ func (g *wantSuggester) decline(id, character string) bool {
 		return false
 	}
 	log.Printf("[visitor-offer] declined %s → %s %s %s", sg.Want, sg.Character, sg.Capability, sg.ID)
+	noticeAnswered(sg.ID)
 	k := suggestKey{sg.Want, sg.Character}
 	g.judgeLocked(k, sg)
 	delete(g.byID, id)
@@ -346,6 +381,7 @@ func (g *wantSuggester) take(id, character string) (*suggestion, bool) {
 		return nil, false
 	}
 	log.Printf("[visitor-offer] taken %s → %s %s %s (late: %v)", sg.Want, sg.Character, sg.Capability, sg.ID, sg.judged)
+	noticeAnswered(sg.ID)
 	k := suggestKey{sg.Want, sg.Character}
 	delete(g.byID, id)
 	if v := g.visits[k]; v != nil && v.open == sg && !sg.judged {
