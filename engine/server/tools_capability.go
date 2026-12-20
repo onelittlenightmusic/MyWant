@@ -205,7 +205,8 @@ func (s *Server) boardCapabilities() []wantCap {
 			}
 			// One only offered to a visitor (a suggest, nothing to read or
 			// run: a want walked to, a card opened) is not the robot's.
-			if c.Suggest != nil && !capAnswersAsked(c) {
+			_, doneByCode := mywant.CapabilityActionFor(w.Metadata.Type, c.Name)
+			if c.Suggest != nil && !capAnswersAsked(c) && !doneByCode {
 				continue
 			}
 			// One the want does not answer the wants by (its spec.answer)
@@ -216,7 +217,7 @@ func (s *Server) boardCapabilities() []wantCap {
 			// One that only says what it attends to (irregular.go) — no data
 			// to read, no prompt, no skill — is not something to look up: the
 			// robot proposes it when such a moment comes, it is not asked.
-			if len(c.Attends) > 0 && len(c.Reads) == 0 && strings.TrimSpace(c.Prompt) == "" && strings.TrimSpace(c.Skill) == "" {
+			if len(c.Attends) > 0 && len(c.Reads) == 0 && strings.TrimSpace(c.Prompt) == "" && strings.TrimSpace(c.Skill) == "" && !doneByCode {
 				continue
 			}
 			out = append(out, wantCap{want: w, def: c, dir: dir})
@@ -303,6 +304,14 @@ func (s *Server) useCapability(args map[string]string) (string, error) {
 	}
 	if c == nil {
 		return "", fmt.Errorf("no capability %q; choose one of: %s", ref, strings.Join(s.capabilityChoices(), ", "))
+	}
+	// One its type's code does (Gmail's mark_all_read): done, and said.
+	if _, ok := mywant.CapabilityActionFor(c.want.Metadata.Type, c.def.Name); ok {
+		said, err := s.runCapabilityAction(c.want, c.def.Name, args[robotQuestionArg])
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("Did %s on %q: %s", c.def.Name, c.want.Metadata.Name, said), nil
 	}
 	return s.capAnswer(*c, args)
 }

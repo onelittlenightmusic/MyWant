@@ -195,28 +195,28 @@ wantType:
       description: The content hash of the last backup sent (its manifest's) — the same, nothing is sent
       type: string
       persistent: true
-      label: internal
+      label: current
       initialValue: ''
 
     - name: backup_day_files
       description: The Drive file of each day's backup zip, by date (kept 7 days)
       type: object
       persistent: true
-      label: internal
+      label: current
       initialValue: {}
 
     - name: thing_art_folder_id
       description: The Drive folder the pictures of things are sent to
       type: string
       persistent: true
-      label: internal
+      label: current
       initialValue: ''
 
     - name: thing_art_files
       description: Each picture of a thing sent, by its path — its hash and Drive file (sent again only when changed)
       type: object
       persistent: true
-      label: internal
+      label: current
       initialValue: {}
 
     - name: backup_status

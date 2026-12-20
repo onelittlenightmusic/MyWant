@@ -444,7 +444,10 @@ func (g *wantSuggester) boardCandidate(wantID string, offered []string, now time
 			}
 		}
 		return mywant.AnswersOn(w, name, mywant.AnswerVisitor)
-	}, ans, now, s.nearestOfType(w))
+	}, ans, now, s.nearestOfType(w), func(name string) bool {
+		_, ok := mywant.CapabilityActionFor(w.Metadata.Type, name)
+		return ok
+	})
 	if !ok {
 		return nil, "", false
 	}
@@ -485,7 +488,7 @@ func (s *Server) nearestOfType(from *mywant.Want) func(typ string) *suggestPlace
 }
 
 // suggestFrom is the first capability allowed whose suggest holds of ans.
-func suggestFrom(caps []mywant.WantCapabilityDef, allowed func(string) bool, ans mywant.ResultHistoryEntry, now time.Time, walkTo func(typ string) *suggestPlace) (*suggestion, bool) {
+func suggestFrom(caps []mywant.WantCapabilityDef, allowed func(string) bool, ans mywant.ResultHistoryEntry, now time.Time, walkTo func(typ string) *suggestPlace, hasAction func(capability string) bool) (*suggestion, bool) {
 	for _, c := range caps {
 		if c.Suggest == nil || strings.TrimSpace(c.Suggest.Fact) == "" || !allowed(c.Name) {
 			continue
@@ -514,6 +517,8 @@ func suggestFrom(caps []mywant.WantCapabilityDef, allowed func(string) bool, ans
 			sg.Kind = suggestKindShow // its card opened, by their page
 		case isStd && std.Action != "":
 			sg.Kind = suggestKindDo // the server's own action
+		case hasAction != nil && hasAction(c.Name):
+			sg.Kind = suggestKindAction // done by the type's own code
 		case !isStd && capAnswersAsked(c):
 			sg.Kind = suggestKindAsk // asked of the robot for them
 		default:
@@ -546,6 +551,9 @@ const (
 	suggestKindWalk = "walk" // walked to another want
 	suggestKindShow = "show" // its card opened by their page
 	suggestKindAsk  = "ask"  // asked of the robot, by their page
+	// suggestKindAction: done by the want type's own code
+	// (mywant.RegisterCapabilityAction), as the robot or a card would.
+	suggestKindAction = "action"
 )
 
 // suggestPlace is a want walked to.
@@ -854,6 +862,26 @@ func (s *Server) takeWantSuggestion(w http.ResponseWriter, r *http.Request) {
 			Detail: map[string]string{"capability": sg.Capability, "kind": sg.Kind}})
 	}
 	switch sg.Kind {
+	case suggestKindAction:
+		// Done by the type's code, then looked again (what it changed shows).
+		note()
+		go func() {
+			said, err := s.runCapabilityAction(want, sg.Capability, "")
+			if err != nil {
+				log.Printf("[visitor-offer] %s %s: %v", want.Metadata.Name, sg.Capability, err)
+				said = "うまくできなかった：" + err.Error()
+			} else if sg.done != "" {
+				if words, ok := fillFieldsNow(s, sg.Want, sg.done); ok {
+					said = words
+				}
+			}
+			if wantContexts.standing(sg.Want, sg.Character) {
+				broadcastSSE("want_suggest", &suggestion{ID: sg.ID + "-done", Want: sg.Want, WantName: sg.WantName,
+					Character: sg.Character, Capability: sg.Capability, Say: said, Choices: []string{}})
+			}
+		}()
+		s.JSONResponse(w, http.StatusOK, map[string]any{"taken": sg.ID, "capability": sg.Capability, "say": suggestAck})
+		return
 	case suggestKindAsk:
 		// From a notification (?via=notice), no page to ask from: the
 		// robot is asked here, as their page would ask it.
@@ -947,3 +975,16 @@ const (
 
 // storyKindSuggestTake: a visitor took what a want offered them.
 const storyKindSuggestTake = "suggest.take"
+
+// fillFieldsNow fills words with the want's answer as it is now.
+func fillFieldsNow(s *Server, wantID, words string) (string, bool) {
+	w, _, found := s.globalBuilder.FindWantByID(wantID)
+	if !found {
+		return "", false
+	}
+	ans, ok := currentAnswer(w)
+	if !ok {
+		return "", false
+	}
+	return fillFields(words, ans)
+}

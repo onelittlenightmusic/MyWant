@@ -26,15 +26,15 @@ func TestSuggestFromTheAnswer(t *testing.T) {
 	}
 	all := func(string) bool { return true }
 	// Before the train leaves: nothing.
-	if _, ok := suggestFrom(caps, all, sampleAnswer(answered), answered.Add(time.Hour), nil); ok {
+	if _, ok := suggestFrom(caps, all, sampleAnswer(answered), answered.Add(time.Hour), nil, nil); ok {
 		t.Fatal("offered before it left")
 	}
-	sg, ok := suggestFrom(caps, all, sampleAnswer(answered), time.Date(2026, 12, 20, 11, 0, 0, 0, time.Local), nil)
+	sg, ok := suggestFrom(caps, all, sampleAnswer(answered), time.Date(2026, 12, 20, 11, 0, 0, 0, time.Local), nil, nil)
 	if !ok || sg.Capability != "restart" || sg.Fact != "前の答えは12/13の21:02発" || sg.Label != "今の時刻で調べ直す" {
 		t.Fatalf("offer: %+v %v", sg, ok)
 	}
 	// Not allowed by spec.answer.visitor: nothing.
-	if _, ok := suggestFrom(caps, func(n string) bool { return n != "restart" }, sampleAnswer(answered), answered.AddDate(0, 0, 7), nil); ok {
+	if _, ok := suggestFrom(caps, func(n string) bool { return n != "restart" }, sampleAnswer(answered), answered.AddDate(0, 0, 7), nil, nil); ok {
 		t.Fatal("offered what the want does not allow")
 	}
 	// Before, within.
@@ -207,16 +207,16 @@ func TestSuggestGoto(t *testing.T) {
 		{Name: "goto", Suggest: &ws.CapabilitySuggest{Before: "starts_at", Fact: "{place}の{starts}が空いてる", Open: &ws.SuggestOpen{URL: "page", GotoValues: "way"}}},
 	}
 	all := func(string) bool { return true }
-	sg, ok := suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local), nil)
+	sg, ok := suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local), nil, nil)
 	if !ok || sg.Capability != "goto" || sg.Open == nil || sg.Open.URL != "https://example.com/r" || sg.Fact != "北の店の16:00が空いてる" {
 		t.Fatalf("goto: %+v", sg)
 	}
-	sg, ok = suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 16, 30, 0, 0, time.Local), nil)
+	sg, ok = suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 16, 30, 0, 0, time.Local), nil, nil)
 	if !ok || sg.Capability != "restart" {
 		t.Fatalf("after the slot: %+v", sg)
 	}
 	delete(ans.Fields, "page")
-	if sg, ok := suggestFrom(caps[1:], all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local), nil); ok {
+	if sg, ok := suggestFrom(caps[1:], all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local), nil, nil); ok {
 		t.Fatalf("goto with no page: %+v", sg)
 	}
 }
@@ -234,7 +234,7 @@ func TestSuggestKinds(t *testing.T) {
 		return nil
 	}
 	kind := func(c mywant.WantCapabilityDef) *suggestion {
-		sg, _ := suggestFrom([]mywant.WantCapabilityDef{c}, all, ans, now, walkTo)
+		sg, _ := suggestFrom([]mywant.WantCapabilityDef{c}, all, ans, now, walkTo, nil)
 		return sg
 	}
 	if sg := kind(mywant.WantCapabilityDef{Name: "find", Description: "空きを見に行く", Suggest: &ws.CapabilitySuggest{After: "leaves", Fact: "もう過ぎた", Walk: "slots"}}); sg == nil || sg.Kind != suggestKindWalk || sg.Walk.Name != "slots-1" {

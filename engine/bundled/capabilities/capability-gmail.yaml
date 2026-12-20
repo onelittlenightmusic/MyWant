@@ -1,0 +1,27 @@
+capabilities:
+  - name: gmail_agency
+    gives:
+      - gmail_agency
+    description: Reads and changes Gmail through its API, with the server's one Google token
+    stateAccess:
+      - {name: count, type: integer, description: How many unread mails the label holds, accessType: readUpdate}
+      - {name: emails, type: array, description: The newest unread mails, accessType: readUpdate}
+      - {name: seen_ids, type: array, description: The ids of the mails seen last time (what is new), accessType: readUpdate}
+      - {name: memos, type: array, description: The mails kept as memos, accessType: readUpdate}
+      - {name: piling_up, type: boolean, description: Twenty unread or more, accessType: readUpdate}
+      - {name: has_new, type: boolean, description: A mail came lately that was not here before, accessType: readUpdate}
+      - {name: first_sender, type: string, description: The newest unread mail's sender, accessType: readUpdate}
+      - {name: first_subject, type: string, description: The newest unread mail's subject, accessType: readUpdate}
+      - {name: first_date, type: string, description: When the newest unread mail came, accessType: readUpdate}
+      - {name: first_thread_id, type: string, description: The newest unread mail's thread, accessType: readUpdate}
+      - {name: first_url, type: string, description: The newest unread mail's page in Gmail, accessType: readUpdate}
+      - {name: inbox_url, type: string, description: Gmail's page of the unread mail of the label, accessType: readUpdate}
+      - {name: checked_at, type: string, description: RFC3339 time of the last look, accessType: readUpdate}
+      - {name: gmail_status, type: string, description: done | waiting_auth | failed, accessType: readUpdate}
+      - {name: summary, type: string, description: What the last look found, or what it waits for, accessType: readUpdate}
+      - {name: error, type: string, description: Error from the last look, accessType: readUpdate}
+      - {name: authorized, type: boolean, description: True once a Google token able to read Gmail is on file, accessType: readUpdate}
+      - {name: auth_url, type: string, description: Google's consent screen to open when Gmail is not yet allowed, accessType: readUpdate}
+      - {name: oauth_code, type: string, description: Authorization code captured by /api/v1/oauth/callback, accessType: readUpdate}
+      - {name: oauth_redirect_uri, type: string, description: Redirect URI the consent request used, accessType: readUpdate}
+      - {name: google_client_id, type: string, description: Google OAuth client id, accessType: readUpdate}

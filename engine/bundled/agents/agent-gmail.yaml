@@ -1,0 +1,21 @@
+agents:
+  - name: agent_gmail
+    runtime: localGo
+    type: do
+    description: Keeps the unread mail of a Gmail label through the Gmail API (the server's one Google token) — how many, and the newest
+    version: '1.0'
+    capabilities:
+      - gmail_agency
+    role: action
+    actions:
+      - name: check_gmail
+        description: Reads how many unread mails a label holds and the newest of them
+        parameters:
+          label:
+            type: string
+            description: The Gmail label to look in (IMPORTANT by default; INBOX, or a label's id)
+            default: IMPORTANT
+        state_updates:
+          - {name: count, type: integer, description: How many unread mails the label holds}
+          - {name: emails, type: array, description: The newest unread mails (no, id, thread_id, sender, subject, date, url)}
+          - {name: gmail_status, type: string, description: done | waiting_auth | failed}

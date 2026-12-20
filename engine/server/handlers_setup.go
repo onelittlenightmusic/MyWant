@@ -44,6 +44,7 @@ func (s *Server) setupRoutes() {
 	// Per-want alerts (see handlers_notifications.go).
 	// Asked by another want, by a capability that answers as data (inquiry.go).
 	wants.HandleFunc("/{id}/capabilities/{name}", s.inquireWant).Methods("GET", "OPTIONS")
+	wants.HandleFunc("/{id}/capabilities/{name}/run", s.runWantCapability).Methods("POST")
 	wants.HandleFunc("/{id}/notify", s.notifyWant).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/{id}/hear", s.hearWant).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/{id}/hear-candidates", s.hearCandidates).Methods("GET", "OPTIONS")
