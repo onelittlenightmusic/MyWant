@@ -429,17 +429,16 @@ func currentAnswer(w *mywant.Want) (mywant.ResultHistoryEntry, bool) {
 	return mywant.ResultHistoryEntry{}, false
 }
 
-// answeredAt is when the answer was last found to hold: searched again and
-// found the same, it is today's (LastSeen), not the day it first came.
+// answeredAt is when the answer was found: when it was recorded. A route is
+// recorded anew at every search (requestAsNew), so a search today is
+// today's. Not LastSeen — a server started again records the answers it
+// kept as seen — nor About, which a route takes from its last murmur's time.
 func answeredAt(ans mywant.ResultHistoryEntry) time.Time {
-	if ans.LastSeen.After(ans.Timestamp) {
-		return ans.LastSeen
-	}
 	return ans.Timestamp
 }
 
 // offerField is a field of the answer: its fields, and answered_on (the
-// day it was last found to hold, M/D).
+// day it was found, M/D).
 func offerField(ans mywant.ResultHistoryEntry, name string) (any, bool) {
 	if name == "answered_on" && !answeredAt(ans).IsZero() {
 		t := answeredAt(ans).In(time.Local)
@@ -450,7 +449,7 @@ func offerField(ans mywant.ResultHistoryEntry, name string) (any, bool) {
 }
 
 // offerTime reads a time field: RFC3339, or HH:MM on the day the answer was
-// last found to hold (the next day if that is well before it).
+// found (the next day if that is well before it).
 func offerTime(ans mywant.ResultHistoryEntry, name string) (time.Time, bool) {
 	v, ok := offerField(ans, name)
 	if !ok {

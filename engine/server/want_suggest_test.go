@@ -162,18 +162,24 @@ func TestSuggestTakenLate(t *testing.T) {
 	}
 }
 
-// Searched again and found the same: the answer is today's (LastSeen), so a
-// train that leaves later today is not one already gone.
-func TestSuggestAnsweredAgain(t *testing.T) {
-	first := time.Date(2026, 12, 13, 12, 33, 0, 0, time.Local)
-	again := time.Date(2026, 12, 20, 11, 58, 0, 0, time.Local)
-	ans := transitAnswer(first)
-	ans.LastSeen = again
-	c := ws.CapabilitySuggest{After: "departure"}
-	if suggestHolds(c, ans, again.Add(time.Minute)) {
-		t.Fatal("today's 21:02 taken as gone")
+// Recorded again by a server started again (LastSeen today, About its last
+// murmur's time), the answer is still the day it was found: a route found on
+// 12/12 has its 16:02 gone; one searched again today is recorded anew.
+func TestSuggestAnsweredWhenFound(t *testing.T) {
+	found := time.Date(2026, 12, 12, 15, 56, 0, 0, time.Local)
+	ans := transitAnswer(found)
+	ans.Fields["departure"] = "16:02"
+	ans.About = "2026-12-20T11:00:00+09:00"
+	ans.LastSeen = time.Date(2026, 12, 20, 12, 0, 0, 0, time.Local)
+	now := time.Date(2026, 12, 20, 12, 2, 0, 0, time.Local)
+	if !suggestHolds(ws.CapabilitySuggest{After: "departure"}, ans, now) {
+		t.Fatal("12/12's 16:02 taken as today's")
 	}
-	if f, _ := fillFields("{answered_on}", ans); f != "12/20" {
+	if f, _ := fillFields("{answered_on}", ans); f != "12/12" {
 		t.Fatalf("answered_on: %s", f)
+	}
+	ans.Timestamp = time.Date(2026, 12, 20, 11, 57, 0, 0, time.Local)
+	if suggestHolds(ws.CapabilitySuggest{After: "departure"}, ans, now) {
+		t.Fatal("searched today: 16:02 is still to come")
 	}
 }
