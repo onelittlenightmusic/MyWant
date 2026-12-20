@@ -15,7 +15,8 @@ package server
 // Counted, per character:
 //
 //	visits          want.arrive       came to it (stepped onto its tile)
-//	looks           want.open/expand  opened its card
+//	looks           want.open/expand  opened its card (once a visit; away
+//	                                  from it, once a wantVisitGap)
 //	cares           want.change       changed it (its parameters, labels)
 //	notes           want.note         wrote something down about it
 //	heard           memory.keep       was moved by what it said
@@ -71,7 +72,8 @@ const (
 	// wantContextFromStories marks a directory the stories were counted into.
 	// (v2: visits counted as stays, wantVisitGap; the counts of v1 are
 	// counted again, the greetings made are kept.)
-	wantContextFromStories = ".from-stories-v2"
+	// v3: looks counted once a visit.
+	wantContextFromStories = ".from-stories-v3"
 	// wantVisitGap: stepping back on this soon after stepping off is the
 	// same visit.
 	wantVisitGap = 30 * time.Minute
@@ -149,6 +151,8 @@ type wantBond struct {
 	// one last failed, not to ask again at once.
 	Greetings  map[string]string `json:"greetings,omitempty"`
 	GreetTried map[string]string `json:"greet_tried,omitempty"`
+	// LookAt: when a look was last counted.
+	LookAt string `json:"look_at,omitempty"`
 	// VisitEndAt: when the latest visit ended (a pass over a tile is none).
 	VisitEndAt string `json:"visit_end_at,omitempty"`
 	// Moments: what happened between them, once each rule, kept for good.
@@ -323,6 +327,7 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 			if u := b.visitUndo; u != nil && stay < wantVisitPass {
 				// Passed over it: no visit after all.
 				b.Visits, b.Parts = u.Visits, u.Parts
+				b.Looks, b.LookAt = u.Looks, u.LookAt
 				b.StageAtPrevArrive, b.StageAtArrive = u.StageAtPrevArrive, u.StageAtArrive
 				b.PrevArriveAt, b.ArriveAt = u.PrevArriveAt, u.ArriveAt
 				b.ExperienceAtPrev, b.ExperienceAtArrive = u.ExperienceAtPrev, u.ExperienceAtArrive
@@ -344,7 +349,18 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 			c.onLeave(p.ID, ev.Character)
 		}
 	case ws.StoryKindWantOpen, ws.StoryKindWantExpand:
-		b.Looks++
+		// A card opens as its tile is stepped on, and again at each step
+		// back on: one look a visit.
+		since := at.Add(-wantVisitGap)
+		if b.StandingSince != "" || continuing {
+			if a, err := time.Parse(time.RFC3339, b.ArriveAt); err == nil {
+				since = a
+			}
+		}
+		if t, err := time.Parse(time.RFC3339, b.LookAt); err != nil || t.Before(since) {
+			b.Looks++
+			b.LookAt = stamp
+		}
 	case storyKindWantChange:
 		b.Cares++
 	case storyKindWantNote:

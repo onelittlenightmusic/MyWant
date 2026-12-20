@@ -173,11 +173,22 @@ func TestWantContextVisitIsAStay(t *testing.T) {
 	if visits() != 1 {
 		t.Fatalf("one stay: %d visits", visits())
 	}
+	ev(ws.StoryKindWantOpen, now.Add(10*time.Minute))
+	ev(ws.StoryKindWantOpen, now.Add(10*time.Minute+time.Second))
+	if b, _ := c.bond("want-1", "chr-a"); b["looks"] != 1 {
+		t.Fatalf("one look a visit: %v", b["looks"])
+	}
 	// Passed over an hour later: no visit, and no visit's end.
 	ev(ws.StoryKindWantArrive, now.Add(time.Hour))
 	ev(ws.StoryKindWantLeave, now.Add(time.Hour+time.Second))
 	if visits() != 1 {
 		t.Fatalf("a pass: %d visits", visits())
+	}
+	ev(ws.StoryKindWantArrive, now.Add(time.Hour+2*time.Second))
+	ev(ws.StoryKindWantOpen, now.Add(time.Hour+2*time.Second))
+	ev(ws.StoryKindWantLeave, now.Add(time.Hour+3*time.Second))
+	if b, _ := c.bond("want-1", "chr-a"); b["looks"] != 1 || b["visits"] != 1 {
+		t.Fatalf("a pass's look: %v", b)
 	}
 	ev(ws.StoryKindWantArrive, now.Add(time.Hour+5*time.Second))
 	if visits() != 2 {
