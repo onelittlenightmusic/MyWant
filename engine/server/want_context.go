@@ -22,6 +22,16 @@ package server
 //	time_together   arrive → leave    stood on it (a stay counts up to 2h)
 //	parts           the part of the day each visit was in (朝・昼・夕方・夜)
 //	shared          the last things it said that moved them
+//	moments         what happened between them, kept for good (wantBondRules)
+//	unanswered      what they asked it again, until it is answered
+//
+// A visit is one stay, however the tile is stepped on: stepping back on
+// within wantVisitGap of stepping off is the same visit, and passing over a
+// tile (off again within wantVisitPass) is no visit at all.
+//
+// What is kept beyond counts is kept by a rule (wantBondRules), never by a
+// model's judgement, so why each thing is there can always be told: each
+// moment names the rule that kept it.
 //
 // From these, the bond (GET /api/v1/wants/{id}/context; a want's voice script
 // is handed the one with whoever is standing on it, as "bond"): its stage —
@@ -37,6 +47,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -58,8 +69,33 @@ const (
 	// wantContextSharedMax: how many moving words a bond keeps.
 	wantContextSharedMax = 5
 	// wantContextFromStories marks a directory the stories were counted into.
-	wantContextFromStories = ".from-stories"
+	// (v2: visits counted as stays, wantVisitGap; the counts of v1 are
+	// counted again, the greetings made are kept.)
+	wantContextFromStories = ".from-stories-v2"
+	// wantVisitGap: stepping back on this soon after stepping off is the
+	// same visit.
+	wantVisitGap = 30 * time.Minute
+	// wantVisitPass: off again this soon is passing over, not a visit.
+	wantVisitPass = 3 * time.Second
+	// wantBondMomentsMax: how many moments a bond keeps.
+	wantBondMomentsMax = 10
 )
+
+// wantBondRules: what is kept of a bond besides its counts, and why — the
+// rule a moment or an unanswered question names.
+var wantBondRules = map[string]string{
+	"made":         "ロボットに頼んで、この want を作った（act.done action=new）",
+	"first_answer": "頼んだことに、この want が初めて答えた（act.done action=existing の最初の1回）",
+	"reask":        "答えたあと、ほぼ同じことを聞き直された（turn.outcome reask）。同じことに答えて、そこへ行ってもらえたら消す",
+}
+
+// wantBondEvent is a moment between them: what happened (Rule, a key of
+// wantBondRules) and when.
+type wantBondEvent struct {
+	Rule   string            `json:"rule"`
+	At     string            `json:"at"`
+	Detail map[string]string `json:"detail,omitempty"`
+}
 
 // The stages of a bond, from the first; a bond is at the last whose score it
 // has reached.
@@ -113,6 +149,15 @@ type wantBond struct {
 	// one last failed, not to ask again at once.
 	Greetings  map[string]string `json:"greetings,omitempty"`
 	GreetTried map[string]string `json:"greet_tried,omitempty"`
+	// VisitEndAt: when the latest visit ended (a pass over a tile is none).
+	VisitEndAt string `json:"visit_end_at,omitempty"`
+	// Moments: what happened between them, once each rule, kept for good.
+	Moments []wantBondEvent `json:"moments,omitempty"`
+	// Unanswered: what they asked it again (by capability), not yet answered.
+	Unanswered map[string]wantBondEvent `json:"unanswered,omitempty"`
+	// visitUndo: the bond before the visit just begun, to take it back if
+	// it turns out a pass (not kept: a pass spans seconds).
+	visitUndo *wantBond
 }
 
 type wantContext struct {
@@ -197,6 +242,14 @@ func wantContextPlace(ev ws.StoryEvent) *ws.StoryPlace {
 		p = ev.To
 	case ws.StoryKindWantLeave:
 		p = ev.From
+	case ws.StoryKindActDone:
+		p = ev.To
+	case ws.StoryKindTurnOutcome:
+		// The want the answer showed.
+		p = ev.To
+		if p == nil && ev.Detail["shown"] != "" {
+			p = &ws.StoryPlace{Kind: "want", ID: ev.Detail["shown"]}
+		}
 	default:
 		return nil
 	}
@@ -227,6 +280,15 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 	// Kept in this machine's zone, and compared as times: the stories hold
 	// days told in more than one zone.
 	stamp := at.In(time.Local).Format(time.RFC3339)
+	switch ev.Kind {
+	case ws.StoryKindActDone, ws.StoryKindTurnOutcome:
+		// Asked from afar: not being with it.
+		if c.keepLocked(b, ev, stamp) {
+			c.dirty[p.ID] = true
+		}
+		return
+	}
+	continuing := b.continuing(at)
 	if t, err := time.Parse(time.RFC3339, b.FirstMetAt); err != nil || at.Before(t) {
 		b.FirstMetAt = stamp
 	}
@@ -235,6 +297,17 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 	}
 	switch ev.Kind {
 	case ws.StoryKindWantArrive:
+		if continuing {
+			// The same visit: back on after a moment, or on it already.
+			if b.StandingSince == "" {
+				b.StandingSince = stamp
+			}
+			b.visitUndo = nil
+			break
+		}
+		undo := *b
+		undo.Parts = maps.Clone(b.Parts)
+		b.visitUndo = &undo
 		b.Visits++
 		b.StageAtPrevArrive, b.StageAtArrive = b.StageAtArrive, b.stage().Name
 		b.PrevArriveAt, b.ArriveAt = b.ArriveAt, stamp
@@ -247,6 +320,17 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 	case ws.StoryKindWantLeave:
 		if since, err := time.Parse(time.RFC3339, b.StandingSince); err == nil && b.StandingSince != "" {
 			stay := at.Sub(since)
+			if u := b.visitUndo; u != nil && stay < wantVisitPass {
+				// Passed over it: no visit after all.
+				b.Visits, b.Parts = u.Visits, u.Parts
+				b.StageAtPrevArrive, b.StageAtArrive = u.StageAtPrevArrive, u.StageAtArrive
+				b.PrevArriveAt, b.ArriveAt = u.PrevArriveAt, u.ArriveAt
+				b.ExperienceAtPrev, b.ExperienceAtArrive = u.ExperienceAtPrev, u.ExperienceAtArrive
+				b.StandingSince, b.visitUndo = "", nil
+				c.dirty[p.ID] = true
+				return
+			}
+			b.VisitEndAt = stamp
 			if stay > wantContextStayMax {
 				stay = wantContextStayMax
 			}
@@ -254,7 +338,7 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 				b.TimeTogetherSec += int64(stay / time.Second)
 			}
 		}
-		b.StandingSince = ""
+		b.StandingSince, b.visitUndo = "", nil
 		// What it will greet them with next time, made while they are away.
 		if c.onLeave != nil {
 			c.onLeave(p.ID, ev.Character)
@@ -276,6 +360,71 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 		}
 	}
 	c.dirty[p.ID] = true
+}
+
+// continuing: whether arriving at at is the visit already begun — on it
+// still (a step off unheard is let go after wantVisitGap), or back on soon
+// after stepping off.
+func (b *wantBond) continuing(at time.Time) bool {
+	from := b.VisitEndAt
+	if b.StandingSince != "" {
+		from = b.LastSeenAt
+	}
+	t, err := time.Parse(time.RFC3339, from)
+	return err == nil && from != "" && at.Sub(t) <= wantVisitGap
+}
+
+// keepLocked keeps what an answer to the character's asking tells of the
+// bond, by wantBondRules; whether anything changed.
+func (c *wantContextStore) keepLocked(b *wantBond, ev ws.StoryEvent, stamp string) bool {
+	d := ev.Detail
+	capability := d["capability"]
+	if ev.Kind == ws.StoryKindTurnOutcome {
+		capability = d["plan.capability"]
+	}
+	if capability == "" {
+		capability = "-"
+	}
+	switch {
+	case ev.Kind == ws.StoryKindActDone && d["phase"] == "Succeeded" && d["action"] == "new":
+		return b.addMoment("made", stamp, map[string]string{"capability": d["capability"]})
+	case ev.Kind == ws.StoryKindActDone && d["phase"] == "Succeeded" && d["action"] == "existing":
+		return b.addMoment("first_answer", stamp, map[string]string{"capability": d["capability"]})
+	case ev.Kind == ws.StoryKindTurnOutcome && d["outcome"] == "reask":
+		if b.Unanswered == nil {
+			b.Unanswered = map[string]wantBondEvent{}
+		}
+		b.Unanswered[capability] = wantBondEvent{Rule: "reask", At: stamp}
+		return true
+	case ev.Kind == ws.StoryKindTurnOutcome && d["outcome"] == "success":
+		if _, ok := b.Unanswered[capability]; ok {
+			delete(b.Unanswered, capability)
+			return true
+		}
+	}
+	return false
+}
+
+// addMoment keeps a moment by rule, the first time only.
+func (b *wantBond) addMoment(rule, stamp string, detail map[string]string) bool {
+	for _, m := range b.Moments {
+		if m.Rule == rule {
+			return false
+		}
+	}
+	for k, v := range detail {
+		if v == "" {
+			delete(detail, k)
+		}
+	}
+	if len(detail) == 0 {
+		detail = nil
+	}
+	b.Moments = append(b.Moments, wantBondEvent{Rule: rule, At: stamp, Detail: detail})
+	if len(b.Moments) > wantBondMomentsMax {
+		b.Moments = b.Moments[len(b.Moments)-wantBondMomentsMax:]
+	}
+	return true
 }
 
 // noteExperience is how many answers the want had as character arrived on
@@ -352,6 +501,19 @@ func (c *wantContextStore) fromStories(storiesRoot string) error {
 	sort.SliceStable(events, func(i, j int) bool { return at(events[i]).Before(at(events[j])) })
 	c.mu.Lock()
 	c.loadLocked()
+	// Counted before by an older rule: counted again from the stories, the
+	// greetings already made kept.
+	type made struct{ greetings, tried map[string]string }
+	kept := map[string]map[string]made{}
+	for id, wc := range c.byWant {
+		kept[id] = map[string]made{}
+		for ch, b := range wc.Characters {
+			kept[id][ch] = made{b.Greetings, b.GreetTried}
+		}
+		c.dirty[id] = true
+	}
+	old := c.byWant
+	c.byWant = map[string]*wantContext{}
 	for _, ev := range events {
 		if ev.Character == "" || ev.Character == storyUnknown {
 			continue
@@ -363,9 +525,19 @@ func (c *wantContextStore) fromStories(storiesRoot string) error {
 		c.noteLocked(ev, wantContextPlace(ev), at)
 	}
 	// What the stories left standing is not a stay now.
-	for _, wc := range c.byWant {
-		for _, b := range wc.Characters {
-			b.StandingSince = ""
+	for id, wc := range c.byWant {
+		for ch, b := range wc.Characters {
+			b.StandingSince, b.visitUndo = "", nil
+			if m, ok := kept[id][ch]; ok {
+				b.Greetings, b.GreetTried = m.greetings, m.tried
+			}
+		}
+	}
+	for id := range kept {
+		if c.byWant[id] == nil {
+			// Nothing the stories still hold: as it was.
+			c.byWant[id] = old[id]
+			delete(c.dirty, id)
 		}
 	}
 	c.mu.Unlock()
@@ -443,7 +615,8 @@ func (b *wantBond) view(character string, now time.Time) (map[string]any, string
 	}
 	// Away: before the visit now, when on it; else since last seen.
 	away := -1
-	if b.StandingSince != "" {
+	onVisit := b.StandingSince != "" || b.continuing(now)
+	if onVisit {
 		if a, err := time.Parse(time.RFC3339, b.ArriveAt); err == nil {
 			if p, err := time.Parse(time.RFC3339, b.PrevArriveAt); err == nil {
 				away = int(a.Sub(p).Hours() / 24)
@@ -469,7 +642,7 @@ func (b *wantBond) view(character string, now time.Time) (map[string]any, string
 		out["here_usual"] = dayPart(now.In(time.Local)) == best
 	}
 	milestone := ""
-	if b.StandingSince != "" {
+	if onVisit {
 		if b.StageAtPrevArrive != "" && b.StageAtPrevArrive != b.StageAtArrive {
 			milestone = "stage_" + b.StageAtArrive
 		} else {
@@ -498,11 +671,42 @@ func (b *wantBond) view(character string, now time.Time) (map[string]any, string
 		}
 		out["shared"] = shared
 	}
+	if len(b.Moments) > 0 {
+		moments := make([]map[string]any, 0, len(b.Moments))
+		for _, m := range b.Moments {
+			e := map[string]any{"rule": m.Rule, "why": wantBondRules[m.Rule]}
+			if t, err := time.Parse(time.RFC3339, m.At); err == nil {
+				e["days_ago"] = int(now.Sub(t).Hours() / 24)
+			}
+			for k, v := range m.Detail {
+				e[k] = v
+			}
+			moments = append(moments, e)
+		}
+		out["moments"] = moments
+	}
+	if len(b.Unanswered) > 0 {
+		caps := make([]string, 0, len(b.Unanswered))
+		for k := range b.Unanswered {
+			caps = append(caps, k)
+		}
+		sort.Strings(caps)
+		var unanswered []map[string]any
+		for _, k := range caps {
+			e := map[string]any{"capability": k, "rule": "reask", "why": wantBondRules["reask"]}
+			if t, err := time.Parse(time.RFC3339, b.Unanswered[k].At); err == nil {
+				e["days_ago"] = int(now.Sub(t).Hours() / 24)
+			}
+			unanswered = append(unanswered, e)
+		}
+		out["unanswered"] = unanswered
+	}
 	awayKey := "-"
 	if away >= 0 {
 		awayKey = wantBondAwayBucket(away)
 	}
-	return out, strings.Join([]string{st.Name, awayKey, milestone, fmt.Sprint(out["here_usual"])}, "|")
+	return out, strings.Join([]string{st.Name, awayKey, milestone, fmt.Sprint(out["here_usual"]),
+		fmt.Sprintf("%d.%d", len(b.Moments), len(b.Unanswered))}, "|")
 }
 
 // bond is want's bond with character as told (nil when they never met), and

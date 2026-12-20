@@ -85,7 +85,8 @@ func (b *wantBond) arrival(now time.Time) (v wantBond, away, missed int, newDay 
 		}
 		return t.In(time.Local).Format("2006-01-02")
 	}
-	if b.StandingSince != "" {
+	if b.StandingSince != "" || b.continuing(now) {
+		// On it, or back within the visit: the visit as it began.
 		a, errA := time.Parse(time.RFC3339, b.ArriveAt)
 		p, errP := time.Parse(time.RFC3339, b.PrevArriveAt)
 		if errA == nil && errP == nil {
@@ -279,9 +280,18 @@ func (g *wantGreeter) sweep() {
 	}
 }
 
+// aheadAt is when the greeting made now is for: the visit they are on, or
+// else the next — once a step back on would no longer be this one.
+func (b *wantBond) aheadAt(now time.Time) time.Time {
+	if b.StandingSince != "" {
+		return now
+	}
+	return now.Add(wantVisitGap + time.Minute)
+}
+
 // needsGreeting: an occasion now with no greeting made, and none failed lately.
 func (b *wantBond) needsGreeting(now time.Time) bool {
-	occ, ok := b.occasionOf(now)
+	occ, ok := b.occasionOf(b.aheadAt(now))
 	if !ok || b.Greetings[occ.Key] != "" {
 		return false
 	}
@@ -305,7 +315,7 @@ func (g *wantGreeter) make(j greetJob) {
 		g.store.mu.Unlock()
 		return
 	}
-	occ, _ := b.occasionOf(now)
+	occ, _ := b.occasionOf(b.aheadAt(now))
 	typ := wc.Type
 	g.store.mu.Unlock()
 
