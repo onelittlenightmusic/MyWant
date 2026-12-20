@@ -119,71 +119,59 @@ func (c *Client) CharacterOffers(id, person string) (string, []CharacterOffer, e
 	return out.For, out.Offers, nil
 }
 
-// Lesson is one thing a person taught a character (its bond with the
-// character's mouth): GET/POST /api/v1/characters/{id}/lessons.
-type Lesson struct {
-	ID     string   `json:"id" yaml:"id"`
-	Text   string   `json:"text" yaml:"text"`
-	Why    string   `json:"why,omitempty" yaml:"why,omitempty"`
-	Tags   []string `json:"tags,omitempty" yaml:"tags,omitempty"`
-	Source string   `json:"source,omitempty" yaml:"source,omitempty"`
-	At     string   `json:"at,omitempty" yaml:"at,omitempty"`
+// CharacterContext is one of a character's contexts, as listed.
+type CharacterContext struct {
+	Name    string `json:"name"`
+	Entries int    `json:"entries"`
+	LastAt  string `json:"last_at"`
+	Current bool   `json:"current"`
 }
 
-// CharacterLessons: what person ("" — the one moving last) taught character
-// id; with q, only those the words q would give its mind.
-func (c *Client) CharacterLessons(id, person, q string) (string, []Lesson, error) {
-	v := url.Values{}
-	if person != "" {
-		v.Set("for", person)
-	}
-	if q != "" {
-		v.Set("q", q)
-	}
-	path := "/api/v1/characters/" + url.PathEscape(id) + "/lessons"
-	if len(v) > 0 {
-		path += "?" + v.Encode()
-	}
-	var out struct {
-		For     string   `json:"for"`
-		Lessons []Lesson `json:"lessons"`
-	}
-	if err := c.Request("GET", path, nil, &out); err != nil {
-		return "", nil, err
-	}
-	return out.For, out.Lessons, nil
+// ContextEntry is one turn of a context: what was said and answered (or read in).
+type ContextEntry struct {
+	At     string `json:"at" yaml:"at"`
+	Kind   string `json:"kind" yaml:"kind"`
+	Mind   string `json:"mind,omitempty" yaml:"mind,omitempty"`
+	From   string `json:"from,omitempty" yaml:"from,omitempty"`
+	Said   string `json:"said" yaml:"said"`
+	Answer string `json:"answer,omitempty" yaml:"answer,omitempty"`
+	Source string `json:"source,omitempty" yaml:"source,omitempty"`
 }
 
-// TeachCharacter keeps l as something person taught character id.
-func (c *Client) TeachCharacter(id, person string, l Lesson) (Lesson, error) {
-	body := map[string]any{"for": person, "id": l.ID, "text": l.Text, "why": l.Why, "tags": l.Tags, "source": l.Source}
-	var out Lesson
-	err := c.Request("POST", "/api/v1/characters/"+url.PathEscape(id)+"/lessons", body, &out)
-	return out, err
-}
-
-// ForgetLesson lets go the lesson person taught character id.
-func (c *Client) ForgetLesson(id, person, lesson string) error {
-	path := "/api/v1/characters/" + url.PathEscape(id) + "/lessons/" + url.PathEscape(lesson)
-	if person != "" {
-		path += "?for=" + url.QueryEscape(person)
-	}
-	return c.Request("DELETE", path, nil, nil)
-}
-
-// CharacterAnswer is one answer a character's mind gave, as it is kept.
-type CharacterAnswer struct {
-	At     string `json:"at"`
-	Mind   string `json:"mind,omitempty"`
-	From   string `json:"from,omitempty"`
+// ContextEntryIn is what is read into a context: said to it, by whom, from where.
+type ContextEntryIn struct {
 	Said   string `json:"said"`
-	Answer string `json:"answer"`
-	Chat   bool   `json:"chat,omitempty"`
+	From   string `json:"from,omitempty"`
+	Source string `json:"source,omitempty"`
 }
 
-// CharacterAnswers: the latest n answers character id gave (with q, those a
-// turn on q would be given), and how many are kept in all.
-func (c *Client) CharacterAnswers(id, q string, n int) ([]CharacterAnswer, int, error) {
+func contextsPath(character string) string {
+	return "/api/v1/characters/" + url.PathEscape(character) + "/contexts"
+}
+
+// ListContexts: character's contexts, and the one in use.
+func (c *Client) ListContexts(character string) (string, []CharacterContext, error) {
+	var out struct {
+		Current  string             `json:"current"`
+		Contexts []CharacterContext `json:"contexts"`
+	}
+	err := c.Request("GET", contextsPath(character), nil, &out)
+	return out.Current, out.Contexts, err
+}
+
+// CreateContext makes character's context name, with entries read in.
+func (c *Client) CreateContext(character, name string, entries []ContextEntryIn) error {
+	return c.Request("POST", contextsPath(character), map[string]any{"name": name, "entries": entries}, nil)
+}
+
+// UseContext puts character's context name in use.
+func (c *Client) UseContext(character, name string) error {
+	return c.Request("POST", contextsPath(character)+"/"+url.PathEscape(name)+"/use", map[string]any{}, nil)
+}
+
+// GetContext: the latest n entries of character's context name (with q,
+// those a turn on q is given), and how many it holds.
+func (c *Client) GetContext(character, name, q string, n int) ([]ContextEntry, int, error) {
 	v := url.Values{}
 	if q != "" {
 		v.Set("q", q)
@@ -191,16 +179,30 @@ func (c *Client) CharacterAnswers(id, q string, n int) ([]CharacterAnswer, int, 
 	if n > 0 {
 		v.Set("n", fmt.Sprint(n))
 	}
-	path := "/api/v1/characters/" + url.PathEscape(id) + "/answers"
+	path := contextsPath(character) + "/" + url.PathEscape(name)
 	if len(v) > 0 {
 		path += "?" + v.Encode()
 	}
 	var out struct {
-		Answers []CharacterAnswer `json:"answers"`
-		Total   int               `json:"total"`
+		Entries []ContextEntry `json:"entries"`
+		Total   int            `json:"total"`
 	}
 	err := c.Request("GET", path, nil, &out)
-	return out.Answers, out.Total, err
+	return out.Entries, out.Total, err
+}
+
+// ImportContext reads entries into character's context name.
+func (c *Client) ImportContext(character, name string, entries []ContextEntryIn) (int, error) {
+	var out struct {
+		Added int `json:"added"`
+	}
+	err := c.Request("POST", contextsPath(character)+"/"+url.PathEscape(name)+"/entries", map[string]any{"entries": entries}, &out)
+	return out.Added, err
+}
+
+// DeleteContext removes character's context name.
+func (c *Client) DeleteContext(character, name string) error {
+	return c.Request("DELETE", contextsPath(character)+"/"+url.PathEscape(name), nil, nil)
 }
 
 // SetCharacterMind changes the model that answers for character id ("" for

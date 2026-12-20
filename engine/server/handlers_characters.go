@@ -751,9 +751,9 @@ func (s *Server) isMindAgent(name string) bool {
 
 // setCharacterMind handles PUT /api/v1/characters/{id}/mind {agent, params}:
 // the model that answers for the character, changed — its mouth made again
-// requiring the new one (the old one's session ended with it). What it
-// answered before and was taught is the character's, and goes on
-// (want_context_answers.go, want_context_taught.go). An empty agent: none.
+// requiring the new one (the old one's session ended with it). Its
+// contexts are the character's, and go on (want_context_contexts.go). An
+// empty agent: none.
 func (s *Server) setCharacterMind(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodOptions {
 		s.handleOptions(w, r)

@@ -91,9 +91,12 @@ make release                                        # Build CLI only
 # A mind asking leave waits in its mouth's state (mind_waiting); answer it: mywant state set chat-<id> mind_decision <option id|cancel>
 # It changes a want with `mywant-guiex i change <want> k=v` (PATCH /wants/{id}?as=<character>), asking the person first unless:
 ./bin/mywant characters label Claude ask-before-change=false   # --remove ask-before-change: asks again (default)
-./bin/mywant characters answers gem [-q words] [-n 20]   # every answer its mind gave (to a person, or to the board's question), kept by rule, all of them, as the character's context — want-contexts/character-<id>.answers.jsonl; a turn is given the earlier ones that fit, and the latest when the mind changed (engine/server/want_context_answers.go)
-./bin/mywant characters mind gem mind_apple_fm [--param k=v]   # change the model that answers for it — its answers and what it was taught go on
-./bin/mywant characters teach gem --for Hero (--text "…" [--why …] [--id …] | --from-memory <dir>)   # kept in Hero's bond with gem's mouth (rule taught: only what a person says to keep; never a model's judgement) and given to gem's mind, whatever model, with what Hero says when it fits (words shared, by rule): engine/server/want_context_taught.go — `characters lessons gem [-q words]`, `characters forget gem <id>`
+./bin/mywant characters mind gem mind_apple_fm [--param k=v]   # change the model that answers for it — its contexts go on
+
+# A character's contexts (kubectl-style: one in use): every turn its mind answers is kept, by rule, all of them —
+# what it was told, its answer, which mind — and what fits is given back with what is said next; the latest to a
+# new mind or a context just put in use. The character's, not the model's (want-contexts/character-<id>/<name>.jsonl)
+./bin/mywant contexts list|get [name] [-q words]|create <name> [--from-memory dir]|use <name>|import <name> --from-memory dir|delete <name> --character gem   # no --character: $MYWANT_CHARACTER
 ./bin/mywant characters offers Claude [--for Hero]   # what it may offer a person, from their bonds (rules: usual_next, asked_often now, reask, what it heard) and only what the wants let it (spec.answer, a capability's suggest). Every offer — the robot's news / chat pills, a character beside a person, a want stood on — goes through one interface (engine/server/offer_model.go): trigger + candidates in, "番号: 一言" lines or なし out, worded by the speaker's mind (the robot's too: mind_apple_fm unless the robot character names another; only a want asks Apple FM directly; not Laya), a yes done by the server; not put into a conversation with a mind
 
 # What wants and characters hear of each other (each want's spec.hear, the board's Hear); a character hears
