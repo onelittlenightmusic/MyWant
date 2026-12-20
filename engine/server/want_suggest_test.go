@@ -11,38 +11,39 @@ import (
 	ws "github.com/onelittlenightmusic/want-spec"
 )
 
-func transitAnswer(at time.Time) mywant.ResultHistoryEntry {
+func sampleAnswer(at time.Time) mywant.ResultHistoryEntry {
 	return mywant.ResultHistoryEntry{Timestamp: at, Current: true,
-		Fields: map[string]any{"departure": "21:02", "arrival": "21:35", "late": false}}
+		Fields: map[string]any{"leaves": "21:02", "arrives": "21:35", "late": false}}
 }
 
-// What is offered is read off the answer, by the type's suggest.
+// What is offered is read off the answer, by the type's suggest (fields of
+// no type in particular: the engine knows none).
 func TestSuggestFromTheAnswer(t *testing.T) {
 	answered := time.Date(2026, 12, 13, 12, 33, 0, 0, time.Local)
 	caps := []mywant.WantCapabilityDef{
-		{Name: "reroute", Description: "検索し直す", Suggest: &ws.CapabilitySuggest{If: "late", Fact: "遅れている"}}, // not the engine's to do
-		{Name: "restart", Description: "今の時刻で調べ直す（再検索）", Suggest: &ws.CapabilitySuggest{After: "departure", Fact: "前の答えは{answered_on}の{departure}発"}},
+		{Name: "other", Description: "ほかのこと", Suggest: &ws.CapabilitySuggest{If: "late", Fact: "遅れている"}}, // not the engine's to do
+		{Name: "restart", Description: "今の時刻で調べ直す（再検索）", Suggest: &ws.CapabilitySuggest{After: "leaves", Fact: "前の答えは{answered_on}の{leaves}発"}},
 	}
 	all := func(string) bool { return true }
 	// Before the train leaves: nothing.
-	if _, ok := suggestFrom(caps, all, transitAnswer(answered), answered.Add(time.Hour)); ok {
+	if _, ok := suggestFrom(caps, all, sampleAnswer(answered), answered.Add(time.Hour)); ok {
 		t.Fatal("offered before it left")
 	}
-	sg, ok := suggestFrom(caps, all, transitAnswer(answered), time.Date(2026, 12, 20, 11, 0, 0, 0, time.Local))
+	sg, ok := suggestFrom(caps, all, sampleAnswer(answered), time.Date(2026, 12, 20, 11, 0, 0, 0, time.Local))
 	if !ok || sg.Capability != "restart" || sg.Fact != "前の答えは12/13の21:02発" || sg.Label != "今の時刻で調べ直す" {
 		t.Fatalf("offer: %+v %v", sg, ok)
 	}
 	// Not allowed by spec.answer.visitor: nothing.
-	if _, ok := suggestFrom(caps, func(n string) bool { return n != "restart" }, transitAnswer(answered), answered.AddDate(0, 0, 7)); ok {
+	if _, ok := suggestFrom(caps, func(n string) bool { return n != "restart" }, sampleAnswer(answered), answered.AddDate(0, 0, 7)); ok {
 		t.Fatal("offered what the want does not allow")
 	}
 	// Before, within.
-	c := ws.CapabilitySuggest{Before: "departure", Within: "60m"}
-	if suggestHolds(c, transitAnswer(answered), answered) || !suggestHolds(c, transitAnswer(answered), answered.Add(8*time.Hour+10*time.Minute)) {
+	c := ws.CapabilitySuggest{Before: "leaves", Within: "60m"}
+	if suggestHolds(c, sampleAnswer(answered), answered) || !suggestHolds(c, sampleAnswer(answered), answered.Add(8*time.Hour+10*time.Minute)) {
 		t.Fatal("before/within")
 	}
 	// A field missing from the answer: not offered.
-	if _, ok := fillFields("{nothing}発", transitAnswer(answered)); ok {
+	if _, ok := fillFields("{nothing}発", sampleAnswer(answered)); ok {
 		t.Fatal("a missing field filled")
 	}
 }
@@ -167,19 +168,19 @@ func TestSuggestTakenLate(t *testing.T) {
 // 12/12 has its 16:02 gone; one searched again today is recorded anew.
 func TestSuggestAnsweredWhenFound(t *testing.T) {
 	found := time.Date(2026, 12, 12, 15, 56, 0, 0, time.Local)
-	ans := transitAnswer(found)
-	ans.Fields["departure"] = "16:02"
+	ans := sampleAnswer(found)
+	ans.Fields["leaves"] = "16:02"
 	ans.About = "2026-12-20T11:00:00+09:00"
 	ans.LastSeen = time.Date(2026, 12, 20, 12, 0, 0, 0, time.Local)
 	now := time.Date(2026, 12, 20, 12, 2, 0, 0, time.Local)
-	if !suggestHolds(ws.CapabilitySuggest{After: "departure"}, ans, now) {
+	if !suggestHolds(ws.CapabilitySuggest{After: "leaves"}, ans, now) {
 		t.Fatal("12/12's 16:02 taken as today's")
 	}
 	if f, _ := fillFields("{answered_on}", ans); f != "12/12" {
 		t.Fatalf("answered_on: %s", f)
 	}
 	ans.Timestamp = time.Date(2026, 12, 20, 11, 57, 0, 0, time.Local)
-	if suggestHolds(ws.CapabilitySuggest{After: "departure"}, ans, now) {
+	if suggestHolds(ws.CapabilitySuggest{After: "leaves"}, ans, now) {
 		t.Fatal("searched today: 16:02 is still to come")
 	}
 }
@@ -197,22 +198,22 @@ func TestSuggestPlain(t *testing.T) {
 // goto: offered with the place its page opens, while the slot is to come.
 func TestSuggestGoto(t *testing.T) {
 	ans := mywant.ResultHistoryEntry{Timestamp: time.Date(2026, 12, 20, 11, 59, 0, 0, time.Local), Current: true,
-		Fields: map[string]any{"first_at": "2026-12-20T07:00:00.000Z", "first_time": "16:00", "first_store": "中野新橋店",
-			"first_url": "https://example.com/r", "first_goto_values": map[string]any{"when": "12/20 16:00"}}}
+		Fields: map[string]any{"starts_at": "2026-12-20T07:00:00.000Z", "starts": "16:00", "place": "北の店",
+			"page": "https://example.com/r", "way": map[string]any{"when": "12/20 16:00"}}}
 	caps := []mywant.WantCapabilityDef{
-		{Name: "restart", Suggest: &ws.CapabilitySuggest{After: "first_at", Fact: "いちばん早い{first_time}の枠はもう過ぎた"}},
-		{Name: "goto", Suggest: &ws.CapabilitySuggest{Before: "first_at", Fact: "{first_store}の{first_time}が空いてる"}},
+		{Name: "restart", Suggest: &ws.CapabilitySuggest{After: "starts_at", Fact: "いちばん早い{starts}の枠はもう過ぎた"}},
+		{Name: "goto", Suggest: &ws.CapabilitySuggest{Before: "starts_at", Fact: "{place}の{starts}が空いてる", Open: &ws.SuggestOpen{URL: "page", GotoValues: "way"}}},
 	}
 	all := func(string) bool { return true }
 	sg, ok := suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local))
-	if !ok || sg.Capability != "goto" || sg.Open == nil || sg.Open.URL != "https://example.com/r" || sg.Fact != "中野新橋店の16:00が空いてる" {
+	if !ok || sg.Capability != "goto" || sg.Open == nil || sg.Open.URL != "https://example.com/r" || sg.Fact != "北の店の16:00が空いてる" {
 		t.Fatalf("goto: %+v", sg)
 	}
 	sg, ok = suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 16, 30, 0, 0, time.Local))
 	if !ok || sg.Capability != "restart" {
 		t.Fatalf("after the slot: %+v", sg)
 	}
-	delete(ans.Fields, "first_url")
+	delete(ans.Fields, "page")
 	if sg, ok := suggestFrom(caps[1:], all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local)); ok {
 		t.Fatalf("goto with no page: %+v", sg)
 	}

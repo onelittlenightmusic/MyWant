@@ -408,7 +408,7 @@ func suggestFrom(caps []mywant.WantCapabilityDef, allowed func(string) bool, ans
 		switch {
 		case c.Name == visitorGoto:
 			// Opened by their page: the place the answer is at.
-			if open = openOf(ans); open == nil {
+			if open = openOf(ans, c.Suggest.Open); open == nil {
 				continue
 			}
 			desc = visitorGotoDesc
@@ -448,13 +448,20 @@ type suggestOpen struct {
 	GotoValues any    `json:"goto_values,omitempty"`
 }
 
-// openOf is where the answer is at: its url (and goto_values), else its
-// first item's (first_url, first_goto_values — a list of places).
-func openOf(ans mywant.ResultHistoryEntry) *suggestOpen {
-	for _, prefix := range []string{"", "first_"} {
-		if u, ok := ans.Fields[prefix+"url"].(string); ok && strings.HasPrefix(u, "http") {
-			return &suggestOpen{URL: u, GotoValues: ans.Fields[prefix+"goto_values"]}
+// openOf is where the answer is at: the fields its type's suggest names
+// (open: url, goto_values), else url and goto_values.
+func openOf(ans mywant.ResultHistoryEntry, names *ws.SuggestOpen) *suggestOpen {
+	urlField, valuesField := "url", "goto_values"
+	if names != nil {
+		if names.URL != "" {
+			urlField = names.URL
 		}
+		if names.GotoValues != "" {
+			valuesField = names.GotoValues
+		}
+	}
+	if u, ok := ans.Fields[urlField].(string); ok && strings.HasPrefix(u, "http") {
+		return &suggestOpen{URL: u, GotoValues: ans.Fields[valuesField]}
 	}
 	return nil
 }

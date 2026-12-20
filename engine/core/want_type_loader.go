@@ -570,6 +570,12 @@ func (w *WantTypeLoader) validateDefinition(def *WantTypeDefinition) error {
 		}
 	}
 
+	// A suggest naming a field its answer will not have: said now, by name,
+	// not found out on the board (want_suggest_check.go).
+	for _, m := range SuggestFieldsMissing(def) {
+		log.Printf("[WANT-TYPE] %s: a capability's suggest names a field it has no state for — %s", def.Metadata.Name, m)
+	}
+
 	// Validation of require field is handled by OpenAPI spec
 	// The OpenAPI spec defines require.type as required and validates enum values
 	// No need to duplicate validation here
