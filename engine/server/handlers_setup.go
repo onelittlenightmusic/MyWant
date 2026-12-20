@@ -464,6 +464,7 @@ func (s *Server) setupRoutes() {
 	characters.HandleFunc("/{id}/offers", s.getCharacterOffers).Methods("GET", "OPTIONS")
 	// Its mind changed: another model answers, its context goes on (handlers_characters.go).
 	characters.HandleFunc("/{id}/mind", s.setCharacterMind).Methods("PUT", "OPTIONS")
+	characters.HandleFunc("/{id}/mind", s.getCharacterMind).Methods("GET")
 	// Its contexts: what it was told and answered, kept by rule; one in use (want_context_contexts.go).
 	characters.HandleFunc("/{id}/contexts", s.listCharacterContexts).Methods("GET", "OPTIONS")
 	characters.HandleFunc("/{id}/contexts", s.createCharacterContext).Methods("POST")

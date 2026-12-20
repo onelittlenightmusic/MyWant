@@ -780,6 +780,17 @@ func (s *Server) setCharacterMind(w http.ResponseWriter, r *http.Request) {
 		}
 		mind = &mywant.CharacterMind{Agent: agent, Params: body.Params}
 	}
+	// The robot's mind only offers: kept on its label, the robot otherwise as it is.
+	if id == robotCharacterID {
+		var c *mywant.Character
+		if mind == nil {
+			c, _ = mywant.GetCharacterManager().DeleteLabel(id, robotMindLabel)
+		} else {
+			c, _ = mywant.GetCharacterManager().SetLabel(id, robotMindLabel, mind.Agent)
+		}
+		s.JSONResponse(w, http.StatusOK, c)
+		return
+	}
 	c, _ := mywant.SetCharacterMind(id, mind)
 	// The robot's want is its mouth and stays; another's is made again with
 	// the new mind's requirement.
@@ -789,4 +800,30 @@ func (s *Server) setCharacterMind(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.JSONResponse(w, http.StatusOK, c)
+}
+
+// getCharacterMind handles GET /api/v1/characters/{id}/mind: the mind that
+// answers for it now — the robot's default too (Apple FM, unless its label
+// names another) — and whether it is that default.
+func (s *Server) getCharacterMind(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodOptions {
+		s.handleOptions(w, r)
+		return
+	}
+	id := mux.Vars(r)["id"]
+	c, ok := mywant.GetCharacter(id)
+	if !ok {
+		s.JSONError(w, r, http.StatusNotFound, "Character not found", id)
+		return
+	}
+	if id == robotCharacterID {
+		agent, isDefault := robotMind()
+		s.JSONResponse(w, http.StatusOK, map[string]any{"agent": agent, "default": isDefault})
+		return
+	}
+	out := map[string]any{"agent": "", "default": false}
+	if c.Mind != nil {
+		out["agent"], out["params"] = c.Mind.Agent, c.Mind.Params
+	}
+	s.JSONResponse(w, http.StatusOK, out)
 }

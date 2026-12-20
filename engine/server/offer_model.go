@@ -161,6 +161,21 @@ var offerGenerate = func(ctx context.Context, prompt string) (string, error) {
 // robotMindDefault is the robot's mind when it was given none: Apple FM.
 const robotMindDefault = "mind_apple_fm"
 
+// robotMindLabel: the robot's mind, kept on a label of the robot character —
+// not its mind field, which would make it a minded character (asking before
+// it changes a want, and the rest): its mind only offers.
+const robotMindLabel = "mind"
+
+// robotMind is the robot's mind, and whether it is the default.
+func robotMind() (string, bool) {
+	if c, ok := mywant.GetCharacter(robotCharacterID); ok {
+		if a := c.Labels[robotMindLabel]; a != "" && types.IsMind(a) {
+			return a, false
+		}
+	}
+	return robotMindDefault, true
+}
+
 // offerMindOf is the mind speaker offers with (a capability labelled mind,
 // types/mind.go) and its mouth: the robot's, its own (robotMindDefault
 // unless the robot character names another), with its want for a mouth; a
@@ -168,10 +183,7 @@ const robotMindDefault = "mind_apple_fm"
 // Apple FM asked directly.
 func (s *Server) offerMindOf(speaker string) (string, *mywant.Want) {
 	if speaker == robotCharacterID {
-		agent := robotMindDefault
-		if c, ok := mywant.GetCharacter(robotCharacterID); ok && c.Mind != nil && types.IsMind(c.Mind.Agent) {
-			agent = c.Mind.Agent
-		}
+		agent, _ := robotMind()
 		return agent, s.findWantByIDOrName(robotCharacterID)
 	}
 	if c, ok := mywant.GetCharacter(speaker); ok && c.Mind != nil && types.IsMind(c.Mind.Agent) {
