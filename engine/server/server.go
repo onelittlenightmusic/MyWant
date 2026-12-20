@@ -542,6 +542,10 @@ func (s *Server) Start() error {
 	// not by a device, so where it goes is read off its want (story_robot.go).
 	go s.followRobotStory()
 
+	// A murmur kept over a tile, said again when its want's voice says
+	// otherwise now (murmur_freshen.go).
+	go s.freshenMurmurs()
+
 	// Wire in-process rule registration so want agents can register without HTTP
 	wireRuleGlobals()
 

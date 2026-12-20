@@ -107,6 +107,15 @@ predefined:
       label: current
       persistent: true
       initialValue: false
+    # Its voice when it last murmured (what its voice script said of it then):
+    # when its voice says otherwise now, the murmur is no longer so and is said
+    # again (server/murmur_freshen.go).
+    - name: last_murmur_voice
+      description: Its voice when it last murmured — the murmur is said again when its voice says otherwise
+      type: string
+      label: current
+      persistent: true
+      initialValue: ""
     - name: mood
       description: "How the want feels: joy, eager, calm, waiting, sad or worried (its voice's mood)"
       type: string

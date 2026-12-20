@@ -106,12 +106,18 @@ func (s *Server) RegisterOutputCallback() {
 			if timings == nil {
 				timings = []string{}
 			}
-			mywant.StoreStateMulti(w, map[string]any{
+			kept := map[string]any{
 				"last_murmur":         msg,
 				"last_murmur_at":      time.Now().Format(time.RFC3339),
 				"last_murmur_timings": timings,
 				"last_murmur_notify":  tell.Notify,
-			})
+			}
+			// And its voice as it is now: when that says otherwise, the
+			// murmur is said again (murmur_freshen.go).
+			if voice, ok := s.voiceNow(w); ok {
+				kept[murmurVoiceState] = voice
+			}
+			mywant.StoreStateMulti(w, kept)
 			// Heard by the wants that listen for it (spec.hear, hear.go), with
 			// what it is about in set words (its time and place).
 			s.hearMurmur(w, murmurID, msg, out, labels)
