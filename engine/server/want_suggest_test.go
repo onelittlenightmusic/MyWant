@@ -26,15 +26,15 @@ func TestSuggestFromTheAnswer(t *testing.T) {
 	}
 	all := func(string) bool { return true }
 	// Before the train leaves: nothing.
-	if _, ok := suggestFrom(caps, all, sampleAnswer(answered), answered.Add(time.Hour)); ok {
+	if _, ok := suggestFrom(caps, all, sampleAnswer(answered), answered.Add(time.Hour), nil); ok {
 		t.Fatal("offered before it left")
 	}
-	sg, ok := suggestFrom(caps, all, sampleAnswer(answered), time.Date(2026, 12, 20, 11, 0, 0, 0, time.Local))
+	sg, ok := suggestFrom(caps, all, sampleAnswer(answered), time.Date(2026, 12, 20, 11, 0, 0, 0, time.Local), nil)
 	if !ok || sg.Capability != "restart" || sg.Fact != "前の答えは12/13の21:02発" || sg.Label != "今の時刻で調べ直す" {
 		t.Fatalf("offer: %+v %v", sg, ok)
 	}
 	// Not allowed by spec.answer.visitor: nothing.
-	if _, ok := suggestFrom(caps, func(n string) bool { return n != "restart" }, sampleAnswer(answered), answered.AddDate(0, 0, 7)); ok {
+	if _, ok := suggestFrom(caps, func(n string) bool { return n != "restart" }, sampleAnswer(answered), answered.AddDate(0, 0, 7), nil); ok {
 		t.Fatal("offered what the want does not allow")
 	}
 	// Before, within.
@@ -205,16 +205,52 @@ func TestSuggestGoto(t *testing.T) {
 		{Name: "goto", Suggest: &ws.CapabilitySuggest{Before: "starts_at", Fact: "{place}の{starts}が空いてる", Open: &ws.SuggestOpen{URL: "page", GotoValues: "way"}}},
 	}
 	all := func(string) bool { return true }
-	sg, ok := suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local))
+	sg, ok := suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local), nil)
 	if !ok || sg.Capability != "goto" || sg.Open == nil || sg.Open.URL != "https://example.com/r" || sg.Fact != "北の店の16:00が空いてる" {
 		t.Fatalf("goto: %+v", sg)
 	}
-	sg, ok = suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 16, 30, 0, 0, time.Local))
+	sg, ok = suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 16, 30, 0, 0, time.Local), nil)
 	if !ok || sg.Capability != "restart" {
 		t.Fatalf("after the slot: %+v", sg)
 	}
 	delete(ans.Fields, "page")
-	if sg, ok := suggestFrom(caps[1:], all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local)); ok {
+	if sg, ok := suggestFrom(caps[1:], all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local), nil); ok {
 		t.Fatalf("goto with no page: %+v", sg)
+	}
+}
+
+// What taking an offer does, as its type says it: walked to another want,
+// its card opened, asked of the robot.
+func TestSuggestKinds(t *testing.T) {
+	ans := sampleAnswer(time.Date(2026, 12, 20, 9, 0, 0, 0, time.Local))
+	now := time.Date(2026, 12, 20, 22, 0, 0, 0, time.Local)
+	all := func(string) bool { return true }
+	walkTo := func(typ string) *suggestPlace {
+		if typ == "slots" {
+			return &suggestPlace{ID: "w-2", Name: "slots-1"}
+		}
+		return nil
+	}
+	kind := func(c mywant.WantCapabilityDef) *suggestion {
+		sg, _ := suggestFrom([]mywant.WantCapabilityDef{c}, all, ans, now, walkTo)
+		return sg
+	}
+	if sg := kind(mywant.WantCapabilityDef{Name: "find", Description: "空きを見に行く", Suggest: &ws.CapabilitySuggest{After: "leaves", Fact: "もう過ぎた", Walk: "slots"}}); sg == nil || sg.Kind != suggestKindWalk || sg.Walk.Name != "slots-1" {
+		t.Fatalf("walk: %+v", sg)
+	}
+	if sg := kind(mywant.WantCapabilityDef{Name: "find", Suggest: &ws.CapabilitySuggest{Fact: "x", Walk: "none-here"}}); sg != nil {
+		t.Fatalf("walk to a type not on the board: %+v", sg)
+	}
+	if sg := kind(mywant.WantCapabilityDef{Name: "items", Description: "残りを見る", Suggest: &ws.CapabilitySuggest{Fact: "残り2つ", Show: true}}); sg == nil || sg.Kind != suggestKindShow {
+		t.Fatalf("show: %+v", sg)
+	}
+	sg := kind(mywant.WantCapabilityDef{Name: "rounds", Description: "これまでのラウンドを調べられる — いつ・どこで", Reads: []string{"answers"},
+		Suggest: &ws.CapabilitySuggest{After: "leaves", Fact: "練習は終わった"}})
+	if sg == nil || sg.Kind != suggestKindAsk || sg.Ask != "これまでのラウンドは？" {
+		t.Fatalf("ask: %+v", sg)
+	}
+	// Nothing the engine can do: not offered.
+	if sg := kind(mywant.WantCapabilityDef{Name: "reroute", Attends: []string{"reschedule"}, Suggest: &ws.CapabilitySuggest{Fact: "x"}}); sg != nil {
+		t.Fatalf("offered what cannot be done: %+v", sg)
 	}
 }

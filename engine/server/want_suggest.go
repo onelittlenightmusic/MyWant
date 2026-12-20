@@ -81,6 +81,11 @@ type suggestion struct {
 	// Open: for goto, the place its page opens (its way: the want's
 	// goto_template filled with goto_values, lib/webGuide).
 	Open *suggestOpen `json:"open,omitempty"`
+	// Kind: what taking it does (suggestKind*); Walk, the want walked to;
+	// Ask, what the robot is asked (with the want's name before it).
+	Kind string        `json:"kind"`
+	Walk *suggestPlace `json:"walk,omitempty"`
+	Ask  string        `json:"ask,omitempty"`
 	// Choices: its replies, as the robot's offer has them (robotYesNo):
 	// the first takes it, the other lets it go.
 	Choices []string `json:"choices"`
@@ -388,32 +393,80 @@ func (g *wantSuggester) boardCandidate(wantID string, offered []string, now time
 			}
 		}
 		return mywant.AnswersOn(w, name, mywant.AnswerVisitor)
-	}, ans, now)
+	}, ans, now, s.nearestOfType(w))
 	if !ok {
 		return nil, "", false
 	}
 	sg.Want, sg.WantName = w.Metadata.ID, w.Metadata.Name
+	if sg.Ask != "" {
+		sg.Ask = w.Metadata.Name + "の" + sg.Ask
+	}
 	return sg, role, true
 }
 
+// nearestOfType finds, for a suggest's walk, the want of a type nearest
+// from on the board (not from itself, not one put away).
+func (s *Server) nearestOfType(from *mywant.Want) func(typ string) *suggestPlace {
+	return func(typ string) *suggestPlace {
+		if s.globalBuilder == nil {
+			return nil
+		}
+		fx, fy, fok := canvasCell(from)
+		var best *mywant.Want
+		bestD := -1.0
+		for _, w := range s.globalBuilder.GetWants() {
+			if w == nil || w.Metadata.Type != typ || w.Metadata.ID == from.Metadata.ID || w.Metadata.Labels[robotArchived] == "true" {
+				continue
+			}
+			d := 0.0
+			if x, y, ok := canvasCell(w); ok && fok {
+				d = (x-fx)*(x-fx) + (y-fy)*(y-fy)
+			}
+			if best == nil || d < bestD {
+				best, bestD = w, d
+			}
+		}
+		if best == nil {
+			return nil
+		}
+		return &suggestPlace{ID: best.Metadata.ID, Name: best.Metadata.Name}
+	}
+}
+
 // suggestFrom is the first capability allowed whose suggest holds of ans.
-func suggestFrom(caps []mywant.WantCapabilityDef, allowed func(string) bool, ans mywant.ResultHistoryEntry, now time.Time) (*suggestion, bool) {
+func suggestFrom(caps []mywant.WantCapabilityDef, allowed func(string) bool, ans mywant.ResultHistoryEntry, now time.Time, walkTo func(typ string) *suggestPlace) (*suggestion, bool) {
 	for _, c := range caps {
 		if c.Suggest == nil || strings.TrimSpace(c.Suggest.Fact) == "" || !allowed(c.Name) {
 			continue
 		}
-		std, ok := stdCapNamed(c.Name)
+		std, isStd := stdCapNamed(c.Name)
 		desc := std.Description
-		var open *suggestOpen
+		sg := &suggestion{Capability: c.Name, done: c.Suggest.Done}
+		// What taking it does: in that order, as the type says it.
 		switch {
 		case c.Name == visitorGoto:
 			// Opened by their page: the place the answer is at.
-			if open = openOf(ans, c.Suggest.Open); open == nil {
+			if sg.Open = openOf(ans, c.Suggest.Open); sg.Open == nil {
 				continue
 			}
-			desc = visitorGotoDesc
-		case !ok || std.Action == "":
-			continue // only what the engine can do for them
+			sg.Kind, desc = suggestKindGoto, visitorGotoDesc
+		case c.Suggest.Walk != "":
+			// Walked to another want: the nearest of the type named.
+			if walkTo == nil {
+				continue
+			}
+			if sg.Walk = walkTo(c.Suggest.Walk); sg.Walk == nil {
+				continue
+			}
+			sg.Kind = suggestKindWalk
+		case c.Suggest.Show:
+			sg.Kind = suggestKindShow // its card opened, by their page
+		case isStd && std.Action != "":
+			sg.Kind = suggestKindDo // the server's own action
+		case !isStd && capAnswersAsked(c):
+			sg.Kind = suggestKindAsk // asked of the robot for them
+		default:
+			continue // nothing the engine can do for them
 		}
 		if !suggestHolds(*c.Suggest, ans, now) {
 			continue
@@ -426,9 +479,47 @@ func suggestFrom(caps []mywant.WantCapabilityDef, allowed func(string) bool, ans
 		if strings.TrimSpace(label) == "" {
 			label = desc
 		}
-		return &suggestion{Capability: c.Name, Label: capLabel(label), Fact: fact, Open: open, done: c.Suggest.Done}, true
+		sg.Fact, sg.Label = fact, capLabel(label)
+		if sg.Kind == suggestKindAsk {
+			sg.Ask = capAsked(c.Description)
+		}
+		return sg, true
 	}
 	return nil, false
+}
+
+// What taking an offer does.
+const (
+	suggestKindDo   = "do"   // the server's own action (restart)
+	suggestKindGoto = "goto" // a page opened by theirs
+	suggestKindWalk = "walk" // walked to another want
+	suggestKindShow = "show" // its card opened by their page
+	suggestKindAsk  = "ask"  // asked of the robot, by their page
+)
+
+// suggestPlace is a want walked to.
+type suggestPlace struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// capAnswersAsked: a capability that answers when asked (data to read, a
+// prompt, a skill) — not one that only attends to a need.
+func capAnswersAsked(c mywant.WantCapabilityDef) bool {
+	return c.Returns != nil || len(c.Reads) > 0 || strings.TrimSpace(c.Prompt) != "" || strings.TrimSpace(c.Skill) != ""
+}
+
+var capAskEnding = regexp.MustCompile(`(を|が)?(答えられる|調べられる|検索できる|分かる|わかる|教えられる|読める|見られる)$`)
+
+// capAsked is a capability as the question it answers — 「これまでのラウンドを
+// 調べられる — …」 asked 「これまでのラウンドは？」.
+func capAsked(desc string) string {
+	head := strings.TrimSpace(strings.SplitN(firstLine(desc, 200), " — ", 2)[0])
+	head = strings.TrimRight(head, "。.")
+	if what := strings.TrimSpace(capAskEnding.ReplaceAllString(head, "")); what != "" {
+		head = what
+	}
+	return head + "は？"
 }
 
 // visitorGoto is a capability a visitor may be offered beside the standard
@@ -678,11 +769,28 @@ func (s *Server) takeWantSuggestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	std, _ := stdCapNamed(sg.Capability)
-	if sg.Capability == visitorGoto {
-		// Opened by their page as it was pressed: noted, and answered.
+	note := func() {
 		story.add(ws.StoryEvent{Character: sg.Character, Kind: storyKindSuggestTake, To: storyWantPlace(want),
-			Detail: map[string]string{"capability": sg.Capability}})
-		s.JSONResponse(w, http.StatusOK, map[string]any{"taken": sg.ID, "capability": sg.Capability, "say": suggestOpening})
+			Detail: map[string]string{"capability": sg.Capability, "kind": sg.Kind}})
+	}
+	switch sg.Kind {
+	case suggestKindGoto, suggestKindShow, suggestKindAsk:
+		// Done by their page as it was pressed (a page opened, the card
+		// opened, the robot asked): noted, and answered.
+		note()
+		say := map[string]string{suggestKindGoto: suggestOpening, suggestKindShow: suggestShowing, suggestKindAsk: suggestAsking}[sg.Kind]
+		s.JSONResponse(w, http.StatusOK, map[string]any{"taken": sg.ID, "capability": sg.Capability, "say": say})
+		return
+	case suggestKindWalk:
+		// Walked there, a cell at a time (the summon a person's own
+		// character goes by): set off, and answered at once.
+		note()
+		go func() {
+			if err := s.backend("POST", "/api/v1/characters/"+sg.Character+"/summon", map[string]any{"to": sg.Walk.Name}, nil); err != nil {
+				log.Printf("[visitor-offer] could not walk %s to %s: %v", sg.Character, sg.Walk.Name, err)
+			}
+		}()
+		s.JSONResponse(w, http.StatusOK, map[string]any{"taken": sg.ID, "capability": sg.Capability, "say": fmt.Sprintf(suggestWalking, sg.Walk.Name)})
 		return
 	}
 	switch std.Action {
@@ -737,6 +845,9 @@ func (s *Server) suggestDoneWords(sg *suggestion, takenAt time.Time) string {
 const (
 	suggestAck     = "わかった、待ってね"
 	suggestOpening = "開くね、案内するよ"
+	suggestShowing = "開くね"
+	suggestAsking  = "ロボットに聞いてみるね"
+	suggestWalking = "%sへ行こう"
 	suggestDone    = "調べ直したよ"
 )
 

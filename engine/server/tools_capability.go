@@ -203,6 +203,11 @@ func (s *Server) boardCapabilities() []wantCap {
 			if _, std := stdCapNamed(c.Name); std || c.Name == visitorGoto {
 				continue
 			}
+			// One only offered to a visitor (a suggest, nothing to read or
+			// run: a want walked to, a card opened) is not the robot's.
+			if c.Suggest != nil && !capAnswersAsked(c) {
+				continue
+			}
 			// One the want does not answer the wants by (its spec.answer)
 			// is not the robot's to ask either: the robot is a want.
 			if !mywant.AnswersOn(w, c.Name, mywant.AnswerWant) {
