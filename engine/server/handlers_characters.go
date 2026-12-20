@@ -792,15 +792,21 @@ func (s *Server) setCharacterMind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, _ := mywant.SetCharacterMind(id, mind)
-	// The robot's want is its mouth and stays; another's is made again with
-	// the new mind's requirement.
-	if id != robotCharacterID {
+	// The robot's want is its mouth and stays, as does the mouth of one that
+	// acts as a robot (a robot want, which no mind is attached to); a chat's
+	// is made again with the new mind's requirement.
+	if id != robotCharacterID && s.chatWantTypeOf(id) == characterChatWantType {
 		if mouth := s.findWantByIDOrName(characterChatWantName(id)); mouth != nil {
 			go s.swapCharacterChatWant(id, mouth)
 		}
 	}
 	s.JSONResponse(w, http.StatusOK, c)
 }
+
+// robotBodyMind names, as a mind, the way a character acting as a robot is
+// answered: the robot's, on the device's Apple FM — no mind capability, not
+// one to be changed here.
+const robotBodyMind = "robot_body"
 
 // getCharacterMind handles GET /api/v1/characters/{id}/mind: the mind that
 // answers for it now — the robot's default too (Apple FM, unless its label
@@ -819,6 +825,12 @@ func (s *Server) getCharacterMind(w http.ResponseWriter, r *http.Request) {
 	if id == robotCharacterID {
 		agent, isDefault := robotMind()
 		s.JSONResponse(w, http.StatusOK, map[string]any{"agent": agent, "default": isDefault})
+		return
+	}
+	// One that acts as a robot (labelled robot, made with the device's Apple
+	// FM): answered by the robot's own way on the device (robot_body.go).
+	if c.Mind == nil && mywant.IsRobotCharacter(*c) {
+		s.JSONResponse(w, http.StatusOK, map[string]any{"agent": robotBodyMind, "default": true})
 		return
 	}
 	out := map[string]any{"agent": "", "default": false}
