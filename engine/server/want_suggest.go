@@ -83,7 +83,8 @@ type suggestion struct {
 	Choices []string `json:"choices"`
 	at      time.Time
 	taken   bool
-	judged  bool // counted as not taken up; its buttons still answer
+	judged  bool   // counted as not taken up; its buttons still answer
+	done    string // what is said once done (suggest.done), unfilled
 }
 
 // suggestVisit is one stay's offers.
@@ -413,7 +414,7 @@ func suggestFrom(caps []mywant.WantCapabilityDef, allowed func(string) bool, ans
 		if strings.TrimSpace(label) == "" {
 			label = std.Description
 		}
-		return &suggestion{Capability: c.Name, Label: capLabel(label), Fact: fact}, true
+		return &suggestion{Capability: c.Name, Label: capLabel(label), Fact: fact, done: c.Suggest.Done}, true
 	}
 	return nil, false
 }
@@ -440,9 +441,17 @@ func answeredAt(ans mywant.ResultHistoryEntry) time.Time {
 	return ans.Timestamp
 }
 
-// offerField is a field of the answer: its fields, and answered_on (the
-// day it was found, M/D).
+// offerField is a field of the answer: its fields, answered_on (the day
+// it was found, M/D) and answered_when (今日, else M/D).
 func offerField(ans mywant.ResultHistoryEntry, name string) (any, bool) {
+	if name == "answered_when" && !answeredAt(ans).IsZero() {
+		t := answeredAt(ans).In(time.Local)
+		now := time.Now()
+		if t.Format("2006-01-02") == now.Format("2006-01-02") {
+			return "今日", true
+		}
+		return fmt.Sprintf("%d/%d", int(t.Month()), t.Day()), true
+	}
 	if name == "answered_on" && !answeredAt(ans).IsZero() {
 		t := answeredAt(ans).In(time.Local)
 		return fmt.Sprintf("%d/%d", int(t.Month()), t.Day()), true
@@ -634,17 +643,40 @@ func (s *Server) takeWantSuggestion(w http.ResponseWriter, r *http.Request) {
 	}
 	story.add(ws.StoryEvent{Character: sg.Character, Kind: storyKindSuggestTake, To: storyWantPlace(want),
 		Detail: map[string]string{"capability": sg.Capability}})
-	// Done when it settles: said so, to them, while they stay.
+	// Done when it settles: said so, to them, while they stay — in the
+	// type's words for the answer it came to (suggest.done), when there is
+	// a new one.
+	takenAt := time.Now()
 	go func() {
 		s.robotWaitSettled(want.Metadata.ID, planResultWait)
 		if !wantContexts.standing(sg.Want, sg.Character) {
 			return
 		}
 		broadcastSSE("want_suggest", &suggestion{ID: sg.ID + "-done", Want: sg.Want, WantName: sg.WantName,
-			Character: sg.Character, Capability: sg.Capability, Say: suggestDone, Choices: []string{}})
+			Character: sg.Character, Capability: sg.Capability, Say: s.suggestDoneWords(sg, takenAt), Choices: []string{}})
 	}()
 	// Said at once, as the robot answers a yes (its words, not a model's).
 	s.JSONResponse(w, http.StatusOK, map[string]any{"taken": sg.ID, "capability": sg.Capability, "say": suggestAck})
+}
+
+// suggestDoneWords is what is said once an offer taken at takenAt is done:
+// the type's done filled from the answer it came to, else suggestDone.
+func (s *Server) suggestDoneWords(sg *suggestion, takenAt time.Time) string {
+	if strings.TrimSpace(sg.done) == "" {
+		return suggestDone
+	}
+	w, _, found := s.globalBuilder.FindWantByID(sg.Want)
+	if !found {
+		return suggestDone
+	}
+	ans, ok := currentAnswer(w)
+	if !ok || ans.Timestamp.Before(takenAt.Add(-time.Second)) {
+		return suggestDone // no new answer yet
+	}
+	if words, ok := fillFields(sg.done, ans); ok {
+		return words
+	}
+	return suggestDone
 }
 
 // What a want says when what it offered is taken: at once, and once done.

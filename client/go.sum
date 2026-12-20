@@ -77,6 +77,8 @@ github.com/onelittlenightmusic/want-spec v0.1.48 h1:OwaFrsNTdWmhjj303Qq1zft2R+Br
 github.com/onelittlenightmusic/want-spec v0.1.48/go.mod h1:Lj2BsANOvd5h4Qvwxp7tjR16KmrffUKmOd2IU9jYF0M=
 github.com/onelittlenightmusic/want-spec v0.1.49 h1:MzccEFQj7zW0VtbBdD0zXVkYplvhWavqtCI//IAxaE4=
 github.com/onelittlenightmusic/want-spec v0.1.49/go.mod h1:Lj2BsANOvd5h4Qvwxp7tjR16KmrffUKmOd2IU9jYF0M=
+github.com/onelittlenightmusic/want-spec v0.1.50 h1:QtAgW9/8g6JSkHLySIg3fi5vvUFUoZ5efcwMQRAQXmU=
+github.com/onelittlenightmusic/want-spec v0.1.50/go.mod h1:Lj2BsANOvd5h4Qvwxp7tjR16KmrffUKmOd2IU9jYF0M=
 github.com/pelletier/go-toml/v2 v2.2.4 h1:mye9XuhQ6gvn5h28+VilKrrPoQVanw5PMw/TB0t5Ec4=
 github.com/pelletier/go-toml/v2 v2.2.4/go.mod h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8t9Stt+h56mCY=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
