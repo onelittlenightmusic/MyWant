@@ -121,9 +121,16 @@ func (s *Server) offerCandidates(sit initiativeSituation) []offerCandidate {
 	if w := s.findWantByIDOrName(sit.Event.WantID); w != nil {
 		out = append(out, s.offerRestart(w, true))
 	}
-	// Running again the other wants that find things.
-	for _, w := range s.offerFinders(sit.Event.WantID) {
-		out = append(out, s.offerRestart(w, false))
+	// Running again the other wants that find things — only those the news is
+	// about too: one that hears the want that told it, or that it hears. Any
+	// want that was busy lately, offered after any news, was nothing the
+	// person wanted (「XXXも最新にしましょうか？」 after a train's delay).
+	if src := s.findWantByIDOrName(sit.Event.WantID); src != nil {
+		for _, w := range s.offerFinders(sit.Event.WantID) {
+			if hearsEachOther(src, w) {
+				out = append(out, s.offerRestart(w, false))
+			}
+		}
 	}
 	// Where the person goes at this time of day (character_home.go): a want
 	// there, or one already there run again. In place of the same want's plain
@@ -502,4 +509,22 @@ func robotOfferExpire(now time.Time) bool {
 		Gold: map[string]string{offerQuestionID: "skip"}, Reason: "no reply to the offer",
 	})
 	return true
+}
+
+// hearsEachOther: a or b listens for the other (its spec.hear names the
+// other's type or name) — what the news of one is about to the other.
+func hearsEachOther(a, b *mywant.Want) bool {
+	hears := func(h, of *mywant.Want) bool {
+		spec := h.GetSpec()
+		if spec == nil {
+			return false
+		}
+		for _, e := range spec.Hear {
+			if e.Type == of.Metadata.Type || e.Type == of.Metadata.Name {
+				return true
+			}
+		}
+		return false
+	}
+	return hears(a, b) || hears(b, a)
 }

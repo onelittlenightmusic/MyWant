@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	mywant "mywant/engine/core"
 	"testing"
 	"time"
 )
@@ -72,5 +73,19 @@ func TestInitiativeTrainingSetWeighsTheRecent(t *testing.T) {
 	// A made row repeated is folded to log2(1+n) copies.
 	if got := len(initiativeFold([]map[string]any{{"s": 1}, {"s": 1}, {"s": 1}, {"s": 2}})); got != 2+1 {
 		t.Errorf("3+1 rows folded to %d, want 2+1", got)
+	}
+}
+
+// Another want is offered run again only when it and the want with the news
+// hear each other.
+func TestHearsEachOther(t *testing.T) {
+	transit := &mywant.Want{Metadata: mywant.Metadata{Name: "tsuka", Type: "transit_search"}}
+	weather := &mywant.Want{Metadata: mywant.Metadata{Name: "nakano", Type: "weather"}}
+	if hearsEachOther(transit, weather) {
+		t.Fatal("unrelated wants offered together")
+	}
+	weather.Spec.Hear = []mywant.HearSpec{{Type: "transit_search"}}
+	if !hearsEachOther(transit, weather) || !hearsEachOther(weather, transit) {
+		t.Fatal("a want hearing the other not offered")
 	}
 }
