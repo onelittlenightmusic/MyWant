@@ -748,3 +748,45 @@ func (s *Server) isMindAgent(name string) bool {
 	c, ok := s.agentRegistry.GetCapability(name)
 	return ok && c.Labels["mind"] != ""
 }
+
+// setCharacterMind handles PUT /api/v1/characters/{id}/mind {agent, params}:
+// the model that answers for the character, changed — its mouth made again
+// requiring the new one (the old one's session ended with it). What it
+// answered before and was taught is the character's, and goes on
+// (want_context_answers.go, want_context_taught.go). An empty agent: none.
+func (s *Server) setCharacterMind(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodOptions {
+		s.handleOptions(w, r)
+		return
+	}
+	id := mux.Vars(r)["id"]
+	if _, ok := mywant.GetCharacter(id); !ok {
+		s.JSONError(w, r, http.StatusNotFound, "Character not found", id)
+		return
+	}
+	var body struct {
+		Agent  string         `json:"agent"`
+		Params map[string]any `json:"params"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		s.JSONError(w, r, http.StatusBadRequest, "Invalid body", err.Error())
+		return
+	}
+	var mind *mywant.CharacterMind
+	if agent := strings.TrimSpace(body.Agent); agent != "" {
+		if !s.isMindAgent(agent) {
+			s.JSONError(w, r, http.StatusBadRequest, "not a mind", agent+" is no capability labelled mind (mywant characters minds)")
+			return
+		}
+		mind = &mywant.CharacterMind{Agent: agent, Params: body.Params}
+	}
+	c, _ := mywant.SetCharacterMind(id, mind)
+	// The robot's want is its mouth and stays; another's is made again with
+	// the new mind's requirement.
+	if id != robotCharacterID {
+		if mouth := s.findWantByIDOrName(characterChatWantName(id)); mouth != nil {
+			go s.swapCharacterChatWant(id, mouth)
+		}
+	}
+	s.JSONResponse(w, http.StatusOK, c)
+}

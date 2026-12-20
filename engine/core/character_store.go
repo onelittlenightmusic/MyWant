@@ -427,7 +427,7 @@ func (m *characterManager) Update(id string, updated Character) bool {
 			updated.AvatarImage = c.AvatarImage // owned by SetAvatarImage
 			updated.Timings = c.Timings         // owned by SetTimings
 			updated.About = c.About             // owned by SetAbout
-			updated.Mind = c.Mind               // chosen when they are made, theirs for good
+			updated.Mind = c.Mind               // changed only by SetMind (PUT /characters/{id}/mind)
 			m.store.Characters[i] = updated
 			m.save()
 			return true
@@ -768,6 +768,29 @@ func (m *characterManager) SetAbout(characterID, about string) (*Character, bool
 		return &cp, true
 	}
 	return nil, false
+}
+
+// SetMind changes a character's mind (nil: none): the model that answers
+// for it. Its context — what it answered, what it was taught — is the
+// character's, kept by the server, so it goes on with the new mind.
+func (m *characterManager) SetMind(characterID string, mind *CharacterMind) (*Character, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, c := range m.store.Characters {
+		if c.ID != characterID {
+			continue
+		}
+		m.store.Characters[i].Mind = mind
+		m.save()
+		cp := m.store.Characters[i]
+		return &cp, true
+	}
+	return nil, false
+}
+
+// SetCharacterMind changes a character's mind (characterManager.SetMind).
+func SetCharacterMind(characterID string, mind *CharacterMind) (*Character, bool) {
+	return GetCharacterManager().SetMind(characterID, mind)
 }
 
 // SetCharacterAbout sets who a character says they are.

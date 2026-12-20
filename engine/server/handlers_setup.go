@@ -466,6 +466,10 @@ func (s *Server) setupRoutes() {
 	characters.HandleFunc("/{id}/lessons", s.getCharacterLessons).Methods("GET", "OPTIONS")
 	characters.HandleFunc("/{id}/lessons", s.teachCharacter).Methods("POST")
 	characters.HandleFunc("/{id}/lessons/{lesson}", s.forgetLesson).Methods("DELETE", "OPTIONS")
+	// Every answer its mind gave: its context, whatever model (want_context_answers.go).
+	characters.HandleFunc("/{id}/answers", s.getCharacterAnswers).Methods("GET", "OPTIONS")
+	// Its mind changed: another model answers, its context goes on (handlers_characters.go).
+	characters.HandleFunc("/{id}/mind", s.setCharacterMind).Methods("PUT", "OPTIONS")
 	characters.HandleFunc("/{id}", s.updateCharacter).Methods("PUT", "OPTIONS")
 	characters.HandleFunc("/{id}", s.deleteCharacter).Methods("DELETE", "OPTIONS")
 	// Move a character to a cell — optionally asking first. The one place that

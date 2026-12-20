@@ -94,6 +94,71 @@ var charactersForgetCmd = &cobra.Command{
 	},
 }
 
+var answersCount int
+
+var charactersAnswersCmd = &cobra.Command{
+	Use:   "answers <name-or-id>",
+	Short: "Every answer a character's mind gave, kept as its context whatever model (-q: those a turn on these words is given)",
+	Args:  cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		c := memoClient()
+		ch := findCharacter(c, args[0])
+		as, total, err := c.CharacterAnswers(ch.ID, lessonsQuery, answersCount)
+		if err != nil {
+			exitErr("reading answers", err)
+		}
+		fmt.Printf("%d kept\n", total)
+		for _, a := range as {
+			who := a.From
+			if who == "" {
+				who = "board"
+			}
+			fmt.Printf("%s  %s  %s「%s」→「%s」\n", a.At, a.Mind, who, oneLine(a.Said, 50), oneLine(a.Answer, 70))
+		}
+	},
+}
+
+var mindParams []string
+
+var charactersMindCmd = &cobra.Command{
+	Use:   "mind <name-or-id> <mind|none>",
+	Short: "Change the model that answers for a character — what it answered and was taught goes on with the new one",
+	Args:  cobra.ExactArgs(2),
+	Run: func(cmd *cobra.Command, args []string) {
+		c := memoClient()
+		ch := findCharacter(c, args[0])
+		agent := args[1]
+		if agent == "none" {
+			agent = ""
+		}
+		params := map[string]any{}
+		for _, kv := range mindParams {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok {
+				exitErr("--param", fmt.Errorf("%q is not key=value", kv))
+			}
+			params[strings.TrimSpace(k)] = strings.TrimSpace(v)
+		}
+		got, err := c.SetCharacterMind(ch.ID, agent, params)
+		if err != nil {
+			exitErr("changing the mind", err)
+		}
+		now := "none"
+		if got.Mind != nil {
+			now = got.Mind.Agent
+		}
+		fmt.Printf("%s now thinks with %s\n", ch.Name, now)
+	},
+}
+
+func oneLine(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
+}
+
 // lessonsPerson: --for as a character's id ("" — the server's: the one
 // moving last).
 func lessonsPerson(c *mywant.Client) string {
@@ -170,5 +235,8 @@ func init() {
 	charactersTeachCmd.Flags().StringSliceVar(&teachTags, "tag", nil, "what it is about (repeatable)")
 	charactersTeachCmd.Flags().StringVar(&teachFromMemory, "from-memory", "", "a memory folder: every *.md in it (but MEMORY.md) becomes a lesson")
 	charactersLessonsCmd.Flags().StringVarP(&lessonsQuery, "query", "q", "", "only the lessons these words would give its mind")
-	CharactersCmd.AddCommand(charactersTeachCmd, charactersLessonsCmd, charactersForgetCmd)
+	charactersAnswersCmd.Flags().StringVarP(&lessonsQuery, "query", "q", "", "only the answers a turn on these words is given")
+	charactersAnswersCmd.Flags().IntVarP(&answersCount, "number", "n", 20, "how many of the latest")
+	charactersMindCmd.Flags().StringArrayVar(&mindParams, "param", nil, "the mind's parameter, key=value (model=gemma4:12b, cwd=~/work/repo …)")
+	CharactersCmd.AddCommand(charactersTeachCmd, charactersLessonsCmd, charactersForgetCmd, charactersAnswersCmd, charactersMindCmd)
 }

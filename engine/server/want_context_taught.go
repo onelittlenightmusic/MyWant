@@ -13,7 +13,7 @@ package server
 // the most with the message — CJK in two-letter pieces (one of kanji or
 // katakana only counts 1, one with kana in it a half, one of kana only
 // nothing), other words whole (1) — at least lessonMinShared, the best
-// lessonsPerTurn. Every mind gets them the same way (types.MindLessons), so
+// lessonsPerTurn. Every mind gets them the same way (types.MindContext), so
 // what a person taught reaches a character whatever model answers for it —
 // not only one that reads CLAUDE.md.
 //
@@ -234,15 +234,6 @@ func (s *Server) characterMouth(character string) *mywant.Want {
 		return s.findWantByIDOrName(robotCharacterID)
 	}
 	return s.findWantByIDOrName(characterChatWantName(character))
-}
-
-// mindLessons is types.MindLessons: what person taught self that fits text.
-func (s *Server) mindLessons(self, person, text string) string {
-	mouth := s.characterMouth(self)
-	if mouth == nil || person == "" {
-		return ""
-	}
-	return lessonsText(wantContexts.lessonsFor(mouth.Metadata.ID, person, text))
 }
 
 // lessonsRequest: the character and the person a lessons call is about.

@@ -4,6 +4,7 @@ package client
 // answers for them (their mind: the agent their mouth requires).
 
 import (
+	"fmt"
 	"net/url"
 )
 
@@ -168,4 +169,45 @@ func (c *Client) ForgetLesson(id, person, lesson string) error {
 		path += "?for=" + url.QueryEscape(person)
 	}
 	return c.Request("DELETE", path, nil, nil)
+}
+
+// CharacterAnswer is one answer a character's mind gave, as it is kept.
+type CharacterAnswer struct {
+	At     string `json:"at"`
+	Mind   string `json:"mind,omitempty"`
+	From   string `json:"from,omitempty"`
+	Said   string `json:"said"`
+	Answer string `json:"answer"`
+	Chat   bool   `json:"chat,omitempty"`
+}
+
+// CharacterAnswers: the latest n answers character id gave (with q, those a
+// turn on q would be given), and how many are kept in all.
+func (c *Client) CharacterAnswers(id, q string, n int) ([]CharacterAnswer, int, error) {
+	v := url.Values{}
+	if q != "" {
+		v.Set("q", q)
+	}
+	if n > 0 {
+		v.Set("n", fmt.Sprint(n))
+	}
+	path := "/api/v1/characters/" + url.PathEscape(id) + "/answers"
+	if len(v) > 0 {
+		path += "?" + v.Encode()
+	}
+	var out struct {
+		Answers []CharacterAnswer `json:"answers"`
+		Total   int               `json:"total"`
+	}
+	err := c.Request("GET", path, nil, &out)
+	return out.Answers, out.Total, err
+}
+
+// SetCharacterMind changes the model that answers for character id ("" for
+// none); its context goes on.
+func (c *Client) SetCharacterMind(id, agent string, params map[string]any) (*Character, error) {
+	var out Character
+	err := c.Request("PUT", "/api/v1/characters/"+url.PathEscape(id)+"/mind",
+		map[string]any{"agent": agent, "params": params}, &out)
+	return &out, err
 }

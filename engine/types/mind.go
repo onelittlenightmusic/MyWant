@@ -42,11 +42,35 @@ type MindTurn struct {
 	Chat bool
 }
 
-// MindLessons, when set (by the server), is what person taught character
-// self that fits what they said (their bond with its mouth,
-// server/want_context_taught.go), as lines given with the message — "" for
-// none. Chosen by a rule; every mind gets them the same way.
-var MindLessons func(self, person, said string) string
+// MindContext, when set (by the server), is what a turn is given beside the
+// message: what person taught character self, and what it answered before,
+// that fit what they said (server/want_context_taught.go,
+// want_context_answers.go) — lines, "" for none. Chosen by rules; every mind
+// gets them the same way, so it goes on whatever model answers.
+var MindContext func(self, person, said string) string
+
+// MindAnswered, when set (by the server), keeps every answer a mind gives —
+// to a person, or to a question of the board's — in its character's
+// history: the character's context, which outlives the model
+// (server/want_context_answers.go). Every one, by rule: nothing is left out.
+var MindAnswered func(mouth *Want, self string, a MindAnswer)
+
+// MindAnswer is one turn as it is kept.
+type MindAnswer struct {
+	Mind   string // the mind that answered (its capability: mind_ollama…)
+	From   string // who said it (a character's id; "" for the board)
+	Said   string // what was said, or the board's question
+	Answer string // what it answered (MindQuiet too)
+	Chat   bool   // a conversation, or a question of the board's
+}
+
+// mindName is the mind character self was made with.
+func mindName(self string) string {
+	if c, ok := GetCharacter(self); ok && c.Mind != nil {
+		return c.Mind.Agent
+	}
+	return ""
+}
 
 // mindEnder is a mind with something alive per mouth (an ACP session),
 // ended when the mouth's run ends.
@@ -182,17 +206,22 @@ func mindStep(want *Want, m Mind) {
 			name = c.Name
 		}
 		text = fmt.Sprintf("%s（%s）から: %s", name, who, text)
-		// What they taught it that fits what they said.
-		if MindLessons != nil {
-			if extra := MindLessons(self, who, said); extra != "" {
+		// What they taught it, and what it answered before, that fit.
+		if MindContext != nil {
+			if extra := MindContext(self, who, said); extra != "" {
 				text += "\n\n" + extra
 			}
 		}
 	}
+	from, _ := latest["character"].(string)
 	mindSetBusy(want.Metadata.ID, true)
 	go func() {
 		defer mindSetBusy(want.Metadata.ID, false)
-		if answer := mindTurn(want, m, self, MindTurn{Text: text, Chat: true}); answer != "" && answer != MindQuiet {
+		answer := mindTurn(want, m, self, MindTurn{Text: text, Chat: true})
+		if answer != "" && MindAnswered != nil {
+			MindAnswered(want, self, MindAnswer{Mind: mindName(self), From: from, Said: said, Answer: answer, Chat: true})
+		}
+		if answer != "" && answer != MindQuiet {
 			mindSay(want, self, answer)
 		}
 	}()
@@ -214,11 +243,10 @@ func mindTurn(want *Want, m Mind, self string, t MindTurn) string {
 // (MindQuiet too), not said: the caller reads it. False when it has no mind,
 // is busy, or does not answer within wait.
 func MindReply(mouth *Want, self, text string, wait time.Duration) (string, bool) {
-	m, ok := mindOf(self)
-	if !ok {
+	if _, ok := mindOf(self); !ok {
 		return "", false
 	}
-	return mindReply(m, mouth, self, text, wait)
+	return MindReplyBy(mindName(self), mouth, self, text, wait)
 }
 
 // MindReplyBy is MindReply by the mind named agent (a capability labelled
@@ -229,7 +257,11 @@ func MindReplyBy(agent string, mouth *Want, self, text string, wait time.Duratio
 	if !ok {
 		return "", false
 	}
-	return mindReply(m.(Mind), mouth, self, text, wait)
+	a, ok := mindReply(m.(Mind), mouth, self, text, wait)
+	if ok && MindAnswered != nil {
+		MindAnswered(mouth, self, MindAnswer{Mind: agent, Said: text, Answer: a})
+	}
+	return a, ok
 }
 
 // IsMind: agent is a mind registered here.
