@@ -1,0 +1,49 @@
+wantType:
+  metadata:
+    name: window
+    title: Window
+    description: |
+      A window set in a room's wall: part of the wall (form-type: wall), so the
+      bricks run on around it and nobody walks through it. Through its glass,
+      the sky as it is now — day, evening or night, by the time.
+
+      Purely a canvas-grid fixture, like a wall: no runtime behaviour, not
+      shown in the card list (labels.list-visible: "false").
+    version: '1.0'
+    category: game
+    pattern: independent
+    labels:
+      aliases: "window,窓"
+      # Part of the wall it stands in, as a door is.
+      form-type: wall
+      # Drawn as a window (guiex forms/surfaces/window): the sky through it.
+      form-style: window
+      # Part of the room, not someone on the board: no eyes.
+      want-tile-eyes: "false"
+      highlightable: "false"
+      notification: "false"
+      type-icon: "AppWindow"
+      category-icon: "BrickWall"
+      list-visible: "false"
+      type-tone-color: "#8a5a3b"
+  voice:
+    locale: ja
+    lines:
+      - 外がよく見えるよ
+
+  parameters:
+    - name: _dummy
+      description: Internal dummy parameter
+      type: string
+      required: false
+
+  examples:
+    - title: A window in a room's top wall
+      description: Stands in the wall's row, between two walls.
+      want:
+        metadata:
+          name: window-1
+          type: window
+          annotations:
+            mywant.io/canvas-x: "4"
+            mywant.io/canvas-y: "0"

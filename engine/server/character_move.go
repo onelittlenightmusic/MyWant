@@ -53,11 +53,11 @@ const bumpEffectType = "bump"
 
 // blocksMovement reports whether a want makes the cells it covers impassable.
 //
-// A wall always does. A door does only while it is locked — an unlocked door
+// A wall always does, and a window set in it. A door does only while it is locked — an unlocked door
 // is a doorway, which is the whole point of it — which is why this reads the
 // want's live `locked` state rather than deciding from the type alone.
 func blocksMovement(w *mywant.Want) bool {
-	if w.Metadata.Type == "wall" {
+	if w.Metadata.Type == "wall" || w.Metadata.Type == "window" {
 		return true
 	}
 	if !doorTypes[w.Metadata.Type] {

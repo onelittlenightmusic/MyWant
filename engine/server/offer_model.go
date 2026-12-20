@@ -207,6 +207,11 @@ func (s *Server) decideOffer(req offerRequest) []offerPick {
 	if len(req.Cands) == 0 || req.Max <= 0 {
 		return nil
 	}
+	// Someone asleep in a bed (bed_quiet.go): nothing offered unasked — the
+	// chat's pills, asked for by opening it, still are.
+	if req.Trigger != triggerChatOpen && s.asleep() {
+		return nil
+	}
 	if len(req.Cands) > offerCandidatesMax {
 		req.Cands = req.Cands[:offerCandidatesMax]
 	}

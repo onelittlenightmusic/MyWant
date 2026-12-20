@@ -1,0 +1,51 @@
+wantType:
+  metadata:
+    name: bed
+    title: Bed
+    description: |
+      A bed on a room's floor. Lie on it — stand your character on it — and
+      the board goes quiet: while anyone is on a bed, nothing is pushed to the
+      devices and nothing is offered unasked (the robot's news and offers, a
+      character's, a want's). Step off, and it is as before.
+
+      Who is on it is kept as everyone standing on a button is
+      (labels.occupancy: the server's occupancy rule), in `characters`.
+    version: '1.0'
+    category: home
+    pattern: independent
+    labels:
+      aliases: "bed,ベッド,寝る,おやすみ"
+      # Who stands on it, kept by the server without drawing it as a button.
+      occupancy: "true"
+      # Drawn as a bed (guiex forms/surfaces/bed): someone asleep in it while
+      # anyone is on it.
+      form-style: bed
+      type-icon: "BedDouble"
+      category-icon: "House"
+      type-tone-color: "#3f6fc2"
+  voice:
+    locale: ja
+    lines:
+      - ここで寝るとお休みモードになるよ
+
+  parameters:
+    - name: _dummy
+      description: Internal dummy parameter
+      type: string
+      required: false
+
+  state:
+    - name: characters
+      description: Character IDs on the bed now (kept by the occupancy rule — see button_occupancy.go)
+      type: array
+      label: current
+      persistent: true
+      initialValue: []
+
+  examples:
+    - title: A bed in a room
+      description: Lie on it to quiet the board.
+      want:
+        metadata:
+          name: bed
+          type: bed

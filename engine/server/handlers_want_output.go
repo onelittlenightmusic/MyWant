@@ -135,6 +135,10 @@ func (s *Server) RegisterOutputCallback() {
 				push = !pushHeld(a, pushNewsThreshold())
 			}
 		}
+		// Someone asleep in a bed (bed_quiet.go): nothing pushed to the devices.
+		if push && s.asleep() {
+			push = false
+		}
 		if tell.Notify {
 			ev.Push = "sent"
 			if !push {

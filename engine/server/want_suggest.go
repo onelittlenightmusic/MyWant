@@ -210,6 +210,10 @@ func (g *wantSuggester) make(k suggestKey, gen int, offered []string) {
 	if g.store.suggestQuiet(k.want, k.character, now) {
 		return
 	}
+	// Someone asleep in a bed (bed_quiet.go): nothing offered unasked.
+	if g.s != nil && g.s.asleep() {
+		return
+	}
 	sg, role, ok := g.candidate(k.want, offered, now.Add(suggestAfter))
 	if !ok {
 		// Said why, for whoever wonders why it said nothing.

@@ -762,6 +762,10 @@ func (s *Server) robotTakeInitiative(ri *robotInitiative, ev initiativeEvent) in
 	}
 	ri.mu.Unlock()
 
+	// Someone asleep in a bed (bed_quiet.go): the robot says nothing unasked.
+	if s.asleep() {
+		return initiativeRecord{Event: ev.Kind, Did: "none", Error: "someone is asleep in a bed"}
+	}
 	sit, ok := s.robotSituation(ri, ev)
 	if !ok {
 		return initiativeRecord{Event: ev.Kind, Did: "none", Error: "the robot is not on the board"}

@@ -24,7 +24,9 @@ func (s *Server) isButtonFormType(typeName string) bool {
 		return false
 	}
 	def := s.wantTypeLoader.GetDefinition(typeName)
-	return def != nil && def.Metadata.Labels["form-type"] == "button"
+	// A button, or a type that only wants to know who is on it without being
+	// drawn as one (occupancy: "true" — a bed).
+	return def != nil && (def.Metadata.Labels["form-type"] == "button" || def.Metadata.Labels["occupancy"] == "true")
 }
 
 // addCharacterToWant adds characterID to a want's `characters` current state
