@@ -238,6 +238,7 @@ func (g *wantSuggester) say(k suggestKey, gen int) {
 	g.byID[sg.ID] = sg
 	g.hour[k.character] = append(g.hour[k.character], now)
 	g.publish("want_suggest", sg)
+	log.Printf("[visitor-offer] said %s → %s %s %s", k.want, k.character, sg.Capability, sg.ID)
 	time.AfterFunc(suggestReactWithin, func() { g.judge(k, sg.ID) })
 }
 

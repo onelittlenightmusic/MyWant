@@ -165,6 +165,7 @@ print(json.dumps({"say": "あと2個残ってるよ"}, ensure_ascii=False))
 - `mood` は任意で、セリフの感情（`joy` / `eager` / `calm` / `waiting` / `sad` / `worried`）。盤面は乗ったときにその音を鳴らす。省くか知らない値なら、セリフの言葉から決まる（`moodOf`）
 - `experience` は want が持っている答えの数（最大20）
 - 状態を読むだけのスクリプトにする。結果は want が変わるまでキャッシュされ、失敗やタイムアウト（3秒）は沈黙になる
+- **5秒で読み終わる長さにする（日本語で30字以内、英語で60文字以内）。** 乗って8秒たつと、want は答えから「次にできること」をすすめる提案に切り替わる（`engine/server/want_suggest.go`）。最初の一言は、それまでに読み終わっていなければならない。エンジンが前に付けるあいさつ（「おかえりなさい。」など、`want_greeting.go`）も同じ5秒に入るので、`say` は短く、1文で言い切る。理由や細かい数字は提案やカードに任せる。型の `voice.lines`（YAML のセリフ）と、つぶやき（last murmur）の文も同じ長さにする
 - `voice.py` がない型も必ず何か言う。まず状態（返事待ち・失敗・ひと休み中など）、reaching と終わったあとは経験の回数で決まる（`engine/core/want_voice.go` の `defaultVoiceFor`）
 - 取得は `GET /api/v1/wants/{id}/voice` → `{"say": "…", "mood": "joy"}` か `{"say": null}`
 
