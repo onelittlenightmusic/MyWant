@@ -14,12 +14,16 @@ package server
 //   - asked_often, now: what they asked of a want three times or more, the
 //     last time in this part of the day;
 //   - reask: what they asked again, not answered since (within a day);
-//   - heard by the robot: what a want said to the robot, newer than their
-//     last time with it (within a day) — taken to them.
+//   - heard: what a want said to the one offering (the robot, a character),
+//     newer than their last time with it (within a day) — taken to them;
+//   - and what the one offering is asked to do often now (its own asked:
+//     robot.tool, character.tool).
 //
 // The person's bonds, not the robot's: the robot goes where it is sent and
-// follows, so where it has been is not what they like. What it heard is its
-// own to pass on. With little in the bonds, little is offered: an offer of
+// follows, so where it has been is not what they like. What it heard, and
+// what it is asked, are its own. Any character offers the same way — its
+// own LLM says whether and how (character_offer.go), as Laya does for the
+// robot. With little in the bonds, little is offered: an offer of
 // nothing in particular is worse than none.
 
 import (
@@ -45,10 +49,10 @@ type bondSeed struct {
 	count                        int
 }
 
-// bondSeeds: what the person's (character) bonds, and the robot's, give to
-// offer now; from is the want the offer follows ("" — the one they were on
-// last).
-func (c *wantContextStore) bondSeeds(character, from string, now time.Time) []bondSeed {
+// bondSeeds: what the person's (character) bonds, and the teller's (the one
+// offering), give to offer now; from is the want the offer follows ("" — the
+// one they were on last).
+func (c *wantContextStore) bondSeeds(character, teller, from string, now time.Time) []bondSeed {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.loadLocked()
@@ -72,22 +76,28 @@ func (c *wantContextStore) bondSeeds(character, from string, now time.Time) []bo
 		}
 	}
 	part := dayPart(now)
-	for id, wc := range c.byWant {
-		if b := wc.Characters[character]; b != nil && character != "" {
-			for capability, t := range b.Asked {
-				at, err := time.Parse(time.RFC3339, t.LastAt)
-				if err == nil && t.Count >= wantBondAskedOften && now.Sub(at) <= wantBondForgetAfter && dayPart(at) == part {
-					out = append(out, bondSeed{rule: "asked_often", want: id, capability: capability, count: t.Count})
-				}
+	often := func(id string, b *wantBond) {
+		for capability, t := range b.Asked {
+			at, err := time.Parse(time.RFC3339, t.LastAt)
+			if err == nil && t.Count >= wantBondAskedOften && now.Sub(at) <= wantBondForgetAfter && dayPart(at) == part {
+				out = append(out, bondSeed{rule: "asked_often", want: id, capability: capability, count: t.Count})
 			}
+		}
+	}
+	for id, wc := range c.byWant {
+		if r := wc.Characters[teller]; r != nil && teller != character {
+			often(id, r)
+		}
+		if b := wc.Characters[character]; b != nil && character != "" {
+			often(id, b)
 			for capability, e := range b.Unanswered {
 				if recent(e.At, bondOfferRecent) {
 					out = append(out, bondSeed{rule: "reask", want: id, capability: capability})
 				}
 			}
 		}
-		// What the robot heard of it, newer than their last time with it.
-		if r := wc.Characters[robotCharacterID]; r != nil && len(r.Shared) > 0 && id != from {
+		// What the teller heard of it, newer than their last time with it.
+		if r := wc.Characters[teller]; r != nil && teller != character && len(r.Shared) > 0 && id != from {
 			last := r.Shared[len(r.Shared)-1]
 			seen := ""
 			if b := wc.Characters[character]; b != nil {
@@ -116,10 +126,10 @@ func (c *wantContextStore) bondSeeds(character, from string, now time.Time) []bo
 // bondOffers are the offers the bonds make (see the file's head), each about
 // a want still on the board; except is the want whose own offers are made
 // beside these (the news).
-func (s *Server) bondOffers(character, from, except string, now time.Time) []offerCandidate {
+func (s *Server) bondOffers(character, teller, from, except string, now time.Time) []offerCandidate {
 	var out []offerCandidate
 	seen := map[string]bool{}
-	for _, seed := range wantContexts.bondSeeds(character, from, now) {
+	for _, seed := range wantContexts.bondSeeds(character, teller, from, now) {
 		if len(out) >= bondOffersMax {
 			break
 		}
@@ -174,7 +184,7 @@ func (s *Server) bondOffer(w *mywant.Want, seed bondSeed) (offerCandidate, bool)
 		said := firstLine(seed.said, 40)
 		return offerCandidate{
 			Key: "heard:" + name, Want: name, WantID: w.Metadata.ID, Type: w.Metadata.Type,
-			Text: fmt.Sprintf("「%s」がロボットに「%s」と言っていた。まだ本人は見ていない。そこへ案内する", name, said),
+			Text: fmt.Sprintf("「%s」が「%s」と言っていた。まだ本人は見ていない。そこへ案内する", name, said),
 			Ask:  fmt.Sprintf("「%s」が「%s」と言っていました。見に行きますか？", name, said),
 			Pill: fmt.Sprintf("「%s」を見る", name),
 			Done: fmt.Sprintf("「%s」に来ました。", name),

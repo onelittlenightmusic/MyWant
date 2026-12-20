@@ -49,6 +49,7 @@ var acpMindState = []StateAccessField{
 // registerAcpMind: a mind that is the ACP agent `command` starts — unless the
 // character says another (its mind's params: command, cwd, mode).
 func registerAcpMind(name, description, command string) {
+	acpCommands.Store(name, command)
 	RegisterMonitorAgentType(name, []Capability{{
 		Name:        name,
 		Gives:       []string{name},
@@ -69,6 +70,37 @@ const (
 	ws_waiting  = "waiting"
 	ws_failed   = "failed"
 )
+
+// acpCommands: each ACP mind's default command, by its agent's name — for a
+// turn not started by a message (MindNudge).
+var acpCommands sync.Map
+
+// MindBondContext, when set (by the server), is what a character's story
+// with the wants gives it to offer the person it is answering (their bonds,
+// server/robot_bond_offer.go), as lines to put after the message — "" for
+// nothing. A rule's choice; the mind only says whether and how.
+var MindBondContext func(self, person string) string
+
+// MindQuiet is the answer a mind gives when it has nothing to say to a turn
+// it was not asked (MindNudge): not put in its chat.
+const MindQuiet = "なし"
+
+// MindNudge gives a character's mind a turn nobody asked for — a person has
+// stayed beside it (server/character_offer.go) — the text its prompt; its
+// answer is said as any other, unless it is MindQuiet. False when the mind
+// is busy or the character has none that is an ACP agent.
+func MindNudge(mouth *Want, self, text string) bool {
+	c, ok := GetCharacter(self)
+	if !ok || c.Mind == nil || mouth == nil {
+		return false
+	}
+	def, ok := acpCommands.Load(c.Mind.Agent)
+	if !ok || acpBusy(mouth.Metadata.ID) {
+		return false
+	}
+	acpStart(mouth, def.(string), self, text)
+	return true
+}
 
 // acpSeen: the mouths this process has looked at — a turn their state says is
 // going on, from before a restart, is not going on any more.
@@ -127,7 +159,18 @@ func acpMindStep(want *Want, defaultCommand string) {
 			name = c.Name
 		}
 		text = fmt.Sprintf("%s（%s）から: %s", name, who, text)
+		// What their story with the wants gives it to offer them.
+		if MindBondContext != nil {
+			if extra := MindBondContext(self, who); extra != "" {
+				text += "\n\n" + extra
+			}
+		}
 	}
+	acpStart(want, defaultCommand, self, text)
+}
+
+// acpStart runs one turn of the character's mind on text, in the background.
+func acpStart(want *Want, defaultCommand, self, text string) {
 	// What the character's mind was made with.
 	var params map[string]any
 	if c, ok := GetCharacter(self); ok && c.Mind != nil {
@@ -317,6 +360,9 @@ func acpTurn(want *Want, command, cwd, mode, self, text string) {
 		return
 	}
 	answer := strings.TrimSpace(s.client.answer())
+	if answer == MindQuiet {
+		answer = ""
+	}
 	if answer != "" {
 		acpSay(want, self, answer)
 	}
@@ -339,7 +385,11 @@ func acpPreamble(self string) string {
 		"分かったら聞いた人のところへ i go <その人の名前> で戻り、i say で答えを報告します（メッセージの頭の「<名前>（ID）から:」が聞いた人です）。"+
 		"want を変えるときは必ず i change を使ってください。人の許可を待つことがあるので、タイムアウトは長め（10分）にしてください。"+
 		"あなたは最初からこのキャラクターなので i am は不要です。"+
-		"board_point はロボットを歩かせる道具なので、自分が行くのには使わないでください。返事は短く。", name, self)
+		"board_point はロボットを歩かせる道具なので、自分が行くのには使わないでください。"+
+		"メッセージの後に「（絆から勧められること）」があれば、その人とあなたがこれまでにしてきたことから規則で選んだものです。"+
+		"場面に合うときだけ、一言で勧めてかまいません（`mywant characters offers %[2]s --for <相手のID>` でも読めます）。"+
+		"「（きっかけ）」で始まるメッセージは、人ではなく盤面からの合図です。言うことがなければ「"+MindQuiet+"」とだけ答えてください（何も言わずに済みます）。"+
+		"返事は短く。", name, self)
 }
 
 func acpFail(want *Want, err error) {

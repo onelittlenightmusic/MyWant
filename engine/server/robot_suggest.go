@@ -135,7 +135,7 @@ func pickLikely(ps []float64, min, floor float64, want int) []int {
 // where the person goes — not any want busy lately.
 func (s *Server) suggestCandidates(now time.Time) []offerCandidate {
 	who := newestCursorCharacter()
-	return withHomes(s.bondOffers(who, "", "", now), s.offerHomes(who, now))
+	return withHomes(s.bondOffers(who, robotCharacterID, "", "", now), s.offerHomes(who, now))
 }
 
 // robotSuggestionsNow is the pills for now, worked out again only when the

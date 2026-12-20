@@ -30,7 +30,7 @@ func TestBondSeeds(t *testing.T) {
 		}},
 	}
 	got := map[string]bool{}
-	for _, s := range c.bondSeeds("me", "", now) {
+	for _, s := range c.bondSeeds("me", "robot", "", now) {
 		got[s.rule+":"+s.want+":"+s.capability] = true
 	}
 	want := []string{"usual_next:golf:", "asked_often:transit:-", "reask:transit:route", "heard:transit:"}

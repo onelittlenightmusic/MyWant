@@ -91,3 +91,29 @@ func (c *Client) ListMinds() ([]Mind, error) {
 	}
 	return minds, nil
 }
+
+// CharacterOffer is one thing a character may offer a person, from their
+// story with the wants (GET /api/v1/characters/{id}/offers).
+type CharacterOffer struct {
+	Key  string `json:"key"`
+	Want string `json:"want"`
+	Text string `json:"text"`
+	Ask  string `json:"ask"`
+}
+
+// CharacterOffers: what character id may offer person ("" — the one moving
+// last), and who that is.
+func (c *Client) CharacterOffers(id, person string) (string, []CharacterOffer, error) {
+	path := "/api/v1/characters/" + url.PathEscape(id) + "/offers"
+	if person != "" {
+		path += "?for=" + url.QueryEscape(person)
+	}
+	var out struct {
+		For    string           `json:"for"`
+		Offers []CharacterOffer `json:"offers"`
+	}
+	if err := c.Request("GET", path, nil, &out); err != nil {
+		return "", nil, err
+	}
+	return out.For, out.Offers, nil
+}

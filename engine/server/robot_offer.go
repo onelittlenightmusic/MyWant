@@ -126,7 +126,7 @@ func (s *Server) offerCandidates(sit initiativeSituation) []offerCandidate {
 	// next after this want, what they ask often now, what they asked again,
 	// what the robot heard for them — not any want busy lately.
 	who := newestCursorCharacter()
-	out = append(out, s.bondOffers(who, sit.Event.WantID, sit.Event.WantID, time.Now())...)
+	out = append(out, s.bondOffers(who, robotCharacterID, sit.Event.WantID, sit.Event.WantID, time.Now())...)
 	// Where the person goes at this time of day (character_home.go): a want
 	// there, or one already there run again. In place of the same want's plain
 	// restart, so the two are not weighed against each other.

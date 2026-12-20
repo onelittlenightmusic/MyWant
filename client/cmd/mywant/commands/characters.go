@@ -160,6 +160,34 @@ var charactersMindsCmd = &cobra.Command{
 	},
 }
 
+var charactersOffersFor string
+
+var charactersOffersCmd = &cobra.Command{
+	Use:   "offers <name-or-id>",
+	Short: "What a character may offer a person, from their story with the wants (rules; its model says whether and how)",
+	Args:  cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		c := memoClient()
+		ch := findCharacter(c, args[0])
+		person := charactersOffersFor
+		if person != "" {
+			person = findCharacter(c, person).ID
+		}
+		who, offers, err := c.CharacterOffers(ch.ID, person)
+		if err != nil {
+			exitErr("reading offers", err)
+		}
+		if len(offers) == 0 {
+			fmt.Printf("Nothing to offer %s.\n", who)
+			return
+		}
+		fmt.Printf("For %s:\n", who)
+		for _, o := range offers {
+			fmt.Printf("- %s\n  %s\n", o.Text, o.Ask)
+		}
+	},
+}
+
 var charactersDeleteCmd = &cobra.Command{
 	Use:     "delete <name-or-id>",
 	Aliases: []string{"d", "rm"},
@@ -221,5 +249,6 @@ func init() {
 	cf.String("mind", "", "Its mind, for good (mywant characters minds)")
 	cf.StringArray("param", nil, "The mind's parameter, key=value (repeatable)")
 	cf.StringP("output", "o", "", "yaml or json: print the character made")
-	CharactersCmd.AddCommand(charactersListCmd, charactersGetCmd, charactersCreateCmd, charactersMindsCmd, charactersLabelCmd, charactersDeleteCmd)
+	charactersOffersCmd.Flags().StringVar(&charactersOffersFor, "for", "", "the person (a character's name or id; default: the one moving last)")
+	CharactersCmd.AddCommand(charactersListCmd, charactersGetCmd, charactersCreateCmd, charactersMindsCmd, charactersOffersCmd, charactersLabelCmd, charactersDeleteCmd)
 }

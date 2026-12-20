@@ -91,6 +91,7 @@ make release                                        # Build CLI only
 # A mind asking leave waits in its mouth's state (mind_waiting); answer it: mywant state set chat-<id> mind_decision <option id|cancel>
 # It changes a want with `mywant-guiex i change <want> k=v` (PATCH /wants/{id}?as=<character>), asking the person first unless:
 ./bin/mywant characters label Claude ask-before-change=false   # --remove ask-before-change: asks again (default)
+./bin/mywant characters offers Claude [--for Hero]   # what it may offer a person, from their bonds (rules: usual_next, asked_often now, reask, what it heard) — its own model says whether and how: a mind with each message and after 8 s beside (answers なし for nothing); a character labelled speaks-with=apple-fm by Apple FM, はい/いいえ in its chat (engine/server/character_offer.go, robot_bond_offer.go)
 
 # What wants and characters hear of each other (each want's spec.hear, the board's Hear); a character hears
 # through its mouth: what a want it hears says is said to it, for its mind to answer

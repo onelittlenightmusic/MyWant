@@ -21,6 +21,7 @@ import (
 	mywant "mywant/engine/core"
 
 	"github.com/gorilla/mux"
+	ws "github.com/onelittlenightmusic/want-spec"
 )
 
 // runCapabilityAction does want's capability name, asked in words.
@@ -73,6 +74,14 @@ func (s *Server) runWantCapability(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.JSONError(w, r, http.StatusBadRequest, "Not done", err.Error())
 		return
+	}
+	// Run by a character in its own name (?as=): what it was asked to do,
+	// kept in its story (counted into its bond as asked).
+	if as := strings.TrimSpace(r.URL.Query().Get("as")); as != "" {
+		if _, ok := mywant.GetCharacter(as); ok {
+			story.add(ws.StoryEvent{Character: as, Kind: storyKindCharacterTool, To: storyWantPlace(want),
+				Detail: map[string]string{"capability": vars["name"]}})
+		}
 	}
 	s.JSONResponse(w, http.StatusOK, map[string]any{"said": said})
 }

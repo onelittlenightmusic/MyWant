@@ -30,6 +30,10 @@ import (
 
 const (
 	storyKindRobotTool = "robot.tool"
+	// storyKindCharacterTool: a character did something to a want in its own
+	// name (?as=: a change, a capability run) — what it was asked to do, as
+	// robot.tool is the robot's; counted into its bond as asked.
+	storyKindCharacterTool = "character.tool"
 )
 
 // robotStoryTools are the tools that do something with a want — what the

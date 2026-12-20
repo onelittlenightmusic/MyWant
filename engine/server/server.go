@@ -546,6 +546,11 @@ func (s *Server) Start() error {
 	// otherwise now (murmur_freshen.go).
 	go s.freshenMurmurs()
 
+	// A character offering what it can, in its own model's words: to a mind
+	// with each message, and to a person who stays beside it (character_offer.go).
+	types.MindBondContext = func(self, person string) string { return s.offersText(person, self) }
+	go s.watchCharacterOffers()
+
 	// Wire in-process rule registration so want agents can register without HTTP
 	wireRuleGlobals()
 

@@ -97,6 +97,8 @@ func (s *Server) storyWantChange(as string, want *mywant.Want, params map[string
 		}
 	}
 	story.add(ws.StoryEvent{Character: as, Kind: storyKindWantChange, To: storyWantPlace(want), Detail: detail})
+	story.add(ws.StoryEvent{Character: as, Kind: storyKindCharacterTool, To: storyWantPlace(want),
+		Detail: map[string]string{"capability": "change"}})
 }
 
 // storyWantChangeBy puts in the story of the person's own character
