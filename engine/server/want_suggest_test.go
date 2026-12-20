@@ -125,3 +125,39 @@ func TestSuggesterFlow(t *testing.T) {
 		t.Fatal("not quiet after two")
 	}
 }
+
+// Pressed after it was counted not taken up (read, then pressed): taken
+// after all, and the count goes back.
+func TestSuggestTakenLate(t *testing.T) {
+	saved := []time.Duration{suggestAfter, suggestReactWithin}
+	defer func() { suggestAfter, suggestReactWithin = saved[0], saved[1] }()
+	suggestAfter, suggestReactWithin = 50*time.Millisecond, 50*time.Millisecond
+	store := &wantContextStore{dir: t.TempDir(), now: time.Now}
+	g := newWantSuggester(nil, store)
+	var mu sync.Mutex
+	var said []*suggestion
+	g.publish = func(_ string, data any) { mu.Lock(); said = append(said, data.(*suggestion)); mu.Unlock() }
+	g.generate = func(ctx context.Context, prompt string) (string, modelBy, error) { return "調べ直そうか？", "test", nil }
+	g.candidate = func(want string, offered []string, now time.Time) (*suggestion, string, bool) {
+		return &suggestion{Want: want, Capability: "restart", Fact: "古い"}, "乗り換え", len(offered) == 0
+	}
+	e := wcEvent(ws.StoryKindWantArrive, "chr-a", "want-1", time.Now())
+	store.note(e)
+	g.note(e)
+	time.Sleep(200 * time.Millisecond) // said, and counted not taken up
+	mu.Lock()
+	id := said[0].ID
+	mu.Unlock()
+	if _, ok := g.take(id, "chr-a"); !ok {
+		t.Fatal("a late press was not taken")
+	}
+	store.mu.Lock()
+	n := store.byWant["want-1"].Characters["chr-a"].SuggestUnanswered
+	store.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("still counted not taken up: %d", n)
+	}
+	if _, ok := g.take(id, "chr-a"); ok {
+		t.Fatal("taken twice")
+	}
+}

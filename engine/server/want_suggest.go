@@ -81,6 +81,7 @@ type suggestion struct {
 	Choices []string `json:"choices"`
 	at      time.Time
 	taken   bool
+	judged  bool // counted as not taken up; its buttons still answer
 }
 
 // suggestVisit is one stay's offers.
@@ -163,9 +164,15 @@ func (g *wantSuggester) note(ev ws.StoryEvent) {
 				v.timer = nil
 			}
 			v.ready = nil
+			// Its buttons go with them.
+			if v.open != nil {
+				g.judgeLocked(k, v.open)
+				delete(g.byID, v.open.ID)
+				v.open = nil
+			}
 		}
 	case ws.StoryKindWantOpen, ws.StoryKindWantExpand, storyKindWantChange, ws.StoryKindTurnOutcome:
-		if v := g.visits[k]; v != nil && v.open != nil && now.Sub(v.open.at) <= suggestReactWithin {
+		if v := g.visits[k]; v != nil && v.open != nil && !v.open.judged && now.Sub(v.open.at) <= suggestReactWithin {
 			g.takenLocked(k, v)
 		}
 	}
@@ -229,6 +236,12 @@ func (g *wantSuggester) say(k suggestKey, gen int) {
 	if sg == nil || !g.standing(k.want, k.character) || !g.hourLeftLocked(k.character, now) {
 		return
 	}
+	// Its answer may have changed while the words were made (searched
+	// again): offered only if it still says so, on the same fact.
+	if again, _, ok := g.candidate(k.want, v.offered, now); !ok || again.Capability != sg.Capability || again.Fact != sg.Fact {
+		log.Printf("[visitor-offer] dropped %s → %s %s: its answer no longer says so", k.want, k.character, sg.Capability)
+		return
+	}
 	g.seq++
 	sg.ID = fmt.Sprintf("sg-%d-%d", now.Unix(), g.seq)
 	sg.Choices = robotYesNo
@@ -254,19 +267,22 @@ func (g *wantSuggester) hourLeftLocked(character string, now time.Time) bool {
 }
 
 // judge: not taken up within suggestReactWithin, nothing more this visit.
+//
+// Its buttons still answer while they stay — read, then pressed later:
+// taken then, it counts as taken up after all (take).
 func (g *wantSuggester) judge(k suggestKey, id string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	sg := g.byID[id]
-	if sg == nil {
+	g.judgeLocked(k, g.byID[id])
+}
+
+func (g *wantSuggester) judgeLocked(k suggestKey, sg *suggestion) {
+	if sg == nil || sg.taken || sg.judged {
 		return
 	}
-	delete(g.byID, id)
-	if sg.taken {
-		return
-	}
-	if v := g.visits[k]; v != nil && v.open == sg {
-		v.open, v.done = nil, true
+	sg.judged = true
+	if v := g.visits[k]; v != nil {
+		v.done = true
 	}
 	g.store.suggestOutcome(k.want, k.character, false, g.now())
 }
@@ -289,13 +305,19 @@ func (g *wantSuggester) decline(id, character string) bool {
 		return false
 	}
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	sg := g.byID[id]
-	ok := sg != nil && !sg.taken && (character == "" || sg.Character == character)
-	g.mu.Unlock()
-	if ok {
-		g.judge(suggestKey{sg.Want, sg.Character}, id)
+	if sg == nil || sg.taken || (character != "" && sg.Character != character) {
+		return false
 	}
-	return ok
+	log.Printf("[visitor-offer] declined %s → %s %s %s", sg.Want, sg.Character, sg.Capability, sg.ID)
+	k := suggestKey{sg.Want, sg.Character}
+	g.judgeLocked(k, sg)
+	delete(g.byID, id)
+	if v := g.visits[k]; v != nil && v.open == sg {
+		v.open = nil
+	}
+	return true
 }
 
 // take is a button pressed: whether it was one still open.
@@ -309,10 +331,16 @@ func (g *wantSuggester) take(id, character string) (*suggestion, bool) {
 	if sg == nil || sg.taken || (character != "" && sg.Character != character) {
 		return nil, false
 	}
+	log.Printf("[visitor-offer] taken %s → %s %s %s (late: %v)", sg.Want, sg.Character, sg.Capability, sg.ID, sg.judged)
 	k := suggestKey{sg.Want, sg.Character}
-	if v := g.visits[k]; v != nil && v.open == sg {
+	delete(g.byID, id)
+	if v := g.visits[k]; v != nil && v.open == sg && !sg.judged {
 		g.takenLocked(k, v)
 	} else {
+		// Pressed after it was counted not taken up: taken after all.
+		if v := g.visits[k]; v != nil && v.open == sg {
+			v.open = nil
+		}
 		sg.taken = true
 		g.store.suggestOutcome(sg.Want, sg.Character, true, g.now())
 	}
