@@ -10,11 +10,11 @@ package server
 // interface every offer has (offer_model.go): its mind (an ACP agent such as
 // Claude Code), or Apple FM for a character labelled speaks-with: apple-fm.
 //
-//   - asked: each message said to a mind carries the offers for the one who
-//     said it (types.MindBondContext), for it to take up if they fit;
-//   - unasked (trigger beside): a person beside the character for
-//     characterOfferAfter is offered one, once a meeting — said over it with
-//     はい / いいえ in its chat (types.MindAsk), and a yes done by the server.
+// A person beside the character for characterOfferAfter (trigger beside) is
+// offered one, once a meeting — said over it with はい / いいえ in its chat
+// (types.MindAsk), and a yes done by the server. Not in a conversation: what
+// is said to a mind is answered as a conversation, and offers come only
+// through the offer interface's triggers, so there is one way in.
 //
 //	GET /api/v1/characters/{id}/offers[?for=<person>] → {for, offers: [{key, want, text, ask}]}
 //
@@ -24,7 +24,6 @@ package server
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"math"
 	"net/http"
@@ -73,24 +72,6 @@ func characterSpeaker(c mywant.Character) string {
 		return speaksWithAppleFM
 	}
 	return ""
-}
-
-// offersText: the offers for person from teller, as lines a model reads.
-func (s *Server) offersText(person, teller string) string {
-	now := time.Now()
-	cands := s.gateOffers(s.bondOffers(person, teller, "", "", now), mywant.AnswerWant, now)
-	if len(cands) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("（絆から勧められること）")
-	for i, c := range cands {
-		if i >= characterOffersMax {
-			break
-		}
-		fmt.Fprintf(&b, "\n- %s", c.Text)
-	}
-	return b.String()
 }
 
 // getCharacterOffers handles GET /api/v1/characters/{id}/offers.

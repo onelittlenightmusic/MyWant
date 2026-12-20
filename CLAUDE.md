@@ -91,7 +91,7 @@ make release                                        # Build CLI only
 # A mind asking leave waits in its mouth's state (mind_waiting); answer it: mywant state set chat-<id> mind_decision <option id|cancel>
 # It changes a want with `mywant-guiex i change <want> k=v` (PATCH /wants/{id}?as=<character>), asking the person first unless:
 ./bin/mywant characters label Claude ask-before-change=false   # --remove ask-before-change: asks again (default)
-./bin/mywant characters offers Claude [--for Hero]   # what it may offer a person, from their bonds (rules: usual_next, asked_often now, reask, what it heard) and only what the wants let it (spec.answer, a capability's suggest). Every offer — the robot's news / chat pills, a character beside a person, a want stood on — goes through one interface (engine/server/offer_model.go): trigger + candidates in, "番号: 一言" lines or なし out, worded by the speaker's model (its mind, else Apple FM; not Laya), a yes done by the server
+./bin/mywant characters offers Claude [--for Hero]   # what it may offer a person, from their bonds (rules: usual_next, asked_often now, reask, what it heard) and only what the wants let it (spec.answer, a capability's suggest). Every offer — the robot's news / chat pills, a character beside a person, a want stood on — goes through one interface (engine/server/offer_model.go): trigger + candidates in, "番号: 一言" lines or なし out, worded by the speaker's model (its mind, else Apple FM; not Laya), a yes done by the server; not put into a conversation with a mind
 
 # What wants and characters hear of each other (each want's spec.hear, the board's Hear); a character hears
 # through its mouth: what a want it hears says is said to it, for its mind to answer

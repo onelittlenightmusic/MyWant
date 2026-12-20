@@ -75,12 +75,6 @@ const (
 // turn not started by a message (MindNudge).
 var acpCommands sync.Map
 
-// MindBondContext, when set (by the server), is what a character's story
-// with the wants gives it to offer the person it is answering (their bonds,
-// server/robot_bond_offer.go), as lines to put after the message — "" for
-// nothing. A rule's choice; the mind only says whether and how.
-var MindBondContext func(self, person string) string
-
 // MindQuiet is the answer a mind gives when it has nothing to say to a turn
 // it was not asked (MindNudge): not put in its chat.
 const MindQuiet = "なし"
@@ -170,12 +164,6 @@ func acpMindStep(want *Want, defaultCommand string) {
 			name = c.Name
 		}
 		text = fmt.Sprintf("%s（%s）から: %s", name, who, text)
-		// What their story with the wants gives it to offer them.
-		if MindBondContext != nil {
-			if extra := MindBondContext(self, who); extra != "" {
-				text += "\n\n" + extra
-			}
-		}
 	}
 	acpStart(want, defaultCommand, self, text)
 }
@@ -405,8 +393,6 @@ func acpPreamble(self string) string {
 		"want を変えるときは必ず i change を使ってください。人の許可を待つことがあるので、タイムアウトは長め（10分）にしてください。"+
 		"あなたは最初からこのキャラクターなので i am は不要です。"+
 		"board_point はロボットを歩かせる道具なので、自分が行くのには使わないでください。"+
-		"メッセージの後に「（絆から勧められること）」があれば、その人とあなたがこれまでにしてきたことから規則で選んだものです。"+
-		"場面に合うときだけ、一言で勧めてかまいません（`mywant characters offers %[2]s --for <相手のID>` でも読めます）。"+
 		"「あなたは…。…に勧めるか決めます。」で始まるメッセージは、人ではなく盤面からの問いです。書いてある「答え方」のとおりに答えるだけにして、何も実行しないでください（勧めた言葉は盤面が言い、はいなら盤面がします）。"+
 		"返事は短く。", name, self)
 }
