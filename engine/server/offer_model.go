@@ -157,9 +157,10 @@ var offerGenerate = func(ctx context.Context, prompt string) (string, error) {
 }
 
 // offerModelOf is the model speaker offers with: "mind" for a character
-// whose mind is an ACP agent, else "apple-fm" (the robot, a want, any other).
+// with a mind (any: an ACP agent, Apple FM, an Ollama model — types/mind.go),
+// else "apple-fm" (the robot, a want).
 func offerModelOf(speaker string) string {
-	if c, ok := mywant.GetCharacter(speaker); ok && c.Mind != nil {
+	if types.HasMind(speaker) {
 		return "mind"
 	}
 	return speaksWithAppleFM

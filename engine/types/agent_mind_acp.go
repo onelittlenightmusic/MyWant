@@ -14,102 +14,32 @@ import (
 	. "mywant/engine/core"
 )
 
-// The minds a character can have that are coding agents spoken to over the
-// Agent Client Protocol: each an agent (a MonitorAgent) giving a capability
-// labelled mind, which a character's mouth (character_chat) requires when
-// the character was made with it (CharacterMind). Claude Code is one, through
+// The minds that are coding agents spoken to over the Agent Client Protocol
+// (mind.go: one Mind each, labelled mind: acp). Claude Code is one, through
 // its ACP adapter; another ACP agent (Codex, Gemini CLI, goose) is one more
-// registerAcpMind with its command.
+// RegisterMind with an acpMind of its command.
 //
-// A message said to the character becomes a prompt of one ACP session, kept
-// alive for the conversation, and what the agent says back is put in the
-// character's chat in their name. The protocol is the SDK's
+// A turn is a prompt of one ACP session, kept alive for the conversation;
+// the agent may act on the board with tools (the mywant-guiex `i` commands),
+// asking leave first (RequestPermission). The protocol is the SDK's
 // (coder/acp-go-sdk); this only carries the words between it and the want.
 func init() {
 	RegisterWithInit(func() {
-		registerAcpMind("mind_claude_code", "Claude Code (its ACP adapter): answers as the character, asking leave before it changes or runs anything",
-			"npx -y @agentclientprotocol/claude-agent-acp")
+		RegisterMind("mind_claude_code", "Claude Code (its ACP adapter): answers as the character, asking leave before it changes or runs anything",
+			"acp", acpMind{command: "npx -y @agentclientprotocol/claude-agent-acp"})
 	})
 }
 
-// acpMindState is what an ACP mind reads and writes of its mouth.
-var acpMindState = []StateAccessField{
-	{Name: "cc_messages", Type: "array"},
-	{Name: "cc_latest_message", Type: "object"},
-	{Name: "cc_message_count", Type: "int"},
-	{Name: "cc_activity", Type: "array"},
-	{Name: "mind_status", Type: "string"},
-	{Name: "mind_doing", Type: "string"},
-	{Name: "mind_waiting", Type: "object"},
-	{Name: "mind_decision", Type: "string"},
-	{Name: "mind_answered", Type: "int"},
-	{Name: "last_error", Type: "string"},
-}
-
-// registerAcpMind: a mind that is the ACP agent `command` starts — unless the
+// acpMind is an ACP agent as a mind: the command that starts it, unless the
 // character says another (its mind's params: command, cwd, mode).
-func registerAcpMind(name, description, command string) {
-	acpCommands.Store(name, command)
-	RegisterMonitorAgentType(name, []Capability{{
-		Name:        name,
-		Gives:       []string{name},
-		Description: description,
-		StateAccess: acpMindState,
-		Labels:      map[string]string{"mind": "acp"},
-	}}, func(ctx context.Context, want *Want) (bool, error) {
-		acpEndWith(ctx, want.Metadata.ID)
-		acpMindStep(want, command)
-		return false, nil
-	})
+type acpMind struct{ command string }
+
+func (m acpMind) Turn(mouth *Want, self string, t MindTurn) string {
+	command, cwd, mode := acpMindParams(self, m.command)
+	return acpTurn(mouth, command, cwd, mode, self, t.Text)
 }
 
-// Statuses its mouth's mind_status holds.
-const (
-	ws_idle     = "idle"
-	ws_thinking = "thinking"
-	ws_waiting  = "waiting"
-	ws_failed   = "failed"
-)
-
-// acpCommands: each ACP mind's default command, by its agent's name — for a
-// turn not started by a message (MindNudge).
-var acpCommands sync.Map
-
-// MindQuiet is the answer a mind gives when it has nothing to say to a turn
-// it was not asked (MindNudge): not put in its chat.
-const MindQuiet = "なし"
-
-// MindReply gives a character's mind a turn nobody asked for, on text, and
-// gives back what it answered (MindQuiet too) — not said in its chat: the
-// caller (an offer, server/offer_model.go) reads it. False when the mind is busy, has none
-// that is an ACP agent, or does not answer within wait.
-func MindReply(mouth *Want, self, text string, wait time.Duration) (string, bool) {
-	c, ok := GetCharacter(self)
-	if !ok || c.Mind == nil || mouth == nil {
-		return "", false
-	}
-	def, ok := acpCommands.Load(c.Mind.Agent)
-	if !ok || acpBusy(mouth.Metadata.ID) {
-		return "", false
-	}
-	command, cwd, mode := acpMindParams(self, def.(string))
-	acpSetBusy(mouth.Metadata.ID, true)
-	got := make(chan string, 1)
-	go func() {
-		defer acpSetBusy(mouth.Metadata.ID, false)
-		got <- acpTurnTo(mouth, command, cwd, mode, self, text, nil)
-	}()
-	select {
-	case a := <-got:
-		return a, a != ""
-	case <-time.After(wait):
-		return "", false
-	}
-}
-
-// acpSeen: the mouths this process has looked at — a turn their state says is
-// going on, from before a restart, is not going on any more.
-var acpSeen sync.Map
+func (acpMind) EndWith(ctx context.Context, mouthID string) { acpEndWith(ctx, mouthID) }
 
 // acpWatched: the agent run (its context) each mouth's session lives as long as.
 var acpWatched sync.Map
@@ -127,55 +57,6 @@ func acpEndWith(ctx context.Context, wantID string) {
 			acpWatched.Delete(wantID)
 			acpDrop(wantID)
 		}
-	}()
-}
-
-// acpMindStep hands the newest message said to the character to the agent,
-// once — its answer comes back on its own (acpTurn), one turn at a time.
-func acpMindStep(want *Want, defaultCommand string) {
-	if _, seen := acpSeen.LoadOrStore(want.Metadata.ID, true); !seen {
-		if s := GetCurrent(want, "mind_status", ws_idle); s == ws_thinking || s == ws_waiting {
-			StoreStateMulti(want, map[string]any{"mind_status": ws_idle, "mind_waiting": nil})
-		}
-	}
-	count := GetCurrent(want, "cc_message_count", 0)
-	done := GetCurrent(want, "mind_answered", 0)
-	if count <= done || acpBusy(want.Metadata.ID) {
-		return
-	}
-	want.SetCurrent("mind_answered", count)
-	latest := GetCurrent(want, "cc_latest_message", map[string]any{})
-	text, _ := latest["text"].(string)
-	sender, _ := latest["sender"].(string)
-	self := want.GetStringParam("character_id", "")
-	channel, _ := latest["channel_id"].(string)
-	// Its own words (the agent's answer, said in its character's name) are
-	// never handed back to it: answering itself, it talked on for ever.
-	if strings.TrimSpace(text) == "" || channel == acpChannel || sender == acpSender || (self != "" && sender == self) {
-		return
-	}
-	if ctx, _ := latest["context"].(string); ctx != "" {
-		text += "\n\n" + ctx
-	}
-	// Who said it, when a character did: the one to go back to and answer.
-	if who, _ := latest["character"].(string); who != "" && who != self {
-		name := who
-		if c, ok := GetCharacter(who); ok && c.Name != "" {
-			name = c.Name
-		}
-		text = fmt.Sprintf("%s（%s）から: %s", name, who, text)
-	}
-	acpStart(want, defaultCommand, self, text)
-}
-
-// acpStart runs one turn of the character's mind on text, in the background,
-// its answer said in the chat.
-func acpStart(want *Want, defaultCommand, self, text string) {
-	command, cwd, mode := acpMindParams(self, defaultCommand)
-	acpSetBusy(want.Metadata.ID, true)
-	go func() {
-		defer acpSetBusy(want.Metadata.ID, false)
-		acpTurn(want, command, cwd, mode, self, text)
 	}()
 }
 
@@ -224,24 +105,7 @@ type acpSession struct {
 var (
 	acpMu       sync.Mutex
 	acpSessions = map[string]*acpSession{}
-	acpRunning  = map[string]bool{}
 )
-
-func acpBusy(wantID string) bool {
-	acpMu.Lock()
-	defer acpMu.Unlock()
-	return acpRunning[wantID]
-}
-
-func acpSetBusy(wantID string, on bool) {
-	acpMu.Lock()
-	defer acpMu.Unlock()
-	if on {
-		acpRunning[wantID] = true
-	} else {
-		delete(acpRunning, wantID)
-	}
-}
 
 // acpSessionFor is the mind's live session, started (the agent, its
 // initialize, a new session in cwd) when there is none or it was started
@@ -322,7 +186,7 @@ func acpSessionFor(want *Want, command, cwd, mode, self string) (*acpSession, er
 // DELETE /wants/{id}/chat/session). Not while it is in a turn — the session
 // is in use. Whether there was one to forget.
 func ClearMindSession(wantID string) (bool, error) {
-	if acpBusy(wantID) {
+	if mindBusy(wantID) {
 		return false, fmt.Errorf("the mind is in the middle of a turn; stop it first")
 	}
 	acpMu.Lock()
@@ -342,17 +206,11 @@ func acpDrop(wantID string) {
 	}
 }
 
-// acpTurn: one message to the agent and its answer back in the chat.
-func acpTurn(want *Want, command, cwd, mode, self, text string) {
-	acpTurnTo(want, command, cwd, mode, self, text, func(answer string) { acpSay(want, self, answer) })
-}
-
-// acpTurnTo: one turn, its answer handed to say (nil: only given back).
-func acpTurnTo(want *Want, command, cwd, mode, self, text string, say func(string)) string {
-	StoreStateMulti(want, map[string]any{"mind_status": ws_thinking, "mind_doing": "", "last_error": ""})
+// acpTurn: one prompt of the session, its answer given back.
+func acpTurn(want *Want, command, cwd, mode, self, text string) string {
 	s, err := acpSessionFor(want, command, cwd, mode, self)
 	if err != nil {
-		acpFail(want, err)
+		mindFail(want, err)
 		return ""
 	}
 	if !s.told {
@@ -364,16 +222,10 @@ func acpTurnTo(want *Want, command, cwd, mode, self, text string, say func(strin
 	defer cancel()
 	if _, err := s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: []acp.ContentBlock{acp.TextBlock(text)}}); err != nil {
 		acpDrop(want.Metadata.ID)
-		acpFail(want, fmt.Errorf("prompt: %w", err))
+		mindFail(want, fmt.Errorf("prompt: %w", err))
 		return ""
 	}
-	answer := strings.TrimSpace(s.client.answer())
-	// MindQuiet: nothing said — but given back as it is, read by the caller.
-	if answer != "" && answer != MindQuiet && say != nil {
-		say(answer)
-	}
-	StoreStateMulti(want, map[string]any{"mind_status": ws_idle, "mind_doing": ""})
-	return answer
+	return strings.TrimSpace(s.client.answer())
 }
 
 // acpPreamble tells a session who it is on the board and how it moves there:
@@ -395,43 +247,6 @@ func acpPreamble(self string) string {
 		"board_point はロボットを歩かせる道具なので、自分が行くのには使わないでください。"+
 		"「あなたは…。…に勧めるか決めます。」で始まるメッセージは、人ではなく盤面からの問いです。書いてある「答え方」のとおりに答えるだけにして、何も実行しないでください（勧めた言葉は盤面が言い、はいなら盤面がします）。"+
 		"返事は短く。", name, self)
-}
-
-func acpFail(want *Want, err error) {
-	want.StoreLog("[MIND] %v", err)
-	StoreStateMulti(want, map[string]any{"mind_status": ws_failed, "mind_doing": "", "last_error": err.Error(), "mind_waiting": nil})
-}
-
-// What the agent's own answers carry, so they are known as its own.
-const (
-	acpChannel = "acp"
-	acpSender  = "acp"
-)
-
-// acpSay puts the agent's answer in the chat in the character's name — and
-// counts it answered, so it is not handed back to the agent.
-func acpSay(want *Want, self, text string) {
-	sender := self
-	if sender == "" {
-		sender = acpSender
-	}
-	msg := map[string]any{
-		"sender":     sender,
-		"text":       text,
-		"timestamp":  time.Now().Format(time.RFC3339),
-		"channel_id": acpChannel,
-		"own":        true,
-	}
-	AddChatMessage(want, msg)
-	// Said in the room as every character's words are: the bubble over their
-	// head and the line in the column (the server's speech record).
-	CharacterSpeaks(self, text, "agent")
-	count := GetState(want, "cc_message_count", 0) + 1
-	StoreStateMulti(want, map[string]any{
-		"cc_latest_message": msg,
-		"cc_message_count":  count,
-		"mind_answered":     count,
-	})
 }
 
 // ── the client side the agent talks to ───────────────────────────────────────

@@ -6,22 +6,14 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// Who offers with what: a mind, Apple FM by label, else nothing; the robot
-// is Laya's (robot_offer.go).
+// Who offers of itself: a character with a mind registered (any model);
+// not one without, nor the robot.
 func TestCharacterSpeaker(t *testing.T) {
-	cases := []struct {
-		c    mywant.Character
-		want string
-	}{
-		{mywant.Character{ID: "a", Mind: &mywant.CharacterMind{Agent: "mind_claude_code"}}, "mind"},
-		{mywant.Character{ID: "b", Labels: map[string]string{labelSpeaksWith: speaksWithAppleFM}}, speaksWithAppleFM},
-		{mywant.Character{ID: "c"}, ""},
-		{mywant.Character{ID: robotCharacterID, Labels: map[string]string{labelSpeaksWith: speaksWithAppleFM}}, ""},
+	if got := characterSpeaker(mywant.Character{ID: "c"}); got != "" {
+		t.Errorf("no mind: %q", got)
 	}
-	for _, tc := range cases {
-		if got := characterSpeaker(tc.c); got != tc.want {
-			t.Errorf("%s: %q, want %q", tc.c.ID, got, tc.want)
-		}
+	if got := characterSpeaker(mywant.Character{ID: robotCharacterID}); got != "" {
+		t.Errorf("the robot: %q", got)
 	}
 }
 

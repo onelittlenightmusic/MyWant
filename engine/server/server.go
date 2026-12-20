@@ -549,6 +549,12 @@ func (s *Server) Start() error {
 	// A character offering what it can, in its own model's words, to a person
 	// who stays beside it (character_offer.go) — not in a conversation.
 	go s.watchCharacterOffers()
+	// A mind on Apple FM asks it as everything here does: a device's
+	// model, else this Mac's (types/agent_mind_plain.go).
+	types.MindGenerate = func(ctx context.Context, prompt string) (string, error) {
+		text, _, err := generateText(ctx, prompt, false, 45*time.Second)
+		return text, err
+	}
 
 	// Wire in-process rule registration so want agents can register without HTTP
 	wireRuleGlobals()

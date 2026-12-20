@@ -7,8 +7,8 @@ package server
 // with the wants — what they go on to next, ask often now, asked again — and
 // what the character heard and is asked to do; and only what the wants let
 // it (gateOffers). Which, and in what words, is its model's, through the one
-// interface every offer has (offer_model.go): its mind (an ACP agent such as
-// Claude Code), or Apple FM for a character labelled speaks-with: apple-fm.
+// interface every offer has (offer_model.go): its mind, whatever model it is
+// (an ACP agent such as Claude Code, Apple FM, an Ollama model: types/mind.go).
 //
 // A person beside the character for characterOfferAfter (trigger beside) is
 // offered one, once a meeting — said over it with はい / いいえ in its chat
@@ -39,9 +39,8 @@ import (
 )
 
 const (
-	// labelSpeaksWith names the model a character without a mind speaks
-	// with; speaksWithAppleFM is Apple FM (fmtool, or a device's).
-	labelSpeaksWith   = "speaks-with"
+	// speaksWithAppleFM: Apple FM (fmtool, or a device's), the model the
+	// robot and a want offer with.
 	speaksWithAppleFM = "apple-fm"
 	// characterOfferAfter: a person beside a character this long is offered
 	// something; characterOfferNear, in cells, is beside.
@@ -59,19 +58,14 @@ const (
 	cursorLive = 2 * time.Minute
 )
 
-// characterSpeaker is the model a character offers with: "mind" (an ACP
-// agent), "apple-fm", or "" (none — it offers nothing of itself).
+// characterSpeaker: whether a character offers of itself — "mind" when it
+// has one (any model: types/mind.go), else "". The robot offers through its
+// own triggers (robot_offer.go).
 func characterSpeaker(c mywant.Character) string {
-	if c.ID == robotCharacterID {
+	if c.ID == robotCharacterID || !types.HasMind(c.ID) {
 		return ""
 	}
-	if c.Mind != nil {
-		return "mind"
-	}
-	if c.Labels[labelSpeaksWith] == speaksWithAppleFM {
-		return speaksWithAppleFM
-	}
-	return ""
+	return "mind"
 }
 
 // getCharacterOffers handles GET /api/v1/characters/{id}/offers.
