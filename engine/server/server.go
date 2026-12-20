@@ -94,6 +94,13 @@ type Server struct {
 
 // New creates a new MyWant server
 func New(config Config) *Server {
+	// A backup put back (POST /api/v1/backup/restore) is taken in before
+	// anything reads ~/.mywant.
+	if n, err := mywant.ApplyPendingRestore(mywant.MyWantHomeDir()); err != nil {
+		log.Printf("[backup] putting the backup back stopped: %v", err)
+	} else if n > 0 {
+		log.Printf("[backup] put back %d files from a backup (what they replaced: *.before-restore)", n)
+	}
 	openImportanceStore() // importance.go
 	// Initialise OpenTelemetry (best-effort; non-fatal on failure)
 	otelShutdown, err := mywant.InitOTEL(context.Background(), config.OTELEndpoint)
@@ -588,6 +595,11 @@ func (s *Server) Start() error {
 	wantContexts.onLeave = greeter.enqueue
 	wantContexts.mu.Unlock()
 	greeter.start()
+	// A backup reads the files: what is held in memory written out first.
+	mywant.BeforeBackup = func() {
+		_ = story.flush()
+		_ = wantContexts.flush()
+	}
 	wantSuggests = newWantSuggester(s, wantContexts)
 
 	// The robot acting on events, not only when spoken to (off unless asked).

@@ -88,6 +88,7 @@ func main() {
 	rootCmd.AddCommand(commands.CustomCmd)
 
 	rootCmd.AddCommand(commands.WorldCmd)
+	rootCmd.AddCommand(commands.BackupCmd)
 
 	rootCmd.AddCommand(commands.VersionCmd)
 	rootCmd.AddCommand(commands.CommandsCmd)

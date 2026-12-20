@@ -71,6 +71,7 @@ make release                                        # Build CLI only
 # Things (the values you have named) / worlds / global state
 ./bin/mywant things list|get|add|remove|events|stats|labels|label|groups
 ./bin/mywant world list|open|save|export|import        # named snapshots of all wants
+./bin/mywant backup create [-o f.zip] | manifest | restore f.zip [--dry-run]   # the server's backup (GET /api/v1/backup, core/backup.go): what ~/.mywant could not make again, as a zip — secrets emptied, customs listed (customs.txt), thing-art by hash only; put back on the next start. The Google backup want only sends it
 ./bin/mywant state global get|set|delete|clear         # moved here from `thing`
 
 # Robot plans / acts (want-spec Plan / Act; kept in ~/.mywant/plans, acts)

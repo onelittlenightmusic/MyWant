@@ -3,11 +3,11 @@ wantType:
     name: backup to google
     title: Backup to Google
     description: |
-      Every 10 minutes, dumps the identity and current state of every deployed
-      want to a single JSON file on Google Drive, overwriting it in place —
-      with what the server keeps for good and could not make again (kept):
-      each want's bond with each character (want-contexts), each character's
-      days (story digests) and what they remember (memory.json).
+      Every 10 minutes, sends the server's backup (GET /api/v1/backup: what
+      ~/.mywant holds that could not be made again, as a zip — core/backup.go)
+      to Google Drive when it has changed: a zip a day (<name>-YYYY-MM-DD.zip),
+      the last 7 days kept; and the pictures of things, one at a time, when
+      added or changed (a folder <name>-thing-art).
 
       Auth is the same OAuth flow the other Google types use: set
       google_client_id / google_client_secret, then send the browser to
@@ -185,11 +185,39 @@ wantType:
       initialValue: ''
 
     - name: backup_bytes
-      description: Size of the last backup in bytes
+      description: Size of the last backup zip sent, in bytes
       type: integer
       persistent: true
       label: current
       initialValue: 0
+
+    - name: backup_content_hash
+      description: The content hash of the last backup sent (its manifest's) — the same, nothing is sent
+      type: string
+      persistent: true
+      label: internal
+      initialValue: ''
+
+    - name: backup_day_files
+      description: The Drive file of each day's backup zip, by date (kept 7 days)
+      type: object
+      persistent: true
+      label: internal
+      initialValue: {}
+
+    - name: thing_art_folder_id
+      description: The Drive folder the pictures of things are sent to
+      type: string
+      persistent: true
+      label: internal
+      initialValue: ''
+
+    - name: thing_art_files
+      description: Each picture of a thing sent, by its path — its hash and Drive file (sent again only when changed)
+      type: object
+      persistent: true
+      label: internal
+      initialValue: {}
 
     - name: backup_status
       description: waiting_auth | done | failed

@@ -609,6 +609,11 @@ func (s *Server) setupRoutes() {
 	api.HandleFunc("/robot/suggestions", s.handleRobotSuggestions).Methods("GET")
 	// What wants offer whoever stays on them, still open (want_suggest.go).
 	api.HandleFunc("/suggestions", s.listWantSuggestions).Methods("GET")
+	// The server's backup (handlers_backup.go, core/backup.go).
+	api.HandleFunc("/backup", s.getBackup).Methods("GET")
+	api.HandleFunc("/backup/manifest", s.getBackupManifest).Methods("GET")
+	api.HandleFunc("/backup/thing-art/{path:.+}", s.getBackupThingArt).Methods("GET")
+	api.HandleFunc("/backup/restore", s.postBackupRestore).Methods("POST")
 	api.HandleFunc("/robot/suggestions/{id}", s.handleRobotSuggestionTake).Methods("POST")
 	// The robot's conversation, one record for every client — robot_chat.go.
 	api.HandleFunc("/robot/chat", s.handleRobotChat).Methods("GET")

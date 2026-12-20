@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
 	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -117,43 +117,128 @@ func executeBackupToGoogle(ctx context.Context, want *Want) error {
 		return backupGoogleFail(want, "token refresh", err)
 	}
 
-	payload, err := buildBackupSnapshot(want)
-	if err != nil {
-		return backupGoogleFail(want, "snapshot", err)
-	}
+	// The server's backup (core/backup.go): sent when its content changed,
+	// a zip a day, kept backupKeepDays; the pictures of things one at a time,
+	// when added or changed.
+	return backupToDrive(ctx, want, accessToken)
+}
 
-	fileID := GetCurrent(want, "drive_file_id", "")
-	// Default the name per server, so several mywant servers backing up to the
-	// same Drive do not all land on "mywant-backup.json". An explicit
-	// drive_file_name param still wins outright.
-	prevName := GetCurrent(want, "drive_file_name", "")
+// backupKeepDays: how many days' zips are kept on Drive.
+const backupKeepDays = 7
+
+func backupToDrive(ctx context.Context, want *Want, accessToken string) error {
+	home := MyWantHomeDir()
+	host, _ := os.Hostname()
+	m, _, err := BuildBackupManifest(home, host)
+	if err != nil {
+		return backupGoogleFail(want, "backup", err)
+	}
 	fileName := firstNonEmpty(GetCurrent(want, "drive_file_name", ""), defaultBackupFileName())
-	folderID := GetCurrent(want, "drive_folder_id", "")
-
-	newID, err := driveUpsertJSON(ctx, accessToken, fileID, fileName, folderID, payload)
-	if err != nil {
-		return backupGoogleFail(want, "drive upload", err)
-	}
-	if newID != fileID {
-		want.SetCurrent("drive_file_id", newID)
-	}
-	// If an existing file was uploaded to by id, its name on Drive is whatever
-	// it was created as — rename it when the resolved name has changed (a fresh
-	// per-server default, or the user editing MYWANT_SERVER_ID).
-	if fileID != "" && newID == fileID && prevName != "" && prevName != fileName {
-		if e := driveRenameFile(ctx, accessToken, fileID, fileName); e != nil {
-			want.StoreLog("[BACKUP-GOOGLE] rename to %q: %v", fileName, e)
-		}
-	}
-	if prevName != fileName {
+	if GetCurrent(want, "drive_file_name", "") != fileName {
 		want.SetCurrent("drive_file_name", fileName)
 	}
-	want.SetCurrent("last_backup_at", time.Now().Format(time.RFC3339))
-	want.SetCurrent("backup_bytes", len(payload))
+	base := strings.TrimSuffix(fileName, ".json")
+	folderID := GetCurrent(want, "drive_folder_id", "")
+	now := time.Now()
+	day := now.Format("2006-01-02")
+	days := map[string]any{}
+	for k, v := range GetCurrent(want, "backup_day_files", map[string]any{}) {
+		days[k] = v
+	}
+
+	sent := 0
+	if m.ContentHash != GetCurrent(want, "backup_content_hash", "") || days[day] == nil {
+		var buf bytes.Buffer
+		if _, err := BuildBackup(home, host, &buf); err != nil {
+			return backupGoogleFail(want, "backup", err)
+		}
+		prev, _ := days[day].(string)
+		id, err := driveUpsert(ctx, accessToken, prev, base+"-"+day+".zip", folderID, buf.Bytes(), "application/zip")
+		if err != nil {
+			return backupGoogleFail(want, "drive upload", err)
+		}
+		days[day] = id
+		sent = buf.Len()
+		want.SetCurrent("backup_content_hash", m.ContentHash)
+		want.SetCurrent("backup_bytes", sent)
+		// The days past keeping, let go.
+		cutoff := now.AddDate(0, 0, -backupKeepDays).Format("2006-01-02")
+		for d, v := range days {
+			if d <= cutoff {
+				if id, _ := v.(string); id != "" {
+					if err := driveDelete(ctx, accessToken, id); err != nil {
+						want.StoreLog("[BACKUP-GOOGLE] could not delete %s's backup: %v", d, err)
+					}
+				}
+				delete(days, d)
+			}
+		}
+		want.SetCurrent("backup_day_files", days)
+	}
+
+	art, err := backupThingArtToDrive(ctx, want, accessToken, home, base, folderID, m.ThingArt)
+	if err != nil {
+		return backupGoogleFail(want, "thing art upload", err)
+	}
+	want.SetCurrent("last_backup_at", now.Format(time.RFC3339))
 	want.SetCurrent("error", "")
 	want.SetCurrent("backup_status", "done")
-	want.StoreLog("[BACKUP-GOOGLE] wrote %d bytes to Drive file %s", len(payload), newID)
+	if sent == 0 && art == 0 {
+		want.StoreLog("[BACKUP-GOOGLE] nothing changed since the last backup")
+	} else {
+		want.StoreLog("[BACKUP-GOOGLE] sent %s-%s.zip (%d bytes) and %d pictures of things", base, day, sent, art)
+	}
 	return nil
+}
+
+// backupThingArtToDrive sends the pictures of things added or changed since
+// they were last sent (by their hashes) to a folder of their own; how many.
+func backupThingArtToDrive(ctx context.Context, want *Want, accessToken, home, base, folderID string, art []BackupEntry) (int, error) {
+	sentArt := map[string]any{}
+	for k, v := range GetCurrent(want, "thing_art_files", map[string]any{}) {
+		sentArt[k] = v
+	}
+	var todo []BackupEntry
+	for _, e := range art {
+		was, _ := sentArt[e.Path].(map[string]any)
+		if was == nil || was["sha256"] != e.SHA256 {
+			todo = append(todo, e)
+		}
+	}
+	if len(todo) == 0 {
+		return 0, nil
+	}
+	folder := GetCurrent(want, "thing_art_folder_id", "")
+	if folder == "" {
+		id, err := driveCreateFolder(ctx, accessToken, base+"-thing-art", folderID)
+		if err != nil {
+			return 0, err
+		}
+		folder = id
+		want.SetCurrent("thing_art_folder_id", folder)
+	}
+	n := 0
+	for _, e := range todo {
+		data, err := os.ReadFile(filepath.Join(home, BackupThingArtDir, filepath.FromSlash(e.Path)))
+		if err != nil {
+			continue
+		}
+		was, _ := sentArt[e.Path].(map[string]any)
+		prev, _ := was["id"].(string)
+		kind := mime.TypeByExtension(filepath.Ext(e.Path))
+		if kind == "" {
+			kind = "application/octet-stream"
+		}
+		id, err := driveUpsert(ctx, accessToken, prev, strings.ReplaceAll(e.Path, "/", "_"), folder, data, kind)
+		if err != nil {
+			want.SetCurrent("thing_art_files", sentArt) // what was sent stays sent
+			return n, err
+		}
+		sentArt[e.Path] = map[string]any{"sha256": e.SHA256, "id": id}
+		n++
+	}
+	want.SetCurrent("thing_art_files", sentArt)
+	return n, nil
 }
 
 func backupGoogleFail(want *Want, stage string, err error) error {
@@ -166,133 +251,6 @@ func backupGoogleFail(want *Want, stage string, err error) error {
 	// Swallowed: a failed run should not wedge the want. The next `when` tick
 	// tries again, and `error` / `backup_status` say what happened.
 	return nil
-}
-
-type backupWantDump struct {
-	ID     string            `json:"id"`
-	Name   string            `json:"name"`
-	Type   string            `json:"type"`
-	Status string            `json:"status"`
-	Labels map[string]string `json:"labels,omitempty"`
-	State  map[string]any    `json:"state"`
-}
-
-// buildBackupSnapshot renders every deployed want's identity and current state
-// as one JSON document.
-func buildBackupSnapshot(self *Want) ([]byte, error) {
-	cb := GetGlobalChainBuilder()
-	if cb == nil {
-		return nil, fmt.Errorf("chain builder not available")
-	}
-	states := cb.GetAllWantStates()
-	dumps := make([]backupWantDump, 0, len(states))
-	for _, w := range states {
-		if w == nil {
-			continue
-		}
-		dumps = append(dumps, backupWantDump{
-			ID:     w.Metadata.ID,
-			Name:   w.Metadata.Name,
-			Type:   w.Metadata.Type,
-			Status: string(w.GetStatus()),
-			Labels: w.Metadata.Labels,
-			State:  redactSecrets(w.GetAllStateDeep()),
-		})
-	}
-	// Stable order so a diff between two backups reads cleanly.
-	sort.Slice(dumps, func(i, j int) bool {
-		if dumps[i].Name != dumps[j].Name {
-			return dumps[i].Name < dumps[j].Name
-		}
-		return dumps[i].ID < dumps[j].ID
-	})
-	doc := map[string]any{
-		"generated_at": time.Now().Format(time.RFC3339),
-		"generated_by": self.Metadata.Name,
-		"want_count":   len(dumps),
-		"wants":        dumps,
-		"kept":         backupKept(MyWantHomeDir()),
-	}
-	return json.MarshalIndent(doc, "", "  ")
-}
-
-// backupKept is what the server keeps for good besides the wants' state, and
-// could not make again once lost — the stories it is counted from are let go
-// after 90 days:
-//
-//	want_contexts   each want's bond with each character (want-contexts/<want>.json)
-//	story_digests   each character's days, a digest each (stories/<character>/digest/<date>.yaml)
-//	memories        what each character remembers (stories/<character>/memory.json)
-//
-// Each file as it is (JSON as JSON, a digest as its text), by its name.
-func backupKept(home string) map[string]any {
-	contexts := map[string]json.RawMessage{}
-	files, _ := filepath.Glob(filepath.Join(home, "want-contexts", "*.json"))
-	for _, f := range files {
-		if data, err := os.ReadFile(f); err == nil && json.Valid(data) {
-			contexts[strings.TrimSuffix(filepath.Base(f), ".json")] = data
-		}
-	}
-	digests := map[string]map[string]string{}
-	memories := map[string]json.RawMessage{}
-	chars, _ := os.ReadDir(filepath.Join(home, "stories"))
-	for _, c := range chars {
-		if !c.IsDir() {
-			continue
-		}
-		dir := filepath.Join(home, "stories", c.Name())
-		days, _ := filepath.Glob(filepath.Join(dir, "digest", "*.yaml"))
-		for _, d := range days {
-			if data, err := os.ReadFile(d); err == nil {
-				if digests[c.Name()] == nil {
-					digests[c.Name()] = map[string]string{}
-				}
-				digests[c.Name()][strings.TrimSuffix(filepath.Base(d), ".yaml")] = string(data)
-			}
-		}
-		if data, err := os.ReadFile(filepath.Join(dir, "memory.json")); err == nil && json.Valid(data) {
-			memories[c.Name()] = data
-		}
-	}
-	return map[string]any{"want_contexts": contexts, "story_digests": digests, "memories": memories}
-}
-
-// redactSecrets walks a state map and blanks any value whose key name looks
-// like a credential, so a backup never carries a token / password / secret out
-// to Drive — this agent's own refresh token included (it lives in a file, but
-// a stray copy in some other field should not leak either).
-func redactSecrets(v any) map[string]any {
-	m, ok := v.(map[string]any)
-	if !ok {
-		return nil
-	}
-	out := make(map[string]any, len(m))
-	for k, val := range m {
-		if isSecretKey(k) {
-			if s, _ := val.(string); s != "" {
-				out[k] = "***redacted***"
-			} else {
-				out[k] = val
-			}
-			continue
-		}
-		if sub, ok := val.(map[string]any); ok {
-			out[k] = redactSecrets(sub)
-		} else {
-			out[k] = val
-		}
-	}
-	return out
-}
-
-func isSecretKey(k string) bool {
-	k = strings.ToLower(k)
-	for _, needle := range []string{"secret", "token", "password", "passwd", "api_key", "apikey", "client_secret", "refresh", "private_key", "credential"} {
-		if strings.Contains(k, needle) {
-			return true
-		}
-	}
-	return false
 }
 
 // ── Google OAuth ────────────────────────────────────────────────────────────
@@ -369,6 +327,12 @@ func googlePostToken(ctx context.Context, form url.Values) (*googleTokenResp, er
 // PATCH). With no fileID it creates one (multipart: metadata + media) and
 // returns the new id.
 func driveUpsertJSON(ctx context.Context, accessToken, fileID, fileName, folderID string, body []byte) (string, error) {
+	return driveUpsert(ctx, accessToken, fileID, fileName, folderID, body, "application/json")
+}
+
+// driveUpsert writes body (of kind contentType) to the Drive file fileID, or
+// a new one named fileName in folderID; the file's id.
+func driveUpsert(ctx context.Context, accessToken, fileID, fileName, folderID string, body []byte, contentType string) (string, error) {
 	if fileID != "" {
 		u := fmt.Sprintf("%s/%s?uploadType=media", driveUploadURL, url.PathEscape(fileID))
 		req, err := http.NewRequestWithContext(ctx, http.MethodPatch, u, bytes.NewReader(body))
@@ -376,7 +340,7 @@ func driveUpsertJSON(ctx context.Context, accessToken, fileID, fileName, folderI
 			return "", err
 		}
 		req.Header.Set("Authorization", "Bearer "+accessToken)
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 		id, err := driveDo(req, fileID)
 		if err == nil {
 			return id, nil
@@ -391,7 +355,7 @@ func driveUpsertJSON(ctx context.Context, accessToken, fileID, fileName, folderI
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 
-	meta := map[string]any{"name": fileName, "mimeType": "application/json"}
+	meta := map[string]any{"name": fileName, "mimeType": contentType}
 	if folderID != "" {
 		meta["parents"] = []string{folderID}
 	}
@@ -402,7 +366,7 @@ func driveUpsertJSON(ctx context.Context, accessToken, fileID, fileName, folderI
 	pw.Write(metaJSON)
 
 	mh2 := make(textproto.MIMEHeader)
-	mh2.Set("Content-Type", "application/json")
+	mh2.Set("Content-Type", contentType)
 	pw2, _ := mw.CreatePart(mh2)
 	pw2.Write(body)
 	mw.Close()
@@ -414,6 +378,43 @@ func driveUpsertJSON(ctx context.Context, accessToken, fileID, fileName, folderI
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Content-Type", "multipart/related; boundary="+mw.Boundary())
+	return driveDo(req, "")
+}
+
+// driveDelete deletes a Drive file (one this app made: drive.file).
+func driveDelete(ctx context.Context, accessToken, fileID string) error {
+	u := fmt.Sprintf("%s/%s", driveFilesURL, url.PathEscape(fileID))
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, u, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 && resp.StatusCode != http.StatusNotFound {
+		b, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("drive delete: HTTP %d: %s", resp.StatusCode, truncate(string(b), 200))
+	}
+	return nil
+}
+
+// driveCreateFolder makes a Drive folder named name in parent (My Drive's
+// root when empty); its id.
+func driveCreateFolder(ctx context.Context, accessToken, name, parent string) (string, error) {
+	meta := map[string]any{"name": name, "mimeType": "application/vnd.google-apps.folder"}
+	if parent != "" {
+		meta["parents"] = []string{parent}
+	}
+	body, _ := json.Marshal(meta)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, driveFilesURL+"?fields=id", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	req.Header.Set("Content-Type", "application/json")
 	return driveDo(req, "")
 }
 
