@@ -26,7 +26,7 @@ wantType:
   voice:
     locale: ja
     lines:
-      - ここで寝るとお休みモードになるよ
+      - おやすみ、通知はなくなるよ
 
   parameters:
     - name: _dummy
