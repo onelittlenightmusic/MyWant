@@ -4,7 +4,10 @@ wantType:
     title: Backup to Google
     description: |
       Every 10 minutes, dumps the identity and current state of every deployed
-      want to a single JSON file on Google Drive, overwriting it in place.
+      want to a single JSON file on Google Drive, overwriting it in place —
+      with what the server keeps for good and could not make again (kept):
+      each want's bond with each character (want-contexts), each character's
+      days (story digests) and what they remember (memory.json).
 
       Auth is the same OAuth flow the other Google types use: set
       google_client_id / google_client_secret, then send the browser to

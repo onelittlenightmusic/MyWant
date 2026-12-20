@@ -11,6 +11,7 @@ import (
 	"net/textproto"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -210,8 +211,50 @@ func buildBackupSnapshot(self *Want) ([]byte, error) {
 		"generated_by": self.Metadata.Name,
 		"want_count":   len(dumps),
 		"wants":        dumps,
+		"kept":         backupKept(MyWantHomeDir()),
 	}
 	return json.MarshalIndent(doc, "", "  ")
+}
+
+// backupKept is what the server keeps for good besides the wants' state, and
+// could not make again once lost — the stories it is counted from are let go
+// after 90 days:
+//
+//	want_contexts   each want's bond with each character (want-contexts/<want>.json)
+//	story_digests   each character's days, a digest each (stories/<character>/digest/<date>.yaml)
+//	memories        what each character remembers (stories/<character>/memory.json)
+//
+// Each file as it is (JSON as JSON, a digest as its text), by its name.
+func backupKept(home string) map[string]any {
+	contexts := map[string]json.RawMessage{}
+	files, _ := filepath.Glob(filepath.Join(home, "want-contexts", "*.json"))
+	for _, f := range files {
+		if data, err := os.ReadFile(f); err == nil && json.Valid(data) {
+			contexts[strings.TrimSuffix(filepath.Base(f), ".json")] = data
+		}
+	}
+	digests := map[string]map[string]string{}
+	memories := map[string]json.RawMessage{}
+	chars, _ := os.ReadDir(filepath.Join(home, "stories"))
+	for _, c := range chars {
+		if !c.IsDir() {
+			continue
+		}
+		dir := filepath.Join(home, "stories", c.Name())
+		days, _ := filepath.Glob(filepath.Join(dir, "digest", "*.yaml"))
+		for _, d := range days {
+			if data, err := os.ReadFile(d); err == nil {
+				if digests[c.Name()] == nil {
+					digests[c.Name()] = map[string]string{}
+				}
+				digests[c.Name()][strings.TrimSuffix(filepath.Base(d), ".yaml")] = string(data)
+			}
+		}
+		if data, err := os.ReadFile(filepath.Join(dir, "memory.json")); err == nil && json.Valid(data) {
+			memories[c.Name()] = data
+		}
+	}
+	return map[string]any{"want_contexts": contexts, "story_digests": digests, "memories": memories}
 }
 
 // redactSecrets walks a state map and blanks any value whose key name looks
