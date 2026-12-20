@@ -617,6 +617,11 @@ func openOf(ans mywant.ResultHistoryEntry, names *ws.SuggestOpen) *suggestOpen {
 }
 
 // currentAnswer is the want's answer as it is now.
+//
+// When none is current — its answer now is empty, as Gmail's list with
+// nothing unread, and is not kept as an answer — it is the want's state as it
+// is now, not the last answer kept: that one is stale (48 unread offered to
+// be marked read with none left).
 func currentAnswer(w *mywant.Want) (mywant.ResultHistoryEntry, bool) {
 	entries := w.ResultHistoryEntries()
 	for i := len(entries) - 1; i >= 0; i-- {
@@ -624,10 +629,11 @@ func currentAnswer(w *mywant.Want) (mywant.ResultHistoryEntry, bool) {
 			return entries[i], true
 		}
 	}
-	if len(entries) > 0 {
-		return entries[len(entries)-1], true
+	state := w.GetAllState()
+	if len(state) == 0 {
+		return mywant.ResultHistoryEntry{}, false
 	}
-	return mywant.ResultHistoryEntry{}, false
+	return mywant.ResultHistoryEntry{Timestamp: time.Now(), Current: true, Fields: state}, true
 }
 
 // answeredAt is when the answer was found: when it was recorded. A route is
