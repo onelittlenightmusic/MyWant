@@ -59,11 +59,13 @@ type AnswerSpec = want_spec.AnswerSpec
 const (
 	AnswerWant    = "want"    // a want on the board (the robot is one)
 	AnswerOutside = "outside" // from off the board — a person or another agent alike
+	AnswerVisitor = "visitor" // whoever stays on it, offered it (want_suggest.go)
 )
 
 // AnswersOn says whether the want answers by its capability to who asks
-// (AnswerWant, AnswerOutside), as its spec.answer says — unset, the type's
-// own: every capability to the wants, none to the outside. One answered to
+// (AnswerWant, AnswerOutside, AnswerVisitor), as its spec.answer says —
+// unset, the type's own: every capability to the wants and the visitor,
+// none to the outside. One answered to
 // the outside is answered to the wants as well.
 func AnswersOn(w *Want, capability, audience string) bool {
 	if w == nil {
@@ -83,6 +85,10 @@ func AnswersOn(w *Want, capability, audience string) bool {
 			}
 		}
 		return false
+	}
+	if audience == AnswerVisitor {
+		// Unset: every one its type says when to offer.
+		return a == nil || a.Visitor == nil || in(a.Visitor)
 	}
 	outside := a != nil && in(a.Outside)
 	if audience == AnswerOutside {

@@ -1,0 +1,592 @@
+package server
+
+// want_suggest.go — what a want offers whoever stays on it.
+//
+// Stood on a while (suggestAfter), a want offers its visitor one thing it can
+// do, out of its answer as it is now: the first of its type's capabilities
+// whose suggest holds (want-spec's CapabilitySuggest — a field of the answer
+// that holds, a time in it passed or still to come) and that its
+// spec.answer.visitor allows. Which one, and the fact it is offered on, are
+// the type's and the answer's, never a model's judgement; a model (Apple FM,
+// generateText) only words the fact, made as they step on so it is ready
+// when the time comes, and its words say no number the fact does not hold.
+//
+// Said once, to their page only (SSE want_suggest {want, character, …}), as
+// the want's line with a button: never a notice. Taking it
+// (POST /wants/{id}/suggestions/{sid}/take) does the capability; opening the
+// want's card, changing it or asking about it within suggestReactWithin is
+// taking it up too. Then one more, suggestNextAfter on; else none more this
+// visit, and the bond keeps count: suggestQuietAfter times unanswered in a
+// row, the want offers that one nothing for a day, a week after more
+// (wantBondRules "suggest_quiet"). At most suggestPerHour, every want
+// together, to one character.
+//
+// Only what the engine can do for them is offered: a standard capability
+// with an action of the server's own (restart). A type says when to offer it
+// by naming it among its capabilities with suggest alone.
+//
+// One timer a visit, stopped when they step off: nothing looks round the
+// board on a clock.
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net/http"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	mywant "mywant/engine/core"
+
+	"github.com/gorilla/mux"
+	ws "github.com/onelittlenightmusic/want-spec"
+)
+
+// When (vars: a test's own).
+var (
+	suggestAfter       = 8 * time.Second
+	suggestNextAfter   = 60 * time.Second
+	suggestReactWithin = 20 * time.Second
+)
+
+const (
+	suggestPerVisit = 2
+	suggestPerHour  = 6
+	offerWordsMax   = 48
+)
+
+// suggestQuiet: unanswered this many times in a row, quiet this long.
+var suggestQuiet = []struct {
+	After int
+	For   time.Duration
+}{{2, 24 * time.Hour}, {3, 7 * 24 * time.Hour}}
+
+type suggestKey struct{ want, character string }
+
+// suggestion is one thing offered, as it is told to the page.
+type suggestion struct {
+	ID         string `json:"id"`
+	Want       string `json:"want"`
+	WantName   string `json:"want_name"`
+	Character  string `json:"character"`
+	Capability string `json:"capability"`
+	Label      string `json:"label"`
+	Say        string `json:"say"`
+	Fact       string `json:"fact"`
+	// Choices: its replies, as the robot's offer has them (robotYesNo):
+	// the first takes it, the other lets it go.
+	Choices []string `json:"choices"`
+	at      time.Time
+	taken   bool
+}
+
+// suggestVisit is one stay's offers.
+type suggestVisit struct {
+	timer   *time.Timer
+	gen     int
+	offered []string    // capabilities offered this visit
+	ready   *suggestion // made, not yet said
+	open    *suggestion // said, its taking awaited
+	done    bool        // not taken up: no more this visit
+	leftAt  time.Time
+}
+
+type wantSuggester struct {
+	s     *Server
+	store *wantContextStore
+	mu    sync.Mutex
+	// visits: by want and character; let go wantVisitGap after stepping off.
+	visits map[suggestKey]*suggestVisit
+	byID   map[string]*suggestion
+	hour   map[string][]time.Time
+	seq    int
+	now    func() time.Time
+	// Seams for tests: the model, the page, what is offered.
+	generate  func(ctx context.Context, prompt string) (string, modelBy, error)
+	publish   func(event string, data any)
+	candidate func(wantID string, offered []string, now time.Time) (*suggestion, string, bool)
+	standing  func(wantID, character string) bool
+}
+
+var wantSuggests *wantSuggester
+
+func newWantSuggester(s *Server, store *wantContextStore) *wantSuggester {
+	g := &wantSuggester{s: s, store: store, visits: map[suggestKey]*suggestVisit{},
+		byID: map[string]*suggestion{}, hour: map[string][]time.Time{}, now: time.Now,
+		generate: func(ctx context.Context, prompt string) (string, modelBy, error) {
+			return generateText(ctx, prompt, true, suggestAfter-time.Second)
+		},
+		publish: broadcastSSE,
+	}
+	g.candidate = g.boardCandidate
+	g.standing = store.standing
+	return g
+}
+
+// note hears the story as it is told (story.go addLocked).
+func (g *wantSuggester) note(ev ws.StoryEvent) {
+	if g == nil || ev.Character == "" || ev.Character == storyUnknown || ev.Character == "robot" {
+		return
+	}
+	p := wantContextPlace(ev)
+	if p == nil {
+		return
+	}
+	k := suggestKey{p.ID, ev.Character}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	now := g.now()
+	switch ev.Kind {
+	case ws.StoryKindWantArrive:
+		v := g.visits[k]
+		if v != nil && !v.leftAt.IsZero() && now.Sub(v.leftAt) > wantVisitGap {
+			v = nil
+		}
+		if v == nil {
+			v = &suggestVisit{}
+			g.visits[k] = v
+		}
+		if v.timer != nil || v.done || len(v.offered) >= suggestPerVisit {
+			return
+		}
+		v.leftAt = time.Time{}
+		g.scheduleLocked(k, v, suggestAfter)
+	case ws.StoryKindWantLeave:
+		if v := g.visits[k]; v != nil {
+			v.leftAt = now
+			v.gen++
+			if v.timer != nil {
+				v.timer.Stop()
+				v.timer = nil
+			}
+			v.ready = nil
+		}
+	case ws.StoryKindWantOpen, ws.StoryKindWantExpand, storyKindWantChange, ws.StoryKindTurnOutcome:
+		if v := g.visits[k]; v != nil && v.open != nil && now.Sub(v.open.at) <= suggestReactWithin {
+			g.takenLocked(k, v)
+		}
+	}
+}
+
+// scheduleLocked makes the next offer now and says it after d.
+func (g *wantSuggester) scheduleLocked(k suggestKey, v *suggestVisit, d time.Duration) {
+	v.gen++
+	gen := v.gen
+	offered := append([]string(nil), v.offered...)
+	go g.make(k, gen, offered)
+	v.timer = time.AfterFunc(d, func() { g.say(k, gen) })
+}
+
+// make finds what to offer and words it, for the visit gen.
+func (g *wantSuggester) make(k suggestKey, gen int, offered []string) {
+	now := g.now()
+	if g.store.suggestQuiet(k.want, k.character, now) {
+		return
+	}
+	sg, role, ok := g.candidate(k.want, offered, now.Add(suggestAfter))
+	if !ok {
+		return
+	}
+	// Not made a second before it is to be said (the model's first start
+	// is ~9 s), it is not offered.
+	ctx, cancel := context.WithTimeout(context.Background(), suggestAfter-time.Second)
+	start := time.Now()
+	text, by, err := g.generate(ctx, suggestPrompt(role, sg.Label, sg.Fact))
+	cancel()
+	took := time.Since(start).Round(time.Millisecond)
+	words, good := "", false
+	if err == nil {
+		words, good = cleanSuggestion(text, sg.Fact)
+	}
+	if !good {
+		log.Printf("[visitor-offer] %s → %s %s: none (%v, %s) %q %v", k.want, k.character, sg.Capability, took, by, text, err)
+		return
+	}
+	log.Printf("[visitor-offer] %s → %s %s: %q (%v, %s)", k.want, k.character, sg.Capability, words, took, by)
+	sg.Say, sg.Character = words, k.character
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if v := g.visits[k]; v != nil && v.gen == gen {
+		v.ready = sg
+	}
+}
+
+// say offers what was made, if they are on it still and may be told.
+func (g *wantSuggester) say(k suggestKey, gen int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	v := g.visits[k]
+	if v == nil || v.gen != gen {
+		return
+	}
+	v.timer = nil
+	sg := v.ready
+	v.ready = nil
+	now := g.now()
+	if sg == nil || !g.standing(k.want, k.character) || !g.hourLeftLocked(k.character, now) {
+		return
+	}
+	g.seq++
+	sg.ID = fmt.Sprintf("sg-%d-%d", now.Unix(), g.seq)
+	sg.Choices = robotYesNo
+	sg.at = now
+	v.open = sg
+	v.offered = append(v.offered, sg.Capability)
+	g.byID[sg.ID] = sg
+	g.hour[k.character] = append(g.hour[k.character], now)
+	g.publish("want_suggest", sg)
+	time.AfterFunc(suggestReactWithin, func() { g.judge(k, sg.ID) })
+}
+
+func (g *wantSuggester) hourLeftLocked(character string, now time.Time) bool {
+	var kept []time.Time
+	for _, t := range g.hour[character] {
+		if now.Sub(t) < time.Hour {
+			kept = append(kept, t)
+		}
+	}
+	g.hour[character] = kept
+	return len(kept) < suggestPerHour
+}
+
+// judge: not taken up within suggestReactWithin, nothing more this visit.
+func (g *wantSuggester) judge(k suggestKey, id string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	sg := g.byID[id]
+	if sg == nil {
+		return
+	}
+	delete(g.byID, id)
+	if sg.taken {
+		return
+	}
+	if v := g.visits[k]; v != nil && v.open == sg {
+		v.open, v.done = nil, true
+	}
+	g.store.suggestOutcome(k.want, k.character, false, g.now())
+}
+
+// takenLocked: what was offered was taken up — the bond's count goes back,
+// and the next is made to be said suggestNextAfter on.
+func (g *wantSuggester) takenLocked(k suggestKey, v *suggestVisit) {
+	sg := v.open
+	sg.taken = true
+	v.open = nil
+	g.store.suggestOutcome(k.want, k.character, true, g.now())
+	if len(v.offered) < suggestPerVisit && v.leftAt.IsZero() {
+		g.scheduleLocked(k, v, suggestNextAfter)
+	}
+}
+
+// decline is "no" pressed: let go at once, as one not taken up.
+func (g *wantSuggester) decline(id, character string) bool {
+	if g == nil {
+		return false
+	}
+	g.mu.Lock()
+	sg := g.byID[id]
+	ok := sg != nil && !sg.taken && (character == "" || sg.Character == character)
+	g.mu.Unlock()
+	if ok {
+		g.judge(suggestKey{sg.Want, sg.Character}, id)
+	}
+	return ok
+}
+
+// take is a button pressed: whether it was one still open.
+func (g *wantSuggester) take(id, character string) (*suggestion, bool) {
+	if g == nil {
+		return nil, false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	sg := g.byID[id]
+	if sg == nil || sg.taken || (character != "" && sg.Character != character) {
+		return nil, false
+	}
+	k := suggestKey{sg.Want, sg.Character}
+	if v := g.visits[k]; v != nil && v.open == sg {
+		g.takenLocked(k, v)
+	} else {
+		sg.taken = true
+		g.store.suggestOutcome(sg.Want, sg.Character, true, g.now())
+	}
+	return sg, true
+}
+
+// ── what is offered ────────────────────────────────────────────────────────
+
+// boardCandidate is the first of the want's type's capabilities, not yet
+// offered this visit, that its answer now says to offer, and the want's role.
+func (g *wantSuggester) boardCandidate(wantID string, offered []string, now time.Time) (*suggestion, string, bool) {
+	s := g.s
+	if s == nil || s.globalBuilder == nil || s.wantTypeLoader == nil {
+		return nil, "", false
+	}
+	w, _, found := s.globalBuilder.FindWantByID(wantID)
+	if !found || w == nil {
+		return nil, "", false
+	}
+	def := s.wantTypeLoader.GetDefinition(w.Metadata.Type)
+	if def == nil {
+		return nil, "", false
+	}
+	ans, ok := currentAnswer(w)
+	if !ok {
+		return nil, "", false
+	}
+	role := w.Metadata.Type
+	if name := s.typeSpokenName(w.Metadata.Type); name != "" {
+		role = name
+	}
+	sg, ok := suggestFrom(def.Capabilities, func(name string) bool {
+		for _, o := range offered {
+			if o == name {
+				return false
+			}
+		}
+		return mywant.AnswersOn(w, name, mywant.AnswerVisitor)
+	}, ans, now)
+	if !ok {
+		return nil, "", false
+	}
+	sg.Want, sg.WantName = w.Metadata.ID, w.Metadata.Name
+	return sg, role, true
+}
+
+// suggestFrom is the first capability allowed whose suggest holds of ans.
+func suggestFrom(caps []mywant.WantCapabilityDef, allowed func(string) bool, ans mywant.ResultHistoryEntry, now time.Time) (*suggestion, bool) {
+	for _, c := range caps {
+		if c.Suggest == nil || strings.TrimSpace(c.Suggest.Fact) == "" || !allowed(c.Name) {
+			continue
+		}
+		std, ok := stdCapNamed(c.Name)
+		if !ok || std.Action == "" {
+			continue // only what the engine can do for them
+		}
+		if !suggestHolds(*c.Suggest, ans, now) {
+			continue
+		}
+		fact, ok := fillFields(c.Suggest.Fact, ans)
+		if !ok {
+			continue
+		}
+		label := c.Description
+		if strings.TrimSpace(label) == "" {
+			label = std.Description
+		}
+		return &suggestion{Capability: c.Name, Label: capLabel(label), Fact: fact}, true
+	}
+	return nil, false
+}
+
+// currentAnswer is the want's answer as it is now.
+func currentAnswer(w *mywant.Want) (mywant.ResultHistoryEntry, bool) {
+	entries := w.ResultHistoryEntries()
+	for i := len(entries) - 1; i >= 0; i-- {
+		if entries[i].Current {
+			return entries[i], true
+		}
+	}
+	if len(entries) > 0 {
+		return entries[len(entries)-1], true
+	}
+	return mywant.ResultHistoryEntry{}, false
+}
+
+// offerField is a field of the answer: its fields, and answered_on (the
+// day it was answered, M/D).
+func offerField(ans mywant.ResultHistoryEntry, name string) (any, bool) {
+	if name == "answered_on" && !ans.Timestamp.IsZero() {
+		t := ans.Timestamp.In(time.Local)
+		return fmt.Sprintf("%d/%d", int(t.Month()), t.Day()), true
+	}
+	v, ok := ans.Fields[name]
+	return v, ok && v != nil
+}
+
+// offerTime reads a time field: RFC3339, or HH:MM on the day of the answer
+// (the next day if that is well before it was answered).
+func offerTime(ans mywant.ResultHistoryEntry, name string) (time.Time, bool) {
+	v, ok := offerField(ans, name)
+	if !ok {
+		return time.Time{}, false
+	}
+	s := strings.TrimSpace(fmt.Sprint(v))
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t, true
+	}
+	hm, err := time.Parse("15:04", s)
+	if err != nil || ans.Timestamp.IsZero() {
+		return time.Time{}, false
+	}
+	at := ans.Timestamp.In(time.Local)
+	t := time.Date(at.Year(), at.Month(), at.Day(), hm.Hour(), hm.Minute(), 0, 0, time.Local)
+	if t.Before(at.Add(-12 * time.Hour)) {
+		t = t.AddDate(0, 0, 1)
+	}
+	return t, true
+}
+
+func truthy(v any) bool {
+	switch x := v.(type) {
+	case bool:
+		return x
+	case float64:
+		return x != 0
+	case int:
+		return x != 0
+	case string:
+		s := strings.TrimSpace(strings.ToLower(x))
+		return s != "" && s != "false" && s != "0"
+	case nil:
+		return false
+	}
+	return true
+}
+
+// suggestHolds: every condition the suggest names holds of ans at now.
+func suggestHolds(c ws.CapabilitySuggest, ans mywant.ResultHistoryEntry, now time.Time) bool {
+	if c.If != "" {
+		if v, ok := offerField(ans, c.If); !ok || !truthy(v) {
+			return false
+		}
+	}
+	if c.After != "" {
+		t, ok := offerTime(ans, c.After)
+		if !ok || !now.After(t) {
+			return false
+		}
+	}
+	if c.Before != "" {
+		t, ok := offerTime(ans, c.Before)
+		if !ok || !now.Before(t) {
+			return false
+		}
+		if c.Within != "" {
+			d, err := time.ParseDuration(c.Within)
+			if err != nil || t.Sub(now) > d {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+var fieldRef = regexp.MustCompile(`\{([A-Za-z0-9_.]+)\}`)
+
+// fillFields puts the answer's fields in a fact; false when one is missing.
+func fillFields(fact string, ans mywant.ResultHistoryEntry) (string, bool) {
+	ok := true
+	out := fieldRef.ReplaceAllStringFunc(fact, func(m string) string {
+		v, has := offerField(ans, m[1:len(m)-1])
+		if !has {
+			ok = false
+			return ""
+		}
+		return fmt.Sprint(v)
+	})
+	return out, ok
+}
+
+// capLabel is a capability's description as a button: its first part.
+func capLabel(desc string) string {
+	d := firstLine(desc, 200)
+	for _, cut := range []string{"（", "(", " — ", "、"} {
+		if i := strings.Index(d, cut); i > 0 {
+			d = d[:i]
+		}
+	}
+	r := []rune(strings.TrimSpace(d))
+	if len(r) > 16 {
+		r = r[:16]
+	}
+	return string(r)
+}
+
+func suggestPrompt(role, label, fact string) string {
+	return fmt.Sprintf(`小さな「%s」の係として、そばにしばらくいてくれる人に、できることを一つすすめる一言を書いてください。
+できること: %s
+そのわけ: %s
+きまり: そのわけを自分の言葉で短く言い、できることをしようかと聞く。やさしい話し言葉で40字以内。セリフの文だけを書き、説明や記号や引用符は書かない。`, role, label, fact)
+}
+
+var digitRun = regexp.MustCompile(`[0-9０-９]+`)
+
+// cleanSuggestion is a model's answer as an offer, or false: too long, the
+// instructions said back, or a number the fact does not hold.
+func cleanSuggestion(text, fact string) (string, bool) {
+	t := strings.Join(strings.Fields(strings.ReplaceAll(text, "\n", " ")), " ")
+	t = strings.Trim(t, " 「」『』\"'“”")
+	if t == "" || utf8.RuneCountInString(t) > offerWordsMax {
+		return "", false
+	}
+	for _, said := range []string{"できること", "そのわけ", "きまり", "セリフ", "一言"} {
+		if strings.Contains(t, said) {
+			return "", false
+		}
+	}
+	if strings.HasPrefix(t, "-") || strings.HasPrefix(t, "・") {
+		return "", false
+	}
+	half := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if r >= '０' && r <= '９' {
+				return r - '０' + '0'
+			}
+			return r
+		}, s)
+	}
+	f := half(fact)
+	for _, n := range digitRun.FindAllString(half(t), -1) {
+		if !strings.Contains(f, n) {
+			return "", false
+		}
+	}
+	return t, true
+}
+
+// takeWantSuggestion is POST /api/v1/wants/{id}/suggestions/{sid}/take
+// [?character=]: the visitor took what was offered — done for them.
+func (s *Server) takeWantSuggestion(w http.ResponseWriter, r *http.Request) {
+	// ?choice= the other reply ("いいえ"): let go.
+	if c := r.URL.Query().Get("choice"); c != "" && len(robotYesNo) > 0 && c != robotYesNo[0] {
+		if !wantSuggests.decline(mux.Vars(r)["sid"], r.URL.Query().Get("character")) {
+			s.JSONError(w, r, http.StatusNotFound, "No such offer", "it was answered, or is no longer open")
+			return
+		}
+		s.JSONResponse(w, http.StatusOK, map[string]any{"declined": mux.Vars(r)["sid"]})
+		return
+	}
+	sg, ok := wantSuggests.take(mux.Vars(r)["sid"], r.URL.Query().Get("character"))
+	if !ok {
+		s.JSONError(w, r, http.StatusNotFound, "No such offer", "it was taken, or is no longer open")
+		return
+	}
+	want, _, found := s.globalBuilder.FindWantByID(sg.Want)
+	if !found {
+		s.JSONError(w, r, http.StatusNotFound, "Want not found", "")
+		return
+	}
+	std, _ := stdCapNamed(sg.Capability)
+	switch std.Action {
+	case "restart":
+		if err := s.backend("POST", "/api/v1/wants/"+want.Metadata.ID+"/restart", nil, nil); err != nil {
+			s.JSONError(w, r, http.StatusBadGateway, "Not done", err.Error())
+			return
+		}
+	default:
+		s.JSONError(w, r, http.StatusNotImplemented, "Not done", "no way to do "+sg.Capability)
+		return
+	}
+	story.add(ws.StoryEvent{Character: sg.Character, Kind: storyKindSuggestTake, To: storyWantPlace(want),
+		Detail: map[string]string{"capability": sg.Capability}})
+	s.JSONResponse(w, http.StatusOK, map[string]any{"taken": sg.ID, "capability": sg.Capability})
+}
+
+// storyKindSuggestTake: a visitor took what a want offered them.
+const storyKindSuggestTake = "suggest.take"

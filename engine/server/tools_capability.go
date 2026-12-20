@@ -197,6 +197,11 @@ func (s *Server) boardCapabilities() []wantCap {
 			if strings.TrimSpace(c.Name) == "" || strings.TrimSpace(c.Description) == "" {
 				continue
 			}
+			// A standard one named again only to say when to offer it
+			// (suggest, want_suggest.go) is the standard one.
+			if _, std := stdCapNamed(c.Name); std {
+				continue
+			}
 			// One the want does not answer the wants by (its spec.answer)
 			// is not the robot's to ask either: the robot is a want.
 			if !mywant.AnswersOn(w, c.Name, mywant.AnswerWant) {

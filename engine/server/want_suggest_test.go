@@ -1,0 +1,127 @@
+package server
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	mywant "mywant/engine/core"
+
+	ws "github.com/onelittlenightmusic/want-spec"
+)
+
+func transitAnswer(at time.Time) mywant.ResultHistoryEntry {
+	return mywant.ResultHistoryEntry{Timestamp: at, Current: true,
+		Fields: map[string]any{"departure": "21:02", "arrival": "21:35", "late": false}}
+}
+
+// What is offered is read off the answer, by the type's suggest.
+func TestSuggestFromTheAnswer(t *testing.T) {
+	answered := time.Date(2026, 12, 13, 12, 33, 0, 0, time.Local)
+	caps := []mywant.WantCapabilityDef{
+		{Name: "reroute", Description: "検索し直す", Suggest: &ws.CapabilitySuggest{If: "late", Fact: "遅れている"}}, // not the engine's to do
+		{Name: "restart", Description: "今の時刻で調べ直す（再検索）", Suggest: &ws.CapabilitySuggest{After: "departure", Fact: "前の答えは{answered_on}の{departure}発"}},
+	}
+	all := func(string) bool { return true }
+	// Before the train leaves: nothing.
+	if _, ok := suggestFrom(caps, all, transitAnswer(answered), answered.Add(time.Hour)); ok {
+		t.Fatal("offered before it left")
+	}
+	sg, ok := suggestFrom(caps, all, transitAnswer(answered), time.Date(2026, 12, 20, 11, 0, 0, 0, time.Local))
+	if !ok || sg.Capability != "restart" || sg.Fact != "前の答えは12/13の21:02発" || sg.Label != "今の時刻で調べ直す" {
+		t.Fatalf("offer: %+v %v", sg, ok)
+	}
+	// Not allowed by spec.answer.visitor: nothing.
+	if _, ok := suggestFrom(caps, func(n string) bool { return n != "restart" }, transitAnswer(answered), answered.AddDate(0, 0, 7)); ok {
+		t.Fatal("offered what the want does not allow")
+	}
+	// Before, within.
+	c := ws.CapabilitySuggest{Before: "departure", Within: "60m"}
+	if suggestHolds(c, transitAnswer(answered), answered) || !suggestHolds(c, transitAnswer(answered), answered.Add(8*time.Hour+10*time.Minute)) {
+		t.Fatal("before/within")
+	}
+	// A field missing from the answer: not offered.
+	if _, ok := fillFields("{nothing}発", transitAnswer(answered)); ok {
+		t.Fatal("a missing field filled")
+	}
+}
+
+func TestCleanSuggestion(t *testing.T) {
+	fact := "前の答えは12/13の21:02発"
+	if w, ok := cleanSuggestion("「前のは12/13の21:02発だよ。今の時刻で調べ直そうか？」", fact); !ok || w != "前のは12/13の21:02発だよ。今の時刻で調べ直そうか？" {
+		t.Fatalf("good: %q %v", w, ok)
+	}
+	for _, bad := range []string{"11:48発に乗ってね", "きまり: そのわけを言う", "前の答えは古いよ、今すぐ調べ直して、新しい電車の時間をちゃんと確かめて、それから駅までゆっくり歩いて出かけようね"} {
+		if w, ok := cleanSuggestion(bad, fact); ok {
+			t.Fatalf("bad taken: %q", w)
+		}
+	}
+}
+
+// The flow: made as they step on, said after suggestAfter if still there;
+// taken up, one more; not, none more and the bond counts it.
+func TestSuggesterFlow(t *testing.T) {
+	saved := []time.Duration{suggestAfter, suggestNextAfter, suggestReactWithin}
+	defer func() { suggestAfter, suggestNextAfter, suggestReactWithin = saved[0], saved[1], saved[2] }()
+	suggestAfter, suggestNextAfter, suggestReactWithin = 80*time.Millisecond, 80*time.Millisecond, 80*time.Millisecond
+
+	store := &wantContextStore{dir: t.TempDir(), now: time.Now}
+	g := newWantSuggester(nil, store)
+	var mu sync.Mutex
+	var said []*suggestion
+	g.publish = func(_ string, data any) { mu.Lock(); said = append(said, data.(*suggestion)); mu.Unlock() }
+	g.generate = func(ctx context.Context, prompt string) (string, modelBy, error) { return "調べ直そうか？", "test", nil }
+	caps := []string{"restart", "other"}
+	g.candidate = func(want string, offered []string, now time.Time) (*suggestion, string, bool) {
+		for _, c := range caps {
+			done := false
+			for _, o := range offered {
+				done = done || o == c
+			}
+			if !done {
+				return &suggestion{Want: want, Capability: c, Label: c, Fact: "古い"}, "乗り換え", true
+			}
+		}
+		return nil, "", false
+	}
+	ev := func(kind string) {
+		e := wcEvent(kind, "chr-a", "want-1", time.Now())
+		store.note(e)
+		g.note(e)
+	}
+	count := func() int { mu.Lock(); defer mu.Unlock(); return len(said) }
+
+	// Passed over: nothing said.
+	ev(ws.StoryKindWantArrive)
+	ev(ws.StoryKindWantLeave)
+	time.Sleep(150 * time.Millisecond)
+	if count() != 0 {
+		t.Fatal("said to one who passed over")
+	}
+	// Stays: said; taken up by opening the card; one more.
+	ev(ws.StoryKindWantArrive)
+	time.Sleep(120 * time.Millisecond)
+	first := func(i int) *suggestion { mu.Lock(); defer mu.Unlock(); return said[i] }
+	if count() != 1 || first(0).Say != "調べ直そうか？" {
+		t.Fatalf("first: %d", count())
+	}
+	ev(ws.StoryKindWantOpen)
+	time.Sleep(150 * time.Millisecond)
+	if count() != 2 || first(1).Capability != "other" {
+		t.Fatalf("second after taken: %d", count())
+	}
+	// Not taken up: none more; the bond counts it.
+	time.Sleep(150 * time.Millisecond)
+	store.mu.Lock()
+	b := *store.byWant["want-1"].Characters["chr-a"]
+	store.mu.Unlock()
+	if b.SuggestUnanswered != 1 || b.SuggestQuietUntil != "" {
+		t.Fatalf("unanswered: %d %q", b.SuggestUnanswered, b.SuggestQuietUntil)
+	}
+	// A second time unanswered in a row: quiet for a day.
+	store.suggestOutcome("want-1", "chr-a", false, time.Now())
+	if !store.suggestQuiet("want-1", "chr-a", time.Now()) {
+		t.Fatal("not quiet after two")
+	}
+}

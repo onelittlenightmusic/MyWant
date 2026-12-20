@@ -110,6 +110,7 @@ var wantBondRules = map[string]string{
 	"asked_often":  "同じことを3回以上聞かれた（turn.outcome の plan.capability）。30日聞かれなければ消す。聞かれた言葉は残さない",
 	"told":         "来ていないあいだに、この want のことでキャラクターが知らせた（character.timing notify）。次に来たら言って消す。24時間で消す",
 	"preference":   "同じ設定を同じ値に3回以上した（want.change）。違う値にしたら数え直す",
+	"suggest_quiet": "長居したときにすすめたことに、続けて2回反応がなかった（1日控える。3回なら7日）。反応が1回あれば元に戻す（want_suggest.go）",
 	"usual_next":   "この want のあと10分以内に同じ want へ行ったことが5回以上ある。30日行かなければ消す",
 }
 
@@ -194,6 +195,10 @@ type wantBond struct {
 	Asked map[string]*wantBondTally `json:"asked,omitempty"`
 	Prefs map[string]*wantBondTally `json:"prefs,omitempty"`
 	Next  map[string]*wantBondTally `json:"next,omitempty"`
+	// What it offered them while they stayed (want_suggest.go): taken up
+	// not, so many times in a row, and quiet until.
+	SuggestUnanswered int    `json:"suggest_unanswered,omitempty"`
+	SuggestQuietUntil string `json:"suggest_quiet_until,omitempty"`
 	// Told: what was told them of it while away (character.timing notify).
 	Told *wantBondEvent `json:"told,omitempty"`
 	// visitUndo: the bond before the visit just begun, to take it back if
@@ -979,4 +984,49 @@ func (s *Server) getWantContext(w http.ResponseWriter, r *http.Request) {
 func asSlice(v any) []map[string]any {
 	l, _ := v.([]map[string]any)
 	return l
+}
+
+// standing: whether character is on want now.
+func (c *wantContextStore) standing(wantID, character string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.loadLocked()
+	wc := c.byWant[wantID]
+	return wc != nil && wc.Characters[character] != nil && wc.Characters[character].StandingSince != ""
+}
+
+// suggestQuiet: whether want keeps quiet with character (suggest_quiet).
+func (c *wantContextStore) suggestQuiet(wantID, character string, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.loadLocked()
+	wc := c.byWant[wantID]
+	if wc == nil || wc.Characters[character] == nil {
+		return false
+	}
+	t, err := time.Parse(time.RFC3339, wc.Characters[character].SuggestQuietUntil)
+	return err == nil && now.Before(t)
+}
+
+// suggestOutcome counts what was offered: taken up, or not (suggest_quiet).
+func (c *wantContextStore) suggestOutcome(wantID, character string, taken bool, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.loadLocked()
+	wc := c.byWant[wantID]
+	if wc == nil || wc.Characters[character] == nil {
+		return
+	}
+	b := wc.Characters[character]
+	if taken {
+		b.SuggestUnanswered, b.SuggestQuietUntil = 0, ""
+	} else {
+		b.SuggestUnanswered++
+		for _, q := range suggestQuiet {
+			if b.SuggestUnanswered >= q.After {
+				b.SuggestQuietUntil = now.Add(q.For).In(time.Local).Format(time.RFC3339)
+			}
+		}
+	}
+	c.dirty[wantID] = true
 }

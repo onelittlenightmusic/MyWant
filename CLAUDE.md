@@ -53,7 +53,7 @@ make release                                        # Build CLI only
 ```sh
 # Wants
 ./bin/mywant wants get/delete/suspend/resume <ID>
-./bin/mywant wants context <ID> [-c <character>]   # the want's bond with each character (~/.mywant/want-contexts/; voice.py gets it as "bond" via /voice?character=; the greeting for an occasion — first, stage, Nth visit, back after days, usual time — is made ahead by Apple FM, engine/server/want_greeting.go; a visit is one stay, and what is kept beyond counts — moments, asked again/often, told while away, preferences, the usual next want — is kept by a rule named in wantBondRules, never a model's judgement)
+./bin/mywant wants context <ID> [-c <character>]   # the want's bond with each character (~/.mywant/want-contexts/; voice.py gets it as "bond" via /voice?character=; the greeting for an occasion — first, stage, Nth visit, back after days, usual time — is made ahead by Apple FM, engine/server/want_greeting.go; a visit is one stay, and what is kept beyond counts — moments, asked again/often, told while away, preferences, the usual next want — is kept by a rule named in wantBondRules, never a model's judgement; stood on 8 s, a want offers its visitor one of its type's capabilities whose suggest holds of its answer — spec.answer.visitor allows it, Apple FM words it, the robot's はい/いいえ answer it — and keeps quiet when not taken up: engine/server/want_suggest.go)
 
 # Recipes
 ./bin/mywant recipes list

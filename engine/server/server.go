@@ -588,6 +588,7 @@ func (s *Server) Start() error {
 	wantContexts.onLeave = greeter.enqueue
 	wantContexts.mu.Unlock()
 	greeter.start()
+	wantSuggests = newWantSuggester(s, wantContexts)
 
 	// The robot acting on events, not only when spoken to (off unless asked).
 	s.startRobotInitiative()
