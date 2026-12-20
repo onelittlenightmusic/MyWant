@@ -53,7 +53,7 @@ make release                                        # Build CLI only
 ```sh
 # Wants
 ./bin/mywant wants get/delete/suspend/resume <ID>
-./bin/mywant wants context <ID> [-c <character>]   # the want's bond with each character (~/.mywant/want-contexts/; voice.py gets it as "bond" via /voice?character=; the greeting for an occasion — first, stage, Nth visit, back after days, usual time — is made ahead by Apple FM, engine/server/want_greeting.go)
+./bin/mywant wants context <ID> [-c <character>]   # the want's bond with each character (~/.mywant/want-contexts/; voice.py gets it as "bond" via /voice?character=; the greeting for an occasion — first, stage, Nth visit, back after days, usual time — is made ahead by Apple FM, engine/server/want_greeting.go; a visit is one stay, and what is kept beyond counts — moments, asked again/often, told while away, preferences, the usual next want — is kept by a rule named in wantBondRules, never a model's judgement)
 
 # Recipes
 ./bin/mywant recipes list

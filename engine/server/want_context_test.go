@@ -281,3 +281,60 @@ func TestWantContextCountsAgain(t *testing.T) {
 		t.Fatal("a context the stories no longer hold was lost")
 	}
 }
+
+// The rest kept by rule: what is asked often, what was told while away,
+// a value set again and again, the want gone on to next.
+func TestWantContextKeepsTheRest(t *testing.T) {
+	now := time.Date(2026, 12, 19, 9, 0, 0, 0, time.Local)
+	c := &wantContextStore{dir: t.TempDir(), now: func() time.Time { return now }}
+	place := func(id string) *ws.StoryPlace { return &ws.StoryPlace{Kind: "want", ID: id, Name: id + "-name"} }
+	at := now.Add(-time.Hour)
+	visit := func(id string, stay time.Duration) {
+		c.note(ws.StoryEvent{At: at.Format(time.RFC3339), Character: "chr-a", Kind: ws.StoryKindWantArrive, To: place(id)})
+		at = at.Add(stay)
+		c.note(ws.StoryEvent{At: at.Format(time.RFC3339), Character: "chr-a", Kind: ws.StoryKindWantLeave, From: place(id)})
+		at = at.Add(time.Minute)
+	}
+	for i := 0; i < 5; i++ {
+		visit("weather", time.Minute)
+		visit("passed", time.Second) // passed over on the way: not next
+		visit("transit", time.Minute)
+		at = at.Add(wantVisitGap + time.Minute)
+	}
+	b, _ := c.bond("weather", "chr-a")
+	next, _ := b["usual_next"].([]map[string]any)
+	if len(next) != 1 || next[0]["want"] != "transit" || next[0]["count"] != 5 || next[0]["name"] != "transit-name" {
+		t.Fatalf("usual_next: %v", b["usual_next"])
+	}
+	for i := 0; i < 3; i++ {
+		c.note(ws.StoryEvent{At: now.Format(time.RFC3339), Character: "chr-a", Kind: ws.StoryKindTurnOutcome,
+			Detail: map[string]string{"outcome": "success", "plan.capability": "forecast", "shown": "weather"}})
+	}
+	for _, v := range []string{"東京", "中野", "中野", "中野"} {
+		c.note(ws.StoryEvent{At: now.Format(time.RFC3339), Character: "chr-a", Kind: storyKindWantChange, To: place("weather"),
+			Detail: map[string]string{"param.city": v}})
+	}
+	c.note(ws.StoryEvent{At: now.Format(time.RFC3339), Character: "chr-a", Kind: storyKindCharacterTiming, To: place("weather"),
+		Detail: map[string]string{"timing": "uneasy", "said": "雨が降りそう", "notify": "true"}})
+	b, _ = c.bond("weather", "chr-a")
+	if a, _ := b["asked_often"].([]map[string]any); len(a) != 1 || a[0]["capability"] != "forecast" {
+		t.Fatalf("asked_often: %v", b["asked_often"])
+	}
+	if p, _ := b["preferences"].([]map[string]any); len(p) != 1 || p[0]["param"] != "city" || p[0]["value"] != "中野" || p[0]["count"] != 3 {
+		t.Fatalf("preferences: %v", b["preferences"])
+	}
+	if told, _ := b["told"].(map[string]any); told == nil || told["said"] != "雨が降りそう" {
+		t.Fatalf("told: %v", b["told"])
+	}
+	// Said at their next visit: done.
+	at = now
+	visit("weather", time.Minute)
+	if b, _ := c.bond("weather", "chr-a"); b["told"] != nil {
+		t.Fatalf("told after the visit: %v", b["told"])
+	}
+	// Not asked for a month: let go.
+	now = now.Add(31 * 24 * time.Hour)
+	if b, _ := c.bond("weather", "chr-a"); b["asked_often"] != nil || b["usual_next"] != nil || b["preferences"] == nil {
+		t.Fatalf("a month on: %v %v %v", b["asked_often"], b["usual_next"], b["preferences"])
+	}
+}

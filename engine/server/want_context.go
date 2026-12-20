@@ -25,6 +25,10 @@ package server
 //	shared          the last things it said that moved them
 //	moments         what happened between them, kept for good (wantBondRules)
 //	unanswered      what they asked it again, until it is answered
+//	asked           what they ask it about (by capability), often enough
+//	told            what it told them while they were away, until they come
+//	prefs           a value they set it to, again and again
+//	next            the want they go to after it, often enough
 //
 // A visit is one stay, however the tile is stepped on: stepping back on
 // within wantVisitGap of stepping off is the same visit, and passing over a
@@ -81,6 +85,19 @@ const (
 	wantVisitPass = 3 * time.Second
 	// wantBondMomentsMax: how many moments a bond keeps.
 	wantBondMomentsMax = 10
+	// wantBondOften: asked about this many times (asked_often), set to the
+	// same value (preference), or gone on from it to the same want
+	// (usual_next) — kept as theirs.
+	wantBondAskedOften = 3
+	wantBondPrefOften  = 3
+	wantBondNextOften  = 5
+	// wantBondNextWithin: a visit this soon after this want's is next to it.
+	wantBondNextWithin = 10 * time.Minute
+	// wantBondForgetAfter: what is not asked again, or gone on to again,
+	// within this is let go.
+	wantBondForgetAfter = 30 * 24 * time.Hour
+	// wantBondToldFor: what it told them is said when they come, within this.
+	wantBondToldFor = 24 * time.Hour
 )
 
 // wantBondRules: what is kept of a bond besides its counts, and why — the
@@ -89,6 +106,19 @@ var wantBondRules = map[string]string{
 	"made":         "ロボットに頼んで、この want を作った（act.done action=new）",
 	"first_answer": "頼んだことに、この want が初めて答えた（act.done action=existing の最初の1回）",
 	"reask":        "答えたあと、ほぼ同じことを聞き直された（turn.outcome reask）。同じことに答えて、そこへ行ってもらえたら消す",
+	"asked_often":  "同じことを3回以上聞かれた（turn.outcome の plan.capability）。30日聞かれなければ消す。聞かれた言葉は残さない",
+	"told":         "来ていないあいだに、この want のことでキャラクターが知らせた（character.timing notify）。次に来たら言って消す。24時間で消す",
+	"preference":   "同じ設定を同じ値に3回以上した（want.change）。違う値にしたら数え直す",
+	"usual_next":   "この want のあと10分以内に同じ want へ行ったことが5回以上ある。30日行かなければ消す",
+}
+
+// wantBondTally counts something again and again: how often, last when, and
+// (a preference) the value.
+type wantBondTally struct {
+	Count  int    `json:"count"`
+	LastAt string `json:"last_at"`
+	Value  string `json:"value,omitempty"`
+	Name   string `json:"name,omitempty"` // usual_next: the want's name
 }
 
 // wantBondEvent is a moment between them: what happened (Rule, a key of
@@ -159,6 +189,12 @@ type wantBond struct {
 	Moments []wantBondEvent `json:"moments,omitempty"`
 	// Unanswered: what they asked it again (by capability), not yet answered.
 	Unanswered map[string]wantBondEvent `json:"unanswered,omitempty"`
+	// Asked: by capability; Prefs: by parameter; Next: by want id.
+	Asked map[string]*wantBondTally `json:"asked,omitempty"`
+	Prefs map[string]*wantBondTally `json:"prefs,omitempty"`
+	Next  map[string]*wantBondTally `json:"next,omitempty"`
+	// Told: what was told them of it while away (character.timing notify).
+	Told *wantBondEvent `json:"told,omitempty"`
 	// visitUndo: the bond before the visit just begun, to take it back if
 	// it turns out a pass (not kept: a pass spans seconds).
 	visitUndo *wantBond
@@ -178,9 +214,17 @@ type wantContextStore struct {
 	byWant map[string]*wantContext
 	dirty  map[string]bool
 	loaded bool
+	// lastVisit: each character's latest visit (want, place, when) — for
+	// what they go on to next.
+	lastVisit map[string]wantVisitSeen
 	// onLeave is told a character stepped off a want (c.mu held: it must
 	// not block, nor come back into the store).
 	onLeave func(wantID, character string)
+}
+
+type wantVisitSeen struct {
+	want string
+	at   time.Time
 }
 
 var wantContexts = &wantContextStore{now: time.Now}
@@ -246,7 +290,7 @@ func wantContextPlace(ev ws.StoryEvent) *ws.StoryPlace {
 		p = ev.To
 	case ws.StoryKindWantLeave:
 		p = ev.From
-	case ws.StoryKindActDone:
+	case ws.StoryKindActDone, storyKindCharacterTiming:
 		p = ev.To
 	case ws.StoryKindTurnOutcome:
 		// The want the answer showed.
@@ -285,6 +329,14 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 	// days told in more than one zone.
 	stamp := at.In(time.Local).Format(time.RFC3339)
 	switch ev.Kind {
+	case storyKindCharacterTiming:
+		// Told of it while away.
+		if ev.Detail["notify"] == "true" && b.StandingSince == "" {
+			b.Told = &wantBondEvent{Rule: "told", At: stamp, Detail: map[string]string{
+				"timing": ev.Detail["timing"], "said": ev.Detail["said"]}}
+			c.dirty[p.ID] = true
+		}
+		return
 	case ws.StoryKindActDone, ws.StoryKindTurnOutcome:
 		// Asked from afar: not being with it.
 		if c.keepLocked(b, ev, stamp) {
@@ -336,6 +388,12 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 				return
 			}
 			b.VisitEndAt = stamp
+			// A visit, not a pass: what it came after.
+			if a, err := time.Parse(time.RFC3339, b.ArriveAt); err == nil {
+				c.nextLocked(ev.Character, p, a, at)
+			}
+			// Said at this visit: done.
+			b.Told = nil
 			if stay > wantContextStayMax {
 				stay = wantContextStayMax
 			}
@@ -363,6 +421,21 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 		}
 	case storyKindWantChange:
 		b.Cares++
+		for k, v := range ev.Detail {
+			if !strings.HasPrefix(k, "param.") {
+				continue
+			}
+			if b.Prefs == nil {
+				b.Prefs = map[string]*wantBondTally{}
+			}
+			t := b.Prefs[k]
+			if t == nil || t.Value != v {
+				t = &wantBondTally{Value: v}
+				b.Prefs[k] = t
+			}
+			t.Count++
+			t.LastAt = stamp
+		}
 	case storyKindWantNote:
 		b.Notes++
 	case storyKindMemoryKeep:
@@ -406,6 +479,22 @@ func (c *wantContextStore) keepLocked(b *wantBond, ev ws.StoryEvent, stamp strin
 		return b.addMoment("made", stamp, map[string]string{"capability": d["capability"]})
 	case ev.Kind == ws.StoryKindActDone && d["phase"] == "Succeeded" && d["action"] == "existing":
 		return b.addMoment("first_answer", stamp, map[string]string{"capability": d["capability"]})
+	}
+	changed := false
+	if ev.Kind == ws.StoryKindTurnOutcome {
+		if b.Asked == nil {
+			b.Asked = map[string]*wantBondTally{}
+		}
+		t := b.Asked[capability]
+		if t == nil {
+			t = &wantBondTally{}
+			b.Asked[capability] = t
+		}
+		t.Count++
+		t.LastAt = stamp
+		changed = true
+	}
+	switch {
 	case ev.Kind == ws.StoryKindTurnOutcome && d["outcome"] == "reask":
 		if b.Unanswered == nil {
 			b.Unanswered = map[string]wantBondEvent{}
@@ -418,7 +507,46 @@ func (c *wantContextStore) keepLocked(b *wantBond, ev ws.StoryEvent, stamp strin
 			return true
 		}
 	}
-	return false
+	return changed
+}
+
+// nextLocked: character's visit to p, from at to end (a pass is none) —
+// the want whose visit ended just before, if within wantBondNextWithin, has
+// p as what came next.
+func (c *wantContextStore) nextLocked(character string, p *ws.StoryPlace, at, end time.Time) {
+	if c.lastVisit == nil {
+		c.lastVisit = map[string]wantVisitSeen{}
+	}
+	prev, ok := c.lastVisit[character]
+	c.lastVisit[character] = wantVisitSeen{p.ID, end}
+	if !ok || prev.want == p.ID || at.Sub(prev.at) > wantBondNextWithin || end.Before(prev.at) {
+		return
+	}
+	wc := c.byWant[prev.want]
+	if wc == nil || wc.Characters[character] == nil {
+		return
+	}
+	b := wc.Characters[character]
+	if b.Next == nil {
+		b.Next = map[string]*wantBondTally{}
+	}
+	t := b.Next[p.ID]
+	if t == nil {
+		t = &wantBondTally{}
+		b.Next[p.ID] = t
+	}
+	t.Count++
+	t.LastAt = at.In(time.Local).Format(time.RFC3339)
+	if p.Name != "" {
+		t.Name = p.Name
+	}
+	// What has not come next for long is let go.
+	for id, x := range b.Next {
+		if lt, err := time.Parse(time.RFC3339, x.LastAt); err == nil && at.Sub(lt) > wantBondForgetAfter {
+			delete(b.Next, id)
+		}
+	}
+	c.dirty[prev.want] = true
 }
 
 // addMoment keeps a moment by rule, the first time only.
@@ -717,12 +845,64 @@ func (b *wantBond) view(character string, now time.Time) (map[string]any, string
 		}
 		out["unanswered"] = unanswered
 	}
+	recent := func(t *wantBondTally) bool {
+		lt, err := time.Parse(time.RFC3339, t.LastAt)
+		return err == nil && now.Sub(lt) <= wantBondForgetAfter
+	}
+	daysAgo := func(at string) any {
+		if t, err := time.Parse(time.RFC3339, at); err == nil {
+			return int(now.Sub(t).Hours() / 24)
+		}
+		return nil
+	}
+	tallied := func(m map[string]*wantBondTally, often int, rule, key string, keep func(*wantBondTally) bool) []map[string]any {
+		keys := make([]string, 0, len(m))
+		for k := range m {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		var list []map[string]any
+		for _, k := range keys {
+			t := m[k]
+			if t.Count < often || !keep(t) {
+				continue
+			}
+			e := map[string]any{key: k, "count": t.Count, "rule": rule, "why": wantBondRules[rule], "days_ago": daysAgo(t.LastAt)}
+			if t.Value != "" {
+				e["value"] = t.Value
+			}
+			if t.Name != "" {
+				e["name"] = t.Name
+			}
+			list = append(list, e)
+		}
+		return list
+	}
+	if l := tallied(b.Asked, wantBondAskedOften, "asked_often", "capability", recent); len(l) > 0 {
+		out["asked_often"] = l
+	}
+	if l := tallied(b.Prefs, wantBondPrefOften, "preference", "param", func(*wantBondTally) bool { return true }); len(l) > 0 {
+		for _, e := range l {
+			e["param"] = strings.TrimPrefix(e["param"].(string), "param.")
+		}
+		out["preferences"] = l
+	}
+	if l := tallied(b.Next, wantBondNextOften, "usual_next", "want", recent); len(l) > 0 {
+		out["usual_next"] = l
+	}
+	if t := b.Told; t != nil {
+		if at, err := time.Parse(time.RFC3339, t.At); err == nil && now.Sub(at) <= wantBondToldFor {
+			out["told"] = map[string]any{"rule": "told", "why": wantBondRules["told"],
+				"timing": t.Detail["timing"], "said": t.Detail["said"], "days_ago": daysAgo(t.At)}
+		}
+	}
 	awayKey := "-"
 	if away >= 0 {
 		awayKey = wantBondAwayBucket(away)
 	}
 	return out, strings.Join([]string{st.Name, awayKey, milestone, fmt.Sprint(out["here_usual"]),
-		fmt.Sprintf("%d.%d", len(b.Moments), len(b.Unanswered))}, "|")
+		fmt.Sprintf("%d.%d.%d.%d.%d.%v", len(b.Moments), len(b.Unanswered), len(asSlice(out["asked_often"])),
+			len(asSlice(out["preferences"])), len(asSlice(out["usual_next"])), out["told"] != nil)}, "|")
 }
 
 // bond is want's bond with character as told (nil when they never met), and
@@ -786,4 +966,9 @@ func (s *Server) getWantContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.JSONResponse(w, http.StatusOK, wantContexts.context(id))
+}
+
+func asSlice(v any) []map[string]any {
+	l, _ := v.([]map[string]any)
+	return l
 }
