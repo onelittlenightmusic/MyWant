@@ -211,10 +211,13 @@ func (g *wantSuggester) make(k suggestKey, gen int, offered []string) {
 		words, good = cleanSuggestion(text, sg.Fact)
 	}
 	if !good {
-		log.Printf("[visitor-offer] %s → %s %s: none (%v, %s) %q %v", k.want, k.character, sg.Capability, took, by, text, err)
-		return
+		// Offered all the same, in plain words: what to offer is the
+		// answer's; the model only words it.
+		words = suggestPlain(sg)
+		log.Printf("[visitor-offer] %s → %s %s: the model's words not taken (%v, %s) %q %v — plain: %q", k.want, k.character, sg.Capability, took, by, text, err, words)
+	} else {
+		log.Printf("[visitor-offer] %s → %s %s: %q (%v, %s)", k.want, k.character, sg.Capability, words, took, by)
 	}
-	log.Printf("[visitor-offer] %s → %s %s: %q (%v, %s)", k.want, k.character, sg.Capability, words, took, by)
 	sg.Say, sg.Character = words, k.character
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -547,11 +550,18 @@ func capLabel(desc string) string {
 	return string(r)
 }
 
+// suggestPrompt asks for the words: the fact told, then the capability
+// asked. Not labelled (できること: …): a label was said back (2026-12-20).
 func suggestPrompt(role, label, fact string) string {
-	return fmt.Sprintf(`小さな「%s」の係として、そばにしばらくいてくれる人に、できることを一つすすめる一言を書いてください。
-できること: %s
-そのわけ: %s
-きまり: そのわけを自分の言葉で短く言い、できることをしようかと聞く。やさしい話し言葉で40字以内。セリフの文だけを書き、説明や記号や引用符は書かない。`, role, label, fact)
+	return fmt.Sprintf(`小さな「%s」の係が、そばにいる人にかけるセリフを1つ書いてください。
+まず「%s」ということを短く伝え、そのあと「%s？」とたずねる。
+やさしい話し言葉で、35字以内の1文か2文。セリフだけを書き、説明や記号や引用符は書かない。`, role, fact, label)
+}
+
+// suggestPlain is the words when the model gave none: the fact, then the
+// capability asked.
+func suggestPlain(sg *suggestion) string {
+	return strings.TrimRight(sg.Fact, "。") + "。" + sg.Label + "？"
 }
 
 var digitRun = regexp.MustCompile(`[0-9０-９]+`)

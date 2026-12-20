@@ -183,3 +183,13 @@ func TestSuggestAnsweredWhenFound(t *testing.T) {
 		t.Fatal("searched today: 16:02 is still to come")
 	}
 }
+
+func TestSuggestPlain(t *testing.T) {
+	sg := &suggestion{Fact: "前の答えは12/12の16:02発", Label: "もう一度検索して最新にする"}
+	if w := suggestPlain(sg); w != "前の答えは12/12の16:02発。もう一度検索して最新にする？" {
+		t.Fatalf("plain: %q", w)
+	}
+	if _, ok := cleanSuggestion(suggestPlain(sg), sg.Fact); !ok {
+		t.Fatal("the plain words are not taken themselves")
+	}
+}
