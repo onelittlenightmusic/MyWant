@@ -212,6 +212,12 @@ func (g *wantSuggester) make(k suggestKey, gen int, offered []string) {
 	}
 	sg, role, ok := g.candidate(k.want, offered, now.Add(suggestAfter))
 	if !ok {
+		// Said why, for whoever wonders why it said nothing.
+		why := "no capability of its type says to offer now"
+		if len(offered) > 0 {
+			why = "nothing more this visit (offered: " + strings.Join(offered, ", ") + ")"
+		}
+		log.Printf("[visitor-offer] %s → %s: none — %s", k.want, k.character, why)
 		return
 	}
 	// Not made a second before it is to be said (the model's first start
