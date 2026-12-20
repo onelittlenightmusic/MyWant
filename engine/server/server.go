@@ -549,6 +549,9 @@ func (s *Server) Start() error {
 	// A character offering what it can, in its own model's words, to a person
 	// who stays beside it (character_offer.go) — not in a conversation.
 	go s.watchCharacterOffers()
+	// What a person taught a character goes to its mind with what they say
+	// (want_context_taught.go).
+	types.MindLessons = s.mindLessons
 	// A mind on Apple FM asks it as everything here does: a device's
 	// model, else this Mac's (types/agent_mind_plain.go).
 	types.MindGenerate = func(ctx context.Context, prompt string) (string, error) {

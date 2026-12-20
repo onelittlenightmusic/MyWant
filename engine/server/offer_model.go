@@ -66,7 +66,7 @@ const (
 	// offerModelWait: how long a model may take to choose.
 	offerModelWait = 25 * time.Second
 	// offerMindWait: a mind's whole turn.
-	offerMindWait = 90 * time.Second
+	offerMindWait = 3 * time.Minute // a local model (Ollama) is slow
 	// offerCandidatesMax: how many candidates a model reads.
 	offerCandidatesMax = 6
 )

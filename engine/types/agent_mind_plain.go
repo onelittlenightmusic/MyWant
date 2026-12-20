@@ -39,7 +39,7 @@ const (
 	// plainHistory: how many lines of the conversation a turn is given.
 	plainHistory = 8
 	// plainWait: how long one answer may take.
-	plainWait = 60 * time.Second
+	plainWait = 3 * time.Minute // a local model on a Mac (gemma4:12b) takes tens of seconds
 	// plainOllamaModel: the model an Ollama mind asks when its params name none.
 	plainOllamaModel = "gemma4:12b"
 )

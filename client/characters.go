@@ -117,3 +117,55 @@ func (c *Client) CharacterOffers(id, person string) (string, []CharacterOffer, e
 	}
 	return out.For, out.Offers, nil
 }
+
+// Lesson is one thing a person taught a character (its bond with the
+// character's mouth): GET/POST /api/v1/characters/{id}/lessons.
+type Lesson struct {
+	ID     string   `json:"id" yaml:"id"`
+	Text   string   `json:"text" yaml:"text"`
+	Why    string   `json:"why,omitempty" yaml:"why,omitempty"`
+	Tags   []string `json:"tags,omitempty" yaml:"tags,omitempty"`
+	Source string   `json:"source,omitempty" yaml:"source,omitempty"`
+	At     string   `json:"at,omitempty" yaml:"at,omitempty"`
+}
+
+// CharacterLessons: what person ("" — the one moving last) taught character
+// id; with q, only those the words q would give its mind.
+func (c *Client) CharacterLessons(id, person, q string) (string, []Lesson, error) {
+	v := url.Values{}
+	if person != "" {
+		v.Set("for", person)
+	}
+	if q != "" {
+		v.Set("q", q)
+	}
+	path := "/api/v1/characters/" + url.PathEscape(id) + "/lessons"
+	if len(v) > 0 {
+		path += "?" + v.Encode()
+	}
+	var out struct {
+		For     string   `json:"for"`
+		Lessons []Lesson `json:"lessons"`
+	}
+	if err := c.Request("GET", path, nil, &out); err != nil {
+		return "", nil, err
+	}
+	return out.For, out.Lessons, nil
+}
+
+// TeachCharacter keeps l as something person taught character id.
+func (c *Client) TeachCharacter(id, person string, l Lesson) (Lesson, error) {
+	body := map[string]any{"for": person, "id": l.ID, "text": l.Text, "why": l.Why, "tags": l.Tags, "source": l.Source}
+	var out Lesson
+	err := c.Request("POST", "/api/v1/characters/"+url.PathEscape(id)+"/lessons", body, &out)
+	return out, err
+}
+
+// ForgetLesson lets go the lesson person taught character id.
+func (c *Client) ForgetLesson(id, person, lesson string) error {
+	path := "/api/v1/characters/" + url.PathEscape(id) + "/lessons/" + url.PathEscape(lesson)
+	if person != "" {
+		path += "?for=" + url.QueryEscape(person)
+	}
+	return c.Request("DELETE", path, nil, nil)
+}

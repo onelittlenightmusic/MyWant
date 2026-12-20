@@ -462,6 +462,10 @@ func (s *Server) setupRoutes() {
 	characters.HandleFunc("/{id}/home", s.getCharacterHome).Methods("GET", "OPTIONS")
 	// What it may offer a person, from their story with the wants (character_offer.go).
 	characters.HandleFunc("/{id}/offers", s.getCharacterOffers).Methods("GET", "OPTIONS")
+	// What a person taught it, kept in their bond with its mouth (want_context_taught.go).
+	characters.HandleFunc("/{id}/lessons", s.getCharacterLessons).Methods("GET", "OPTIONS")
+	characters.HandleFunc("/{id}/lessons", s.teachCharacter).Methods("POST")
+	characters.HandleFunc("/{id}/lessons/{lesson}", s.forgetLesson).Methods("DELETE", "OPTIONS")
 	characters.HandleFunc("/{id}", s.updateCharacter).Methods("PUT", "OPTIONS")
 	characters.HandleFunc("/{id}", s.deleteCharacter).Methods("DELETE", "OPTIONS")
 	// Move a character to a cell — optionally asking first. The one place that

@@ -112,6 +112,7 @@ var wantBondRules = map[string]string{
 	"preference":    "同じ設定を同じ値に3回以上した（want.change）。違う値にしたら数え直す",
 	"suggest_quiet": "長居したときにすすめたことに、続けて反応がなかった回数（数えるだけ。控えるのは今は止めている：want_suggest.go の suggestQuiet）。反応が1回あれば0に戻す",
 	"usual_next":    "この want のあと10分以内に同じ want へ行ったことが5回以上ある。30日行かなければ消す",
+	"taught":        "人がはっきり教えたこと（mywant characters teach、memory の読み込み）。心の判断では残さない。人が消すか、同じ名前で教え直すまで残る",
 }
 
 // wantBondTally counts something again and again: how often, last when, and
@@ -201,6 +202,10 @@ type wantBond struct {
 	SuggestQuietUntil string `json:"suggest_quiet_until,omitempty"`
 	// Told: what was told them of it while away (character.timing notify).
 	Told *wantBondEvent `json:"told,omitempty"`
+	// Taught: what they taught it (a character's mouth: its mind), kept as
+	// they said it until they forget it or teach it again
+	// (want_context_taught.go). Not counted, not cut short.
+	Taught []wantBondLesson `json:"taught,omitempty"`
 	// visitUndo: the bond before the visit just begun, to take it back if
 	// it turns out a pass (not kept: a pass spans seconds).
 	visitUndo *wantBond
@@ -664,12 +669,15 @@ func (c *wantContextStore) fromStories(storiesRoot string) error {
 	c.loadLocked()
 	// Counted before by an older rule: counted again from the stories, the
 	// greetings already made kept.
-	type made struct{ greetings, tried map[string]string }
+	type made struct {
+		greetings, tried map[string]string
+		taught           []wantBondLesson
+	}
 	kept := map[string]map[string]made{}
 	for id, wc := range c.byWant {
 		kept[id] = map[string]made{}
 		for ch, b := range wc.Characters {
-			kept[id][ch] = made{b.Greetings, b.GreetTried}
+			kept[id][ch] = made{b.Greetings, b.GreetTried, b.Taught}
 		}
 		c.dirty[id] = true
 	}
@@ -690,7 +698,19 @@ func (c *wantContextStore) fromStories(storiesRoot string) error {
 		for ch, b := range wc.Characters {
 			b.StandingSince, b.visitUndo = "", nil
 			if m, ok := kept[id][ch]; ok {
-				b.Greetings, b.GreetTried = m.greetings, m.tried
+				b.Greetings, b.GreetTried, b.Taught = m.greetings, m.tried, m.taught
+			}
+		}
+	}
+	// What they taught is not in the stories: kept whatever the stories hold.
+	for id, chars := range kept {
+		wc := c.byWant[id]
+		if wc == nil {
+			continue
+		}
+		for ch, m := range chars {
+			if len(m.taught) > 0 && wc.Characters[ch] == nil {
+				wc.Characters[ch] = &wantBond{Taught: m.taught}
 			}
 		}
 	}
@@ -767,6 +787,9 @@ func (b *wantBond) view(character string, now time.Time) (map[string]any, string
 		"first_met_at":      b.FirstMetAt,
 		"last_seen_at":      b.LastSeenAt,
 		"standing":          b.StandingSince != "",
+		// How many things they taught it — the lessons themselves go only to
+		// its mind (want_context_taught.go), not to a voice or a greeting.
+		"taught": len(b.Taught),
 	}
 	if ch, ok := mywant.GetCharacter(character); ok && ch != nil {
 		out["name"] = ch.Name

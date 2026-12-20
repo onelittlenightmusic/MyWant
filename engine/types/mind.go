@@ -42,6 +42,12 @@ type MindTurn struct {
 	Chat bool
 }
 
+// MindLessons, when set (by the server), is what person taught character
+// self that fits what they said (their bond with its mouth,
+// server/want_context_taught.go), as lines given with the message — "" for
+// none. Chosen by a rule; every mind gets them the same way.
+var MindLessons func(self, person, said string) string
+
 // mindEnder is a mind with something alive per mouth (an ACP session),
 // ended when the mouth's run ends.
 type mindEnder interface {
@@ -165,6 +171,7 @@ func mindStep(want *Want, m Mind) {
 	if strings.TrimSpace(text) == "" || channel == mindChannel || sender == mindSender || (self != "" && sender == self) {
 		return
 	}
+	said := text
 	if ctx, _ := latest["context"].(string); ctx != "" {
 		text += "\n\n" + ctx
 	}
@@ -175,6 +182,12 @@ func mindStep(want *Want, m Mind) {
 			name = c.Name
 		}
 		text = fmt.Sprintf("%s（%s）から: %s", name, who, text)
+		// What they taught it that fits what they said.
+		if MindLessons != nil {
+			if extra := MindLessons(self, who, said); extra != "" {
+				text += "\n\n" + extra
+			}
+		}
 	}
 	mindSetBusy(want.Metadata.ID, true)
 	go func() {
