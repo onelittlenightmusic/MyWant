@@ -872,6 +872,8 @@ func (s *Server) updateWant(w http.ResponseWriter, r *http.Request) {
 	}
 
 	updatedWant.Metadata.ID = foundWant.Metadata.ID
+	// Who changed it, when the screen says (?by=): before it is changed.
+	s.storyWantChangeBy(r, foundWant, updatedWant.Spec.Params, updatedWant.Metadata.Name)
 	// Preserve metadata fields not supplied in the PUT body so partial updates don't
 	// accidentally strip e.g. the name, type, labels, or ownerReferences.
 	if updatedWant.Metadata.Name == "" {
@@ -1013,6 +1015,7 @@ func (s *Server) patchWant(w http.ResponseWriter, r *http.Request) {
 		}
 		defer s.storyWantChange(as, foundWant, paramsPatch, labelsPatch)
 	}
+	s.storyWantChangeBy(r, foundWant, paramsPatch, "")
 
 	foundLabels := foundWant.GetLabels()
 	labels := maps.Clone(foundLabels)

@@ -98,3 +98,35 @@ func (s *Server) storyWantChange(as string, want *mywant.Want, params map[string
 	}
 	story.add(ws.StoryEvent{Character: as, Kind: storyKindWantChange, To: storyWantPlace(want), Detail: detail})
 }
+
+// storyWantChangeBy puts in the story of the person's own character
+// (?by=, a screen saying who uses it) what they changed of a want: the
+// parameters whose values differ, and its name if renamed. Unlike ?as=, the
+// person is the one changing it: nothing is asked.
+func (s *Server) storyWantChangeBy(r *http.Request, before *mywant.Want, params map[string]any, name string) {
+	by := strings.TrimSpace(r.URL.Query().Get("by"))
+	if by == "" || r.URL.Query().Get("as") != "" || before == nil {
+		return
+	}
+	if _, ok := mywant.GetCharacter(by); !ok {
+		return
+	}
+	old := before.GetSpec().Params
+	detail := map[string]string{}
+	for k, v := range params {
+		if v == nil {
+			continue
+		}
+		if was, ok := old[k]; ok && fmt.Sprint(was) == fmt.Sprint(v) {
+			continue
+		}
+		detail["param."+k] = fmt.Sprint(v)
+	}
+	if name != "" && name != before.Metadata.Name {
+		detail["name"] = name
+	}
+	if len(detail) == 0 {
+		return
+	}
+	story.add(ws.StoryEvent{Character: by, Kind: storyKindWantChange, To: storyWantPlace(before), Detail: detail})
+}

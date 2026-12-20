@@ -120,3 +120,46 @@ func TestGreetingSentence(t *testing.T) {
 		}
 	}
 }
+
+// The occasions of what is kept by rule: named and told since the visit
+// before; on the day's first visit, asked again, the usual next, asked often.
+func TestWantOccasionsKept(t *testing.T) {
+	now := time.Date(2026, 12, 19, 9, 0, 0, 0, time.Local)
+	ts := func(d time.Duration) string { return now.Add(d).Format(time.RFC3339) }
+	base := func() *wantBond {
+		return &wantBond{Visits: 4, FirstMetAt: ts(-72 * time.Hour), LastSeenAt: ts(-24 * time.Hour),
+			ArriveAt: ts(-24 * time.Hour), PrevArriveAt: ts(-48 * time.Hour), StageAtArrive: "new"}
+	}
+	key := func(b *wantBond) string { o, _ := b.occasionOf(now); return o.Key }
+
+	b := base()
+	b.Moments = []wantBondEvent{{Rule: "named", At: ts(-23 * time.Hour), Detail: map[string]string{"name": "てんき"}}}
+	if o, _ := b.occasionOf(now); o.Key != "named" || !strings.Contains(o.Fact, "てんき") {
+		t.Fatalf("named: %v", o)
+	}
+	b = base()
+	b.Told = &wantBondEvent{Rule: "told", At: ts(-time.Hour), Detail: map[string]string{"said": "気になることができた：「傘を忘れないでね」"}}
+	if o, _ := b.occasionOf(now); !strings.HasPrefix(o.Key, "told_") || !strings.Contains(o.Fact, "傘を忘れないでね") || strings.Contains(o.Fact, "「") {
+		t.Fatalf("told: %v", o)
+	}
+	b = base()
+	b.Unanswered = map[string]wantBondEvent{"rounds": {Rule: "reask", At: ts(-30 * time.Hour)}}
+	if key(b) != "reask_rounds" {
+		t.Fatalf("reask: %v", key(b))
+	}
+	b = base()
+	b.Next = map[string]*wantBondTally{"want-t": {Count: 5, LastAt: ts(-24 * time.Hour), Name: "乗り換え"}}
+	b.Asked = map[string]*wantBondTally{"forecast": {Count: 3, LastAt: ts(-24 * time.Hour)}}
+	if key(b) != "next_want-t" {
+		t.Fatalf("next: %v", key(b))
+	}
+	b.Next = nil
+	if key(b) != "asked_forecast" {
+		t.Fatalf("asked: %v", key(b))
+	}
+	// Not the day's first visit: none of these.
+	b.LastSeenAt = ts(-time.Hour)
+	if o, ok := b.occasionOf(now); ok {
+		t.Fatalf("a second visit today: %v", o)
+	}
+}

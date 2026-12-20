@@ -104,6 +104,7 @@ const (
 // rule a moment or an unanswered question names.
 var wantBondRules = map[string]string{
 	"made":         "ロボットに頼んで、この want を作った（act.done action=new）",
+	"named":        "この want に名前を付けた（want.change name、?by= で本人が変えたとき）",
 	"first_answer": "頼んだことに、この want が初めて答えた（act.done action=existing の最初の1回）",
 	"reask":        "答えたあと、ほぼ同じことを聞き直された（turn.outcome reask）。同じことに答えて、そこへ行ってもらえたら消す",
 	"asked_often":  "同じことを3回以上聞かれた（turn.outcome の plan.capability）。30日聞かれなければ消す。聞かれた言葉は残さない",
@@ -335,6 +336,10 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 			b.Told = &wantBondEvent{Rule: "told", At: stamp, Detail: map[string]string{
 				"timing": ev.Detail["timing"], "said": ev.Detail["said"]}}
 			c.dirty[p.ID] = true
+			// Its greeting made now, for when they come.
+			if c.onLeave != nil {
+				c.onLeave(p.ID, ev.Character)
+			}
 		}
 		return
 	case ws.StoryKindActDone, ws.StoryKindTurnOutcome:
@@ -421,6 +426,9 @@ func (c *wantContextStore) noteLocked(ev ws.StoryEvent, p *ws.StoryPlace, at tim
 		}
 	case storyKindWantChange:
 		b.Cares++
+		if n := ev.Detail["name"]; n != "" {
+			b.addMoment("named", stamp, map[string]string{"name": n})
+		}
 		for k, v := range ev.Detail {
 			if !strings.HasPrefix(k, "param.") {
 				continue

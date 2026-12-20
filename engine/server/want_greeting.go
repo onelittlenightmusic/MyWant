@@ -34,6 +34,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -99,6 +100,7 @@ func (b *wantBond) arrival(now time.Time) (v wantBond, away, missed int, newDay 
 		return v, away, missed, newDay
 	}
 	v.Visits++
+	v.PrevArriveAt, v.ArriveAt = b.ArriveAt, now.In(time.Local).Format(time.RFC3339)
 	v.StageAtPrevArrive = b.StageAtArrive
 	v.StageAtArrive = v.stage().Name
 	if t, err := time.Parse(time.RFC3339, b.LastSeenAt); err == nil {
@@ -125,6 +127,20 @@ func (b *wantBond) occasionOf(now time.Time) (wantOccasion, bool) {
 			return wantOccasion{fmt.Sprintf("visits_%d", m), fmt.Sprintf("来てくれたのが今日で%d回目", m)}, true
 		}
 	}
+	// What happened since the visit before: named, told of while away.
+	if m := v.momentSince("named"); m != nil {
+		return wantOccasion{"named", fmt.Sprintf("名前を「%s」と付けてくれた", m.Detail["name"])}, true
+	}
+	if t := v.Told; t != nil {
+		if at, err := time.Parse(time.RFC3339, t.At); err == nil && now.Sub(at) <= wantBondToldFor {
+			return wantOccasion{"told_" + strings.Map(keepDigits, t.At), "来ていないあいだに、気になることを知らせておいた（" + toldGist(t.Detail["said"]) + "）"}, true
+		}
+	}
+	if newDay {
+		for _, k := range bondKeys(v.Unanswered) {
+			return wantOccasion{"reask_" + k, "前に「" + k + "」のことを聞かれて、うまく答えられなかった"}, true
+		}
+	}
 	if away >= 3 {
 		bucket, fact := "3", "数日ぶりに来てくれた"
 		switch {
@@ -142,6 +158,14 @@ func (b *wantBond) occasionOf(now time.Time) (wantOccasion, bool) {
 		}
 		return wantOccasion{key, fact}, true
 	}
+	if newDay {
+		if id, t := v.often(v.Next, wantBondNextOften, now); t != nil {
+			return wantOccasion{"next_" + id, "いつもこのあと「" + t.Name + "」に行く"}, true
+		}
+		if k, t := v.often(v.Asked, wantBondAskedOften, now); t != nil {
+			return wantOccasion{"asked_" + k, "よく「" + k + "」のことを聞いてくれる"}, true
+		}
+	}
 	if newDay && v.stageAtLeast("friend") && len(v.Parts) > 0 {
 		best, n := "", 0
 		for _, p := range dayParts {
@@ -154,6 +178,70 @@ func (b *wantBond) occasionOf(now time.Time) (wantOccasion, bool) {
 		}
 	}
 	return wantOccasion{}, false
+}
+
+// momentSince is the moment kept by rule since the visit before this one.
+func (b *wantBond) momentSince(rule string) *wantBondEvent {
+	prev, err1 := time.Parse(time.RFC3339, b.PrevArriveAt)
+	cur, err2 := time.Parse(time.RFC3339, b.ArriveAt)
+	for i := range b.Moments {
+		m := &b.Moments[i]
+		at, err := time.Parse(time.RFC3339, m.At)
+		if m.Rule != rule || err != nil || err2 != nil {
+			continue
+		}
+		if (err1 != nil || at.After(prev)) && at.Before(cur) {
+			return m
+		}
+	}
+	return nil
+}
+
+// often is the most counted of a tally that is theirs (often enough, lately).
+func (b *wantBond) often(m map[string]*wantBondTally, n int, now time.Time) (string, *wantBondTally) {
+	best, bt := "", (*wantBondTally)(nil)
+	for _, k := range bondKeys(m) {
+		t := m[k]
+		lt, err := time.Parse(time.RFC3339, t.LastAt)
+		if t.Count < n || err != nil || now.Sub(lt) > wantBondForgetAfter {
+			continue
+		}
+		if bt == nil || t.Count > bt.Count {
+			best, bt = k, t
+		}
+	}
+	return best, bt
+}
+
+func bondKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func keepDigits(r rune) rune {
+	if r >= '0' && r <= '9' {
+		return r
+	}
+	return -1
+}
+
+// toldGist is what was told, short: the words quoted, at most 30 runes.
+func toldGist(said string) string {
+	if i := strings.Index(said, "「"); i >= 0 {
+		said = said[i+len("「"):]
+		if j := strings.LastIndex(said, "」"); j >= 0 {
+			said = said[:j]
+		}
+	}
+	r := []rune(strings.TrimSpace(said))
+	if len(r) > 30 {
+		r = r[:30]
+	}
+	return string(r)
 }
 
 func (b *wantBond) stageAtLeast(name string) bool {
@@ -334,6 +422,13 @@ func (g *wantGreeter) make(j greetJob) {
 		if ok {
 			if b.Greetings == nil {
 				b.Greetings = map[string]string{}
+			}
+			if strings.HasPrefix(occ.Key, "told_") {
+				for k := range b.Greetings {
+					if strings.HasPrefix(k, "told_") {
+						delete(b.Greetings, k)
+					}
+				}
 			}
 			b.Greetings[occ.Key] = words
 			delete(b.GreetTried, occ.Key)
