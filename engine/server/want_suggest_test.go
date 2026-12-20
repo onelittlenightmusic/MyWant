@@ -193,3 +193,27 @@ func TestSuggestPlain(t *testing.T) {
 		t.Fatal("the plain words are not taken themselves")
 	}
 }
+
+// goto: offered with the place its page opens, while the slot is to come.
+func TestSuggestGoto(t *testing.T) {
+	ans := mywant.ResultHistoryEntry{Timestamp: time.Date(2026, 12, 20, 11, 59, 0, 0, time.Local), Current: true,
+		Fields: map[string]any{"first_at": "2026-12-20T07:00:00.000Z", "first_time": "16:00", "first_store": "中野新橋店",
+			"first_url": "https://example.com/r", "first_goto_values": map[string]any{"when": "12/20 16:00"}}}
+	caps := []mywant.WantCapabilityDef{
+		{Name: "restart", Suggest: &ws.CapabilitySuggest{After: "first_at", Fact: "いちばん早い{first_time}の枠はもう過ぎた"}},
+		{Name: "goto", Suggest: &ws.CapabilitySuggest{Before: "first_at", Fact: "{first_store}の{first_time}が空いてる"}},
+	}
+	all := func(string) bool { return true }
+	sg, ok := suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local))
+	if !ok || sg.Capability != "goto" || sg.Open == nil || sg.Open.URL != "https://example.com/r" || sg.Fact != "中野新橋店の16:00が空いてる" {
+		t.Fatalf("goto: %+v", sg)
+	}
+	sg, ok = suggestFrom(caps, all, ans, time.Date(2026, 12, 20, 16, 30, 0, 0, time.Local))
+	if !ok || sg.Capability != "restart" {
+		t.Fatalf("after the slot: %+v", sg)
+	}
+	delete(ans.Fields, "first_url")
+	if sg, ok := suggestFrom(caps[1:], all, ans, time.Date(2026, 12, 20, 12, 30, 0, 0, time.Local)); ok {
+		t.Fatalf("goto with no page: %+v", sg)
+	}
+}

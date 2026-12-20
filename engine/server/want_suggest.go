@@ -78,6 +78,9 @@ type suggestion struct {
 	Label      string `json:"label"`
 	Say        string `json:"say"`
 	Fact       string `json:"fact"`
+	// Open: for goto, the place its page opens (its way: the want's
+	// goto_template filled with goto_values, lib/webGuide).
+	Open *suggestOpen `json:"open,omitempty"`
 	// Choices: its replies, as the robot's offer has them (robotYesNo):
 	// the first takes it, the other lets it go.
 	Choices []string `json:"choices"`
@@ -400,7 +403,16 @@ func suggestFrom(caps []mywant.WantCapabilityDef, allowed func(string) bool, ans
 			continue
 		}
 		std, ok := stdCapNamed(c.Name)
-		if !ok || std.Action == "" {
+		desc := std.Description
+		var open *suggestOpen
+		switch {
+		case c.Name == visitorGoto:
+			// Opened by their page: the place the answer is at.
+			if open = openOf(ans); open == nil {
+				continue
+			}
+			desc = visitorGotoDesc
+		case !ok || std.Action == "":
 			continue // only what the engine can do for them
 		}
 		if !suggestHolds(*c.Suggest, ans, now) {
@@ -412,11 +424,39 @@ func suggestFrom(caps []mywant.WantCapabilityDef, allowed func(string) bool, ans
 		}
 		label := c.Description
 		if strings.TrimSpace(label) == "" {
-			label = std.Description
+			label = desc
 		}
-		return &suggestion{Capability: c.Name, Label: capLabel(label), Fact: fact, done: c.Suggest.Done}, true
+		return &suggestion{Capability: c.Name, Label: capLabel(label), Fact: fact, Open: open, done: c.Suggest.Done}, true
 	}
 	return nil, false
+}
+
+// visitorGoto is a capability a visitor may be offered beside the standard
+// ones: the place the answer is at, opened on its page with the way there
+// shown (lib/webGuide's openWithGuide) — by their page, from the press, for
+// a new tab opens only from one; the server only notes it taken. Not the
+// robot's: it has no page to open it on.
+const (
+	visitorGoto     = "goto"
+	visitorGotoDesc = "ページを開いて、そこまで案内する"
+)
+
+// suggestOpen is the place a goto opens: its page, and the values its way
+// is filled with.
+type suggestOpen struct {
+	URL        string `json:"url"`
+	GotoValues any    `json:"goto_values,omitempty"`
+}
+
+// openOf is where the answer is at: its url (and goto_values), else its
+// first item's (first_url, first_goto_values — a list of places).
+func openOf(ans mywant.ResultHistoryEntry) *suggestOpen {
+	for _, prefix := range []string{"", "first_"} {
+		if u, ok := ans.Fields[prefix+"url"].(string); ok && strings.HasPrefix(u, "http") {
+			return &suggestOpen{URL: u, GotoValues: ans.Fields[prefix+"goto_values"]}
+		}
+	}
+	return nil
 }
 
 // currentAnswer is the want's answer as it is now.
@@ -631,6 +671,13 @@ func (s *Server) takeWantSuggestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	std, _ := stdCapNamed(sg.Capability)
+	if sg.Capability == visitorGoto {
+		// Opened by their page as it was pressed: noted, and answered.
+		story.add(ws.StoryEvent{Character: sg.Character, Kind: storyKindSuggestTake, To: storyWantPlace(want),
+			Detail: map[string]string{"capability": sg.Capability}})
+		s.JSONResponse(w, http.StatusOK, map[string]any{"taken": sg.ID, "capability": sg.Capability, "say": suggestOpening})
+		return
+	}
 	switch std.Action {
 	case "restart":
 		if err := s.backend("POST", "/api/v1/wants/"+want.Metadata.ID+"/restart", nil, nil); err != nil {
@@ -681,8 +728,9 @@ func (s *Server) suggestDoneWords(sg *suggestion, takenAt time.Time) string {
 
 // What a want says when what it offered is taken: at once, and once done.
 const (
-	suggestAck  = "わかった、待ってね"
-	suggestDone = "調べ直したよ"
+	suggestAck     = "わかった、待ってね"
+	suggestOpening = "開くね、案内するよ"
+	suggestDone    = "調べ直したよ"
 )
 
 // storyKindSuggestTake: a visitor took what a want offered them.

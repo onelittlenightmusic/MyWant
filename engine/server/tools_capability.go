@@ -198,8 +198,9 @@ func (s *Server) boardCapabilities() []wantCap {
 				continue
 			}
 			// A standard one named again only to say when to offer it
-			// (suggest, want_suggest.go) is the standard one.
-			if _, std := stdCapNamed(c.Name); std {
+			// (suggest, want_suggest.go) is the standard one; goto is
+			// opened by a visitor's page, never the robot's to ask.
+			if _, std := stdCapNamed(c.Name); std || c.Name == visitorGoto {
 				continue
 			}
 			// One the want does not answer the wants by (its spec.answer)
