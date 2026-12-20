@@ -45,10 +45,29 @@ wantType:
     operator: '=='
     value: done
 
-  # Its answer: the newest unread mail.
-  finalResultField: emails
+  # Its answer: how the inbox stands, in a sentence (summary: 未読48通。いちばん
+  # 新しいのは…, or 未読はありません) — kept each time it changes, nothing unread
+  # too, so what it says is said again of the inbox as it is now. The mail
+  # itself is its state's emails (its card, the unread capability).
+  finalResultField: summary
 
   timings:
+    # The standard timing "answer" says nothing itself: inbox below says it
+    # again in its voice's words (gmail.voice.py: how many, from whom), and
+    # new_mail / piling_up say what is news.
+    - name: answer
+      description: 受信箱の様子が変わったとき（ここでは知らせない）
+      icon: mail
+      murmur: false
+      notify: false
+    # The count changed — up or down to none: said again of the inbox as it
+    # is now (its voice: gmail.voice.py), on its tile, not to the devices.
+    - name: inbox
+      description: 未読の数が変わったとき（今の数で言い直す）
+      icon: mail
+      onChange: count
+      murmur: true
+      notify: false
     - name: new_mail
       description: 新しいメールが来たとき
       icon: mail
