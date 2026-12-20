@@ -429,19 +429,28 @@ func currentAnswer(w *mywant.Want) (mywant.ResultHistoryEntry, bool) {
 	return mywant.ResultHistoryEntry{}, false
 }
 
+// answeredAt is when the answer was last found to hold: searched again and
+// found the same, it is today's (LastSeen), not the day it first came.
+func answeredAt(ans mywant.ResultHistoryEntry) time.Time {
+	if ans.LastSeen.After(ans.Timestamp) {
+		return ans.LastSeen
+	}
+	return ans.Timestamp
+}
+
 // offerField is a field of the answer: its fields, and answered_on (the
-// day it was answered, M/D).
+// day it was last found to hold, M/D).
 func offerField(ans mywant.ResultHistoryEntry, name string) (any, bool) {
-	if name == "answered_on" && !ans.Timestamp.IsZero() {
-		t := ans.Timestamp.In(time.Local)
+	if name == "answered_on" && !answeredAt(ans).IsZero() {
+		t := answeredAt(ans).In(time.Local)
 		return fmt.Sprintf("%d/%d", int(t.Month()), t.Day()), true
 	}
 	v, ok := ans.Fields[name]
 	return v, ok && v != nil
 }
 
-// offerTime reads a time field: RFC3339, or HH:MM on the day of the answer
-// (the next day if that is well before it was answered).
+// offerTime reads a time field: RFC3339, or HH:MM on the day the answer was
+// last found to hold (the next day if that is well before it).
 func offerTime(ans mywant.ResultHistoryEntry, name string) (time.Time, bool) {
 	v, ok := offerField(ans, name)
 	if !ok {
@@ -452,10 +461,10 @@ func offerTime(ans mywant.ResultHistoryEntry, name string) (time.Time, bool) {
 		return t, true
 	}
 	hm, err := time.Parse("15:04", s)
-	if err != nil || ans.Timestamp.IsZero() {
+	if err != nil || answeredAt(ans).IsZero() {
 		return time.Time{}, false
 	}
-	at := ans.Timestamp.In(time.Local)
+	at := answeredAt(ans).In(time.Local)
 	t := time.Date(at.Year(), at.Month(), at.Day(), hm.Hour(), hm.Minute(), 0, 0, time.Local)
 	if t.Before(at.Add(-12 * time.Hour)) {
 		t = t.AddDate(0, 0, 1)
@@ -616,8 +625,24 @@ func (s *Server) takeWantSuggestion(w http.ResponseWriter, r *http.Request) {
 	}
 	story.add(ws.StoryEvent{Character: sg.Character, Kind: storyKindSuggestTake, To: storyWantPlace(want),
 		Detail: map[string]string{"capability": sg.Capability}})
-	s.JSONResponse(w, http.StatusOK, map[string]any{"taken": sg.ID, "capability": sg.Capability})
+	// Done when it settles: said so, to them, while they stay.
+	go func() {
+		s.robotWaitSettled(want.Metadata.ID, planResultWait)
+		if !wantContexts.standing(sg.Want, sg.Character) {
+			return
+		}
+		broadcastSSE("want_suggest", &suggestion{ID: sg.ID + "-done", Want: sg.Want, WantName: sg.WantName,
+			Character: sg.Character, Capability: sg.Capability, Say: suggestDone, Choices: []string{}})
+	}()
+	// Said at once, as the robot answers a yes (its words, not a model's).
+	s.JSONResponse(w, http.StatusOK, map[string]any{"taken": sg.ID, "capability": sg.Capability, "say": suggestAck})
 }
+
+// What a want says when what it offered is taken: at once, and once done.
+const (
+	suggestAck  = "わかった、待ってね"
+	suggestDone = "調べ直したよ"
+)
 
 // storyKindSuggestTake: a visitor took what a want offered them.
 const storyKindSuggestTake = "suggest.take"

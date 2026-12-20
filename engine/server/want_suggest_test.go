@@ -161,3 +161,19 @@ func TestSuggestTakenLate(t *testing.T) {
 		t.Fatal("taken twice")
 	}
 }
+
+// Searched again and found the same: the answer is today's (LastSeen), so a
+// train that leaves later today is not one already gone.
+func TestSuggestAnsweredAgain(t *testing.T) {
+	first := time.Date(2026, 12, 13, 12, 33, 0, 0, time.Local)
+	again := time.Date(2026, 12, 20, 11, 58, 0, 0, time.Local)
+	ans := transitAnswer(first)
+	ans.LastSeen = again
+	c := ws.CapabilitySuggest{After: "departure"}
+	if suggestHolds(c, ans, again.Add(time.Minute)) {
+		t.Fatal("today's 21:02 taken as gone")
+	}
+	if f, _ := fillFields("{answered_on}", ans); f != "12/20" {
+		t.Fatalf("answered_on: %s", f)
+	}
+}
