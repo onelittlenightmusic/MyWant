@@ -14,6 +14,9 @@ wantType:
       riffable: source
       user-control: "true"
       type-icon: MapPin
+      # Drawn as a folded paper map on the floor (guiex forms/surfaces/foldedMap):
+      # a pin at lat / lng, how sure it is round it, grey when old.
+      form-style: map
       # A position is kept as an answer — and so announced — only when it
       # arrives at a saved place: near_place set, and changed (the engine's
       # filter, result_history_keep.go). Not every move.
