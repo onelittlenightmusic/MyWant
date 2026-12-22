@@ -1,0 +1,60 @@
+wantType:
+  metadata:
+    name: trash
+    title: Trash
+    description: |
+      A bin you can put things in.
+
+      Drop a want or a thing onto this tile on the canvas and it is archived —
+      the lid opens, it goes in, and it is off the board. Archiving, not
+      deleting: a bin you cannot reach back into is a shredder, and dropping a
+      tile is a small enough gesture to make by accident. A want gets the
+      archived label it has always used; a thing is unpinned, which is the same
+      act for one. Both come back from their list's archive drawer.
+
+      What it adds is the automation: the archive was a menu item you had to go
+      and find, and this is a place you carry the tile to.
+
+      And you can reach back in: stood on, it opens over its tile (guiex
+      bag/bagDesigns `trash`) and shows what was thrown into it, newest first,
+      four by two, the oldest sunk below. Each is marked with the bin it went
+      into (mywant.io/thrown-into). One taken out is unarchived and put beside
+      whoever took it.
+
+      The want does nothing on its own. It holds no parameters and runs no
+      chain; it exists to be somewhere on the board.
+    version: '1.0'
+    category: home
+    pattern: independent
+    labels:
+      aliases: "trash,ゴミ箱"
+      user-control: "true"
+      type-icon: Trash2
+      category-icon: House
+      # Drawn on the board rather than iconed, because the lid has to open.
+      # A surface (what the tile is MADE of) rather than a form: the bin has no
+      # end pointing anywhere, so there is no shape to lay out — only a face.
+      form-style: trash
+      # Opens over its tile while stood on, as a fridge does (guiex
+      # bag/bagDesigns `trash`): what was thrown in, newest first. What is in
+      # it is archived (bag-archive): putting in archives, taking out restores.
+      bag-design: trash
+      bag-archive: "true"
+      category-bg-light: "linear-gradient(160deg, #e2e8f0 0%, #f8fafc 100%)"
+      category-bg-dark: "linear-gradient(160deg, #334155 0%, #0f172a 100%)"
+  # What it says when someone stands on it (see want-type-spec: voice).
+  voice:
+    locale: en
+    lines:
+      - Drop anything on me to put it away
+
+  # Nothing to configure. Same shape as `button`, which is also a tile that
+  # exists to be pressed rather than to be set up.
+  parameters: []
+
+  examples:
+    - description: A bin sitting on the canvas
+      want:
+        metadata:
+          name: trash
+          type: trash
