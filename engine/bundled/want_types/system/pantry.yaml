@@ -1,0 +1,47 @@
+wantType:
+  metadata:
+    name: pantry
+    title: Pantry
+    description: |
+      A pantry on the board: a tall wooden cupboard that wants are kept in —
+      what is not used now but kept for later, as a fridge keeps what is used
+      soon. Stand on it and its doors open over its tile: four shelves of four,
+      each shelf with its name on a tag (`shelves`).
+
+      What is in it is not on the board: a want kept in it carries the pantry's
+      id and a pocket (annotations mywant.io/bag, mywant.io/bag-slot) in place
+      of a cell, so it goes where the pantry goes. Its look and its pockets are
+      the GUI's bag design `pantry` (labels.bag-design).
+    version: '1.0'
+    category: home
+    pattern: independent
+    labels:
+      aliases: "pantry,パントリー,食品庫,棚"
+      # Opens as a bag does, in the design of this name (guiex bag/bagDesigns).
+      bag-design: pantry
+      # Drawn as a wooden cupboard (guiex forms/surfaces/pantry).
+      form-style: pantry
+      type-icon: "Archive"
+      category-icon: "House"
+      type-tone-color: "#b07a45"
+  voice:
+    locale: ja
+    lines:
+      - しまっておくね
+  parameters:
+    - name: shelves
+      description: The shelves' names, top to bottom, comma-separated — written on each shelf's tag.
+      type: string
+      default: "朝,仕事,買い置き,季節"
+      required: false
+  state: []
+  examples:
+  - title: A pantry
+    description: A pantry to keep wants in, its shelves named
+    want:
+      metadata:
+        name: my-pantry
+        type: pantry
+      spec:
+        params:
+          shelves: "朝,仕事,買い置き,季節"

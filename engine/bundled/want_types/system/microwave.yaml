@@ -1,0 +1,39 @@
+wantType:
+  metadata:
+    name: microwave
+    title: Microwave
+    description: |
+      A microwave on the board: wants are put in it (three by two), and
+      warming them runs each of them again — the restart every want has — so
+      a route, the weather, the mail are fresh at one press. Stand on it and
+      its door opens over its tile, with its button beside what is in it.
+
+      What is in it is not on the board: a want kept in it carries the
+      microwave's id and a pocket (annotations mywant.io/bag, mywant.io/bag-slot)
+      in place of a cell. Its look, its pockets and its button are the GUI's bag
+      design `microwave` (labels.bag-design).
+    version: '1.0'
+    category: home
+    pattern: independent
+    labels:
+      aliases: "microwave,電子レンジ,レンジ,チン"
+      # Opens as a bag does, in the design of this name (guiex bag/bagDesigns).
+      bag-design: microwave
+      # Drawn as a microwave (guiex forms/surfaces/microwave).
+      form-style: microwave
+      type-icon: "Microwave"
+      category-icon: "House"
+      type-tone-color: "#94a3b8"
+  voice:
+    locale: ja
+    lines:
+      - 温め直すよ
+  parameters: []
+  state: []
+  examples:
+  - title: A microwave
+    description: A microwave to warm wants up in
+    want:
+      metadata:
+        name: my-microwave
+        type: microwave
