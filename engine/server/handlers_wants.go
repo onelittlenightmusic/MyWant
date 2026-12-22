@@ -1124,6 +1124,7 @@ func (s *Server) deleteWant(w http.ResponseWriter, r *http.Request) {
 
 	if s.globalBuilder != nil {
 		if want, _, found := s.globalBuilder.FindWantByID(wantID); found {
+			s.spillContainers([]string{wantID})
 			want.SetStatus(mywant.WantStatusDeleting)
 			s.globalBuilder.DeleteWantsAsyncWithTracking([]string{wantID})
 			boardWantsChanged(wantID)
@@ -1143,6 +1144,7 @@ func (s *Server) deleteWants(w http.ResponseWriter, r *http.Request) {
 			s.JSONError(w, r, http.StatusForbidden, "System wants cannot be deleted", "")
 			return
 		}
+		s.spillContainers(wantIDs)
 		if err := s.globalBuilder.QueueWantDelete(wantIDs); err != nil {
 			s.JSONError(w, r, http.StatusInternalServerError, "Batch deletion failed", err.Error())
 			return

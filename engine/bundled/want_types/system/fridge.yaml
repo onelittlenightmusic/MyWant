@@ -1,0 +1,40 @@
+wantType:
+  metadata:
+    name: fridge
+    title: Fridge
+    description: |
+      A fridge on the board: a small board of its own that wants are kept in.
+      Stand on it and it opens over its tile — its freezer, its shelves, its
+      door's pockets — and what is in it can be taken out onto the board, or
+      put into a character's bag; open your bag beside it and the two trade.
+
+      What is in it is not on the board: a want kept in it carries the fridge's
+      id and a pocket (annotations mywant.io/bag, mywant.io/bag-slot) in place
+      of a cell, so it goes where the fridge goes. Its look and its pockets are
+      the GUI's bag design `fridge` (labels.bag-design), a custom may give
+      another.
+    version: '1.0'
+    category: home
+    pattern: independent
+    labels:
+      aliases: "fridge,refrigerator,冷蔵庫,れいぞうこ"
+      # Opens as a bag does, in the design of this name (guiex bag/bagDesigns).
+      bag-design: fridge
+      # Drawn as a fridge (guiex forms/surfaces/fridge).
+      form-style: fridge
+      type-icon: "Refrigerator"
+      category-icon: "House"
+      type-tone-color: "#94a3b8"
+  voice:
+    locale: ja
+    lines:
+      - 冷やしておくよ
+  parameters: []
+  state: []
+  examples:
+  - title: A fridge
+    description: A fridge to keep wants in
+    want:
+      metadata:
+        name: my-fridge
+        type: fridge
