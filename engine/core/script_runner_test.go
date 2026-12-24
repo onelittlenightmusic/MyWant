@@ -3,6 +3,7 @@ package mywant
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -83,5 +84,59 @@ func TestInlineScript_RequiredWithoutRunnerRefuses(t *testing.T) {
 	t.Setenv("MYWANT_SANDBOX", "required")
 	if _, err := runInline(inlineRun{Want: inlineTestWant(), Argv: []string{"true"}}); !errors.Is(err, errMRSNoRunner) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// A python inline script in the runner is run in a fork of the warm runner,
+// not a fresh python3 — and cannot tell: its exit code, what it printed to
+// either stream, its argv, the files it was given, the
+// environment it was given, stdin empty, an uncaught exception a traceback
+// and 1. And the same here, where python3 is started as ever.
+func TestInlineScript_PythonForkedInTheRunnerAsStarted(t *testing.T) {
+	mrsNeedPython(t)
+	for _, where := range []string{"here", "runner"} {
+		t.Run(where, func(t *testing.T) {
+			mrsSandboxHome(t)
+			t.Setenv("MYWANT_SANDBOX", "")
+			if where == "runner" {
+				mrsStartRunner(t, RunnerOptions{Host: "127.0.0.1", NoJail: true})
+			} else {
+				t.Setenv("MYWANT_RUNNER", "off")
+			}
+			want := inlineTestWant()
+			py := `import os, sys
+print("argv", sys.argv[1:], "in", sys.stdin.read() == "", "warm", "urllib.request" in sys.modules)
+print("env", os.environ.get("IN_FILE", "").endswith("data.txt"), open(os.environ["IN_FILE"]).read())
+open(os.environ["OUT_FILE"], "w").write("left")
+print("to stderr", file=sys.stderr)
+sys.exit(5)`
+			res, err := runInline(inlineRun{
+				Want:    want,
+				Argv:    []string{"python3", "s.py", "a1"},
+				Files:   map[string][]byte{"s.py": []byte(py), "data.txt": []byte("kept")},
+				FileEnv: map[string]string{"IN_FILE": "data.txt", "OUT_FILE": "out.txt"},
+				Outputs: []string{"out.txt"},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Warm only in the runner: what it imported first is there already.
+			wantOut := "argv ['a1'] in True warm " + map[string]string{"here": "False", "runner": "True"}[where] + "\nenv True kept\n"
+			if res.ExitCode != 5 || string(res.Stdout) != wantOut || string(res.Stderr) != "to stderr\n" || string(res.Outputs["out.txt"]) != "left" {
+				t.Errorf("result = code %d stdout %q stderr %q outputs %v", res.ExitCode, res.Stdout, res.Stderr, res.Outputs)
+			}
+
+			res, err = runInline(inlineRun{
+				Want:  want,
+				Argv:  []string{"python3", "s.py"},
+				Files: map[string][]byte{"s.py": []byte("raise ValueError('boom')")},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.ExitCode != 1 || !strings.Contains(string(res.Stderr), "ValueError: boom") {
+				t.Errorf("uncaught: code %d stderr %q", res.ExitCode, res.Stderr)
+			}
+		})
 	}
 }

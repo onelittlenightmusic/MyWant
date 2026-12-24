@@ -898,14 +898,25 @@ def _run_command(params, env):
         env = dict(env)
         for k, name in (params.get("file_env") or {}).items():
             env[k] = os.path.join(work, os.path.basename(name))
-        try:
-            p = subprocess.run(argv, cwd=work, env=env, stdin=subprocess.DEVNULL,
-                               capture_output=True, timeout=float(params.get("timeout") or 120),
-                               preexec_fn=_die_with_parent)
-        except FileNotFoundError:
-            return {"status": "failed", "error": f"{argv[0]}: not found in the runner"}
-        except subprocess.TimeoutExpired:
-            return {"status": "failed", "error": "script timed out in the runner"}
+        timeout = float(params.get("timeout") or 120)
+        script = _python_script(params["command"], files)
+        if script is not None:
+            # A python script, run here by forking this warm interpreter rather
+            # than by starting python3 (see _fork_python).
+            ran = _fork_python(os.path.join(work, script), argv[2:], work, env, timeout)
+            if ran is None:
+                return {"status": "failed", "error": "script timed out in the runner"}
+            code, stdout, stderr = ran
+        else:
+            try:
+                p = subprocess.run(argv, cwd=work, env=env, stdin=subprocess.DEVNULL,
+                                   capture_output=True, timeout=timeout,
+                                   preexec_fn=_die_with_parent)
+            except FileNotFoundError:
+                return {"status": "failed", "error": f"{argv[0]}: not found in the runner"}
+            except subprocess.TimeoutExpired:
+                return {"status": "failed", "error": "script timed out in the runner"}
+            code, stdout, stderr = p.returncode, p.stdout, p.stderr
         outputs = {}
         for name in params.get("outputs") or []:
             try:
@@ -914,13 +925,127 @@ def _run_command(params, env):
             except OSError:
                 pass
         return {"status": "completed", "state_updates": {
-            "exit_code": p.returncode,
-            "stdout": p.stdout.decode("utf-8", "replace"),
-            "stderr": p.stderr.decode("utf-8", "replace"),
+            "exit_code": code,
+            "stdout": stdout.decode("utf-8", "replace"),
+            "stderr": stderr.decode("utf-8", "replace"),
             "outputs": outputs,
         }}
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def _python_script(command, files):
+    """The script's name when an inline command is `python3 <its script>` (an
+    inline agent's `runtime: python`) and python3 is this interpreter; else
+    None, and the command is started as it is."""
+    import shutil
+    if len(command) < 2 or command[1] not in files or not str(command[1]).endswith(".py"):
+        return None
+    exe = command[0]
+    if exe not in ("python3", "python") and not os.path.isabs(exe):
+        return None
+    found = shutil.which(exe) if not os.path.isabs(exe) else exe
+    if not found or os.path.realpath(found) != os.path.realpath(sys.executable):
+        return None  # another python (a venv, a version): its own
+    return command[1]
+
+
+def _fork_python(script, args, cwd, env, timeout):
+    """Run an inline python script as `python3 script` would, in a fork of
+    this interpreter. Returns (exit code, stdout, stderr), or None when its
+    time ran out (it is killed).
+
+    Starting python3 costs 33ms where forking a warm one costs 1.5-3ms (fly,
+    2026-10-18), and what the warm one imported (_WARM, the SDK) is not
+    imported again. An inline monitor ticks every few seconds — the body
+    plugin's eight organs were each starting python3 on every tick, and with
+    them the fly Machine's shared CPU was given away to steal (92% over ten
+    seconds, load 9 on 2 vCPU, 2026-12-24). A process of its own still, as
+    before: its own globals, argv, environment, working directory, stdin from
+    nothing, and what it prints read back, so a script cannot tell the two
+    apart but by how soon it starts."""
+    import signal
+    import tempfile
+    out, err = tempfile.TemporaryFile(), tempfile.TemporaryFile()
+    pid = os.fork()
+    if pid == 0:
+        code = 1
+        try:
+            _die_with_parent()
+            signal.signal(signal.SIGCHLD, signal.SIG_DFL)
+            os.chdir(cwd)
+            os.environ.clear()
+            os.environ.update(env)
+            null = os.open(os.devnull, os.O_RDONLY)
+            os.dup2(null, 0)
+            os.dup2(out.fileno(), 1)
+            os.dup2(err.fileno(), 2)
+            sys.stdin = open(0, encoding="utf-8", closefd=False)
+            sys.stdout = open(1, "w", encoding="utf-8", errors="backslashreplace", closefd=False)
+            sys.stderr = open(2, "w", encoding="utf-8", errors="backslashreplace", closefd=False)
+            sys.argv = [script] + [str(a) for a in args]
+            sys.path.insert(0, os.path.dirname(script))  # as python3 puts the script's directory first
+            import runpy
+            try:
+                runpy.run_path(script, run_name="__main__")
+                code = 0
+            except SystemExit as e:
+                if e.code is None:
+                    code = 0
+                elif isinstance(e.code, int):
+                    code = e.code
+                else:
+                    print(e.code, file=sys.stderr)
+                    code = 1
+            except BaseException:
+                traceback.print_exc()
+                code = 1
+            try:
+                import atexit
+                atexit._run_exitfuncs()
+            except BaseException:
+                pass
+        finally:
+            try:
+                sys.stdout.flush()
+                sys.stderr.flush()
+            except BaseException:
+                pass
+            os._exit(code & 0xFF)
+    status = _wait_until(pid, time.monotonic() + timeout)
+    if status is None:
+        _kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+        return None
+    out.seek(0)
+    err.seek(0)
+    return os.waitstatus_to_exitcode(status), out.read(), err.read()
+
+
+def _wait_until(pid, deadline):
+    """The child's wait status, or None when the deadline came first."""
+    import select
+    fd = None
+    if hasattr(os, "pidfd_open"):
+        try:
+            fd = os.pidfd_open(pid)
+        except OSError:
+            fd = None
+    try:
+        while True:
+            done, status = os.waitpid(pid, os.WNOHANG)
+            if done:
+                return status
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return None
+            if fd is not None:
+                select.select([fd], [], [], left)   # readable when it exits
+            else:
+                time.sleep(min(left, 0.005))
+    finally:
+        if fd is not None:
+            os.close(fd)
 
 
 def _hung_up(conn):
