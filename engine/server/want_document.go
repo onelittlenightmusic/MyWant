@@ -60,13 +60,13 @@ func (r wantAPIResponse) MarshalJSON() ([]byte, error) {
 		st.ImportableFields = append(st.ImportableFields, want_spec.StateFieldRef{Name: f.Name, Type: f.Type, SubType: f.SubType})
 	}
 	return json.Marshal(struct {
-		APIVersion string               `json:"apiVersion,omitempty"`
-		Kind       string               `json:"kind,omitempty"`
-		Metadata   apiMetadata          `json:"metadata"`
-		Spec       mywant.WantSpec      `json:"spec"`
-		Status     want_spec.WantStatus `json:"status"`
-		Included   *wantIncluded        `json:"included,omitempty"`
-	}{r.APIVersion, r.Kind, r.Metadata, r.Spec, st, r.Included})
+		APIVersion string          `json:"apiVersion,omitempty"`
+		Kind       string          `json:"kind,omitempty"`
+		Metadata   apiMetadata     `json:"metadata"`
+		Spec       mywant.WantSpec `json:"spec"`
+		Status     docStatus       `json:"status"`
+		Included   *wantIncluded   `json:"included,omitempty"`
+	}{r.APIVersion, r.Kind, r.Metadata, r.Spec, docStatus{st, r.PollHash}, r.Included})
 }
 
 // legacyWant turns one want document (a decoded JSON object) into the shape
@@ -143,4 +143,12 @@ func legacyWantJSON(body []byte) []byte {
 		return body
 	}
 	return out
+}
+
+// docStatus is want-spec's status with the hash a poll compares beside it
+// (wantAPIResponse.PollHash): the GUI reads the board in this form, and seeds
+// what it asks /wants/hashes against from it.
+type docStatus struct {
+	want_spec.WantStatus
+	PollHash string `json:"pollHash,omitempty"`
 }

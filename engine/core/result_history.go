@@ -87,6 +87,14 @@ type ResultHistoryEntry struct {
 	// answer the want no longer has. Always in the JSON, false too, so a
 	// reader can tell "none is current" from a server that does not say.
 	Current bool `json:"current" yaml:"current,omitempty"`
+
+	// Only as the board reads a want (?history=results, its list, its
+	// board_changed), never kept: Partial says this answer was sent as its
+	// heading alone — no result, fields, change or advice; GET
+	// /wants/{id}/results/{key} gives it whole. ResultHash names its result,
+	// so a reader can tell two answers apart without their bodies.
+	Partial    bool   `json:"partial,omitempty" yaml:"-"`
+	ResultHash string `json:"resultHash,omitempty" yaml:"-"`
 }
 
 // OnWantOutput, when set, hears every NEW answer a want arrives at — one whose

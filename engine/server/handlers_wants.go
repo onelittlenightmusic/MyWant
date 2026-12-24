@@ -2,6 +2,7 @@ package server
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
@@ -506,8 +507,13 @@ type wantAPIResponse struct {
 	HistoryScope         string                      `json:"history_scope,omitempty"`
 	ConnectivityMetadata mywant.ConnectivityMetadata `json:"connectivity_metadata,omitempty"`
 	Hash                 string                      `json:"hash,omitempty"`
-	ExposableFields      []ExposableFieldInfo        `json:"exposable_fields,omitempty"`
-	ImportableFields     []ImportableFieldInfo       `json:"importable_fields,omitempty"`
+	// PollHash is the want's hash as GET /wants/hashes gives it — Hash with
+	// no correlations folded in. What a poll compares, so a client that keeps
+	// a want from a list can ask the hashes what changed since (the GUI's
+	// first read of the board, from the copy it kept: 2026-12-24).
+	PollHash         string                `json:"poll_hash,omitempty"`
+	ExposableFields  []ExposableFieldInfo  `json:"exposable_fields,omitempty"`
+	ImportableFields []ImportableFieldInfo `json:"importable_fields,omitempty"`
 	// Included is what ?include= asked to come with it (wantIncludes).
 	Included *wantIncluded `json:"included,omitempty"`
 }
@@ -675,6 +681,7 @@ func (s *Server) buildWantAPIResponseWith(want *mywant.Want, includeConnectivity
 	// Fold the derived correlation into the per-want hash too, so a single-want
 	// GET's ETag busts when a parameter/constellation edge appears — same
 	// reason as the collection ETag in listWants.
+	resp.PollHash = resp.Hash
 	if len(enrichedCorr) > 0 {
 		sum := sha256.Sum256([]byte(resp.Hash + fmt.Sprintf("%v", enrichedCorr)))
 		resp.Hash = fmt.Sprintf("%x", sum[:])
@@ -717,8 +724,49 @@ func (resp *wantAPIResponse) keepHistory(scope string) {
 	if scope != historyResults {
 		return
 	}
-	resp.History = mywant.WantHistory{ResultHistory: resp.History.ResultHistory}
+	resp.History = mywant.WantHistory{ResultHistory: answerHeadings(resp.History.ResultHistory)}
 	resp.HistoryScope = historyResults
+}
+
+// answerBodyBudget is how much of a want's past answers the board is sent
+// whole, newest first. The newest answer and the current one always are.
+//
+// A want that keeps big answers made every read of it heavy: on fly a golf
+// availability check kept 20 answers of 60KB, 1.2MB the want and most of a
+// 5MB list, and each re-check (a new lastSeen) moved its hash, so the board
+// read the 1.2MB again — too big to ride board_changed (2026-12-24). The past
+// answers are read when a card turns back to them, one want at a time.
+const answerBodyBudget = 16 << 10
+
+// answerHeadings is the answers as the board is sent them: each with its
+// ResultHash; the newest, the current and as many more as fit
+// answerBodyBudget whole, the rest headings (Partial). A copy: the want's own
+// entries are not touched.
+func answerHeadings(entries []mywant.ResultHistoryEntry) []mywant.ResultHistoryEntry {
+	if len(entries) == 0 {
+		return entries
+	}
+	out := make([]mywant.ResultHistoryEntry, len(entries))
+	used := 0
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := entries[i]
+		body, _ := json.Marshal(e.Result)
+		sum := sha256.Sum256(body)
+		e.ResultHash = hex.EncodeToString(sum[:8])
+		size := len(body)
+		if len(e.Fields) > 0 || len(e.Change) > 0 || len(e.Advice) > 0 {
+			rest, _ := json.Marshal([]any{e.Fields, e.Change, e.Advice})
+			size += len(rest)
+		}
+		if i == len(entries)-1 || e.Current || used+size <= answerBodyBudget {
+			used += size
+		} else {
+			e.Result, e.Fields, e.Change, e.Advice = nil, nil, nil, nil
+			e.Partial = true
+		}
+		out[i] = e
+	}
+	return out
 }
 
 func (s *Server) getWant(w http.ResponseWriter, r *http.Request) {
