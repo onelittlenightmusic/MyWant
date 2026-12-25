@@ -329,8 +329,12 @@ func (g *wantSuggester) notice(sg *suggestion) {
 		Off: mywant.GetDeviceStore().Settings().NoticesOff, Labels: labels})
 }
 
-// noticeAnswered: answered somewhere, its notification goes everywhere.
+// noticeAnswered: answered somewhere, its notification goes everywhere — said
+// to every page now (notice_read), and kept as read, so a device that was not
+// listening (an iPhone asleep, the browser extension's worker stopped) finds
+// it read when it asks again (GET /notices?ids=).
 func noticeAnswered(id string) {
+	noteNoticeRead(id, "answered")
 	broadcastSSE(noticeReadEvent, map[string]any{"ids": []string{id}})
 }
 

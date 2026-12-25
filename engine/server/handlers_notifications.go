@@ -142,7 +142,7 @@ func noticesRead(wantID string, ids []string) {
 }
 
 // readNotice handles POST /api/v1/notices/{id}/read {"how": "opened" |
-// "dismissed" | "list"}: a device's notification of it pressed or swept away,
+// "dismissed" | "list" | "seen"}: a device's notification of it pressed or swept away,
 // or the notice pressed in the notices tab (list) — read,
 // on the board too (its "♪" gone) and on the other devices. Only opened
 // counts as it having been news (robot_initiative_learn.go).
@@ -162,6 +162,9 @@ func (s *Server) readNotice(w http.ResponseWriter, r *http.Request) {
 		by = ""
 	case "list":
 		by = "list"
+	case "seen":
+		// In view in the app's notices for a moment: read, not news.
+		by = "seen"
 	}
 	ids, err := s.notifications.MarkReadIDs([]string{id}, by)
 	if err != nil {

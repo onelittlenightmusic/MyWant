@@ -390,9 +390,24 @@ func (s *Server) listNotices(w http.ResponseWriter, r *http.Request) {
 	readJSONLines(noticesFile(), func(n noticeRecord) { all = append(all, n) })
 	// ?character=<id>: only the notices from that character.
 	from := r.URL.Query().Get("character")
+	// ?ids=a,b: only those — a device asking which of the notifications it
+	// still shows were read while it was not listening.
+	var only map[string]bool
+	if v := r.URL.Query().Get("ids"); v != "" {
+		only = map[string]bool{}
+		for _, id := range strings.Split(v, ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				only[id] = true
+			}
+		}
+		limit = len(only)
+	}
 	out := []noticeListItem{}
 	for i := len(all) - 1; i >= 0 && len(out) < limit; i-- {
 		if from != "" && all[i].Character != from {
+			continue
+		}
+		if only != nil && !only[all[i].ID] {
 			continue
 		}
 		item := noticeListItem{noticeRecord: all[i]}
