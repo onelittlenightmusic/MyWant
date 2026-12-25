@@ -22,7 +22,20 @@ it drains", open as of 2026-11-01, targeting v4 `main`). Upstream keeps v3
 frozen, so the fix will not come to v3; go.yaml.in/yaml/v3 v3.0.6 still has
 the bug, and v4.0.0-rc.7 too.
 
-## Moving to v4 (when #432 is merged and v4 is stable)
+## Status, 2026-12-25
+
+- #432 was closed unmerged (v3 stays frozen: security fixes only). Its
+  replacement, https://github.com/yaml/go-yaml/pull/553 ("Keep the emitter
+  event queue from growing"), was merged into v4 `main` on 2026-12-21.
+- `go.yaml.in/yaml/v4` v4.0.0 does **not** have it: `Emitter.Emit` in
+  `internal/libyaml/emitter.go` still only advances `events_head`. Wait for
+  the first v4 release after 2026-12-21 and check there.
+- Writing a want at a time does not make this copy unnecessary. The real
+  state.yaml (5.3MB, 95 wants), marshalled with upstream v3.0.1: whole file
+  448MB allocated / peak heap +257MB; a want at a time 362MB / +107MB (one
+  want's state alone is large). With this copy: 46–48MB / +14–17MB.
+
+## Moving to v4 (when a v4 release has #553)
 
 1. Check the release notes / `internal/libyaml/emitter.go` that the queue reset
    is in.
