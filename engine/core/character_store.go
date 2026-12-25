@@ -5,16 +5,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
-	"gopkg.in/yaml.v3"
 	"mywant/engine/ext"
 	"mywant/engine/labels"
+
+	"github.com/google/uuid"
+	"gopkg.in/yaml.v3"
 )
 
 // Character represents a named persona that can be assigned to one or more browser devices.
@@ -348,13 +350,8 @@ func (m *characterManager) save() {
 	}
 	// Written beside it and moved over it: a write cut short leaves the old
 	// file whole, never half of everyone's characters.
-	tmp := m.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0644); err != nil {
+	if err := safefile.Write(m.path, data, 0644); err != nil {
 		log.Printf("[WARN] character_store: write failed: %v", err)
-		return
-	}
-	if err := os.Rename(tmp, m.path); err != nil {
-		log.Printf("[WARN] character_store: rename failed: %v", err)
 		return
 	}
 	m.lastHash = newHash

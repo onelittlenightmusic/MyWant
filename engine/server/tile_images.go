@@ -12,6 +12,7 @@ package server
 import (
 	"bytes"
 	"io"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -62,12 +63,7 @@ func (s *Server) putTileImage(w http.ResponseWriter, r *http.Request) {
 		s.JSONError(w, r, http.StatusInternalServerError, "could not keep the picture", err.Error())
 		return
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		s.JSONError(w, r, http.StatusInternalServerError, "could not keep the picture", err.Error())
-		return
-	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := safefile.Write(path, data, 0o644); err != nil {
 		s.JSONError(w, r, http.StatusInternalServerError, "could not keep the picture", err.Error())
 		return
 	}

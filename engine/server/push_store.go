@@ -1,6 +1,7 @@
 package server
 
 import (
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"sync"
@@ -56,7 +57,7 @@ func (p *PushStore) save(subs []PushSubscription) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p.path, bytes, 0o644)
+	return safefile.Write(p.path, bytes, 0o644)
 }
 
 // Add stores a subscription, replacing any existing one with the same endpoint

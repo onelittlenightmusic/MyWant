@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -100,10 +101,7 @@ func keepAnswerTemplate(typ, locale, template string) {
 	if err == nil {
 		path := answerTemplatesFile()
 		_ = os.MkdirAll(filepath.Dir(path), 0755)
-		tmp := path + ".tmp"
-		if err = os.WriteFile(tmp, data, 0644); err == nil {
-			err = os.Rename(tmp, path)
-		}
+		err = safefile.Write(path, data, 0644)
 	}
 	if err != nil {
 		log.Printf("[PLAN] answer template for %s not kept: %v", typ, err)

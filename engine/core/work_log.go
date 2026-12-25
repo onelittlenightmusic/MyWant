@@ -23,6 +23,7 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"io"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"sync"
@@ -202,7 +203,7 @@ func (wl *workLogger) rotate() {
 	if len(keep) > 0 {
 		newData = append(bytes.Join(keep, []byte("\n")), '\n')
 	}
-	if err := os.WriteFile(wl.path, newData, 0o644); err != nil {
+	if err := safefile.Write(wl.path, newData, 0o644); err != nil {
 		WarnLog("[worklog] rotate rewrite error: %v", err)
 	}
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"sync"
@@ -212,7 +213,7 @@ func (m *achievementManager) save() {
 		log.Printf("[WARN] achievement_store: mkdir failed: %v", err)
 		return
 	}
-	if err := os.WriteFile(m.path, data, 0644); err != nil {
+	if err := safefile.Write(m.path, data, 0644); err != nil {
 		log.Printf("[WARN] achievement_store: write failed: %v", err)
 		return
 	}

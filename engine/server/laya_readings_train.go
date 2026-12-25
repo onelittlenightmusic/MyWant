@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"log"
 	"math/rand"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"regexp"
@@ -392,7 +393,7 @@ func (s *Server) handleLayaTrainReadings(w http.ResponseWriter, r *http.Request)
 			log.Printf("[laya] trained the readings by %s in %s: %s", by, time.Since(started).Round(time.Second), report)
 		}
 		raw, _ := json.MarshalIndent(out, "", " ")
-		_ = os.WriteFile(layaReadingsTrainedFile(), raw, 0o644)
+		_ = safefile.Write(layaReadingsTrainedFile(), raw, 0o644)
 	}()
 	robotWriteJSON(w, map[string]any{"started": true, "rows": len(rows)})
 }

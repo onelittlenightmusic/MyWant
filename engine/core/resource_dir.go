@@ -9,6 +9,7 @@ package mywant
 import (
 	"fmt"
 	"log"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,21 +49,7 @@ func (d *ResourceDir) Save(name string, doc any) error {
 	if err := os.MkdirAll(d.Path, 0755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(d.Path, "."+name+".*.tmp")
-	if err != nil {
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		os.Remove(tmp.Name())
+	if err := safefile.Write(path, data, 0o600); err != nil {
 		return err
 	}
 	return nil

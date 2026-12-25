@@ -4,6 +4,7 @@ import (
 	"crypto/md5"
 	"fmt"
 	"log"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"sync"
@@ -90,7 +91,7 @@ func (m *webMarkManager) save() {
 		log.Printf("[WARN] web_mark_store: mkdir failed: %v", err)
 		return
 	}
-	if err := os.WriteFile(m.path, data, 0644); err != nil {
+	if err := safefile.Write(m.path, data, 0644); err != nil {
 		log.Printf("[WARN] web_mark_store: write failed: %v", err)
 		return
 	}

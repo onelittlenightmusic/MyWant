@@ -15,6 +15,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -33,8 +34,8 @@ type PickChoice struct {
 
 // Pick is one typed string and what was chosen for it.
 type Pick struct {
-	At      string     `json:"at"`      // RFC3339 UTC, set by the server
-	Typed   string     `json:"typed"`   // the letters exactly as typed, or the text picked before the caret
+	At      string     `json:"at"`    // RFC3339 UTC, set by the server
+	Typed   string     `json:"typed"` // the letters exactly as typed, or the text picked before the caret
 	Chose   PickChoice `json:"chose"`
 	Via     string     `json:"via"`     // "match" (the letters) | "fm" (Apple FM's choice) | "history"
 	Rank    int        `json:"rank"`    // where it was among the suggestions, 0 the first
@@ -182,11 +183,7 @@ func (s *pickStore) writeLocked(path string, picks []Pick) error {
 		buf.Write(line)
 		buf.WriteByte('\n')
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, buf.Bytes(), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return safefile.Write(path, buf.Bytes(), 0o644)
 }
 
 // AddPicks records what a character chose from a keyboard's suggestions.

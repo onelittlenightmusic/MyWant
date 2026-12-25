@@ -27,6 +27,7 @@ import (
 	"context"
 	"encoding/json"
 	"math"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -135,10 +136,7 @@ func (m *characterMemories) saveLocked(cm *CharacterMemory) {
 	if err != nil {
 		return
 	}
-	tmp := path + ".tmp"
-	if os.WriteFile(tmp, data, 0644) == nil {
-		_ = os.Rename(tmp, path)
-	}
+	_ = safefile.Write(path, data, 0644)
 }
 
 // fade is how much of something felt at `at` is left now.

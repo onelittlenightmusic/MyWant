@@ -34,6 +34,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -492,7 +493,7 @@ func (s *Server) useCharacterContext(w http.ResponseWriter, r *http.Request) {
 		s.JSONError(w, r, http.StatusInternalServerError, "Not used", err.Error())
 		return
 	}
-	if err := os.WriteFile(filepath.Join(contextsDir(id), "current"), []byte(name+"\n"), 0o644); err != nil {
+	if err := safefile.Write(filepath.Join(contextsDir(id), "current"), []byte(name+"\n"), 0o644); err != nil {
 		s.JSONError(w, r, http.StatusInternalServerError, "Not used", err.Error())
 		return
 	}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,7 +158,7 @@ func (s *Server) saveWorldGUIState(dir, name string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(worldGUIStatePath(dir, name), data, 0644)
+	return safefile.Write(worldGUIStatePath(dir, name), data, 0644)
 }
 
 // readWorldGUIState reads a world's saved GUI state, or nil when it has none.
@@ -228,6 +229,6 @@ func copyWorldGUIState(dir, from, to string) {
 		return
 	}
 	if data, err := yaml.Marshal(state); err == nil {
-		_ = os.WriteFile(worldGUIStatePath(dir, to), data, 0644)
+		_ = safefile.Write(worldGUIStatePath(dir, to), data, 0644)
 	}
 }

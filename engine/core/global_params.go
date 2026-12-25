@@ -3,6 +3,7 @@ package mywant
 import (
 	"context"
 	"fmt"
+	"mywant/engine/safefile"
 	"os"
 	"sync"
 	"time"
@@ -85,7 +86,7 @@ func SetAllGlobalParameters(params map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0644)
+	return safefile.Write(path, data, 0644)
 }
 
 // GetGlobalParameter returns (value, true) if key exists, or (nil, false).
@@ -117,7 +118,7 @@ func SetGlobalParameter(key string, value any) error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(path, data, 0644); err != nil {
+		if err := safefile.Write(path, data, 0644); err != nil {
 			return err
 		}
 	}
@@ -241,7 +242,7 @@ func SetGlobalParamDefs(defs []ParameterDef) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0644)
+	return safefile.Write(path, data, 0644)
 }
 
 // GetAllGlobalParamDefs returns a snapshot copy of all parameter definitions.

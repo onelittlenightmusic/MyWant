@@ -1,6 +1,7 @@
 package labels
 
 import (
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"sync"
@@ -90,7 +91,7 @@ func (s *FileStore) save(data fileData) error {
 		return err
 	}
 	s.cached, s.stamp = nil, fileStamp{}
-	if err := os.WriteFile(s.path, b, 0o644); err != nil {
+	if err := safefile.Write(s.path, b, 0o644); err != nil {
 		return err
 	}
 	s.cached, s.stamp = data, stampOf(s.path)

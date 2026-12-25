@@ -13,6 +13,7 @@ package mywant
 import (
 	"fmt"
 	"io"
+	"mywant/engine/safefile"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -153,7 +154,7 @@ func SaveCustomRegistry(reg *CustomRegistry) error {
 	}
 	header := "# MyWant customs installed via 'mywant custom install'.\n" +
 		"# Managed by the CLI - edit only if you know what you are doing.\n"
-	return os.WriteFile(CustomsFilePath(), append([]byte(header), data...), 0644)
+	return safefile.Write(CustomsFilePath(), append([]byte(header), data...), 0644)
 }
 
 func (r *CustomRegistry) Find(name string) *CustomRecord {

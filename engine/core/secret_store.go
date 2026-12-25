@@ -2,6 +2,7 @@ package mywant
 
 import (
 	"encoding/json"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"sync"
@@ -69,7 +70,7 @@ func writeSecretFile(namespace string, m secretFile) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(p, out, 0o600); err != nil {
+	if err := safefile.Write(p, out, 0o600); err != nil {
 		return err
 	}
 	return os.Chmod(p, 0o600)

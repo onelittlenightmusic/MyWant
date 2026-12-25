@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"mywant/engine/labels"
+	"mywant/engine/safefile"
 	"net/http"
 	"net/http/pprof"
 	"os"
@@ -855,7 +856,7 @@ func (s *Server) saveFrontendConfig() {
 		return
 	}
 
-	err = os.WriteFile(s.config.ConfigPath, newData, 0644)
+	err = safefile.Write(s.config.ConfigPath, newData, 0644)
 	if err != nil {
 		log.Printf("[SERVER] Error saving config to %s: %v\n", s.config.ConfigPath, err)
 	} else {

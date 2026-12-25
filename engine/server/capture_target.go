@@ -1,6 +1,7 @@
 package server
 
 import (
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -85,7 +86,7 @@ func (c *captureTargetStore) Set(t *CaptureTarget) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(c.file(), data, 0o644)
+	return safefile.Write(c.file(), data, 0o644)
 }
 
 // GET /api/v1/capture-target → {target: {...} | null}

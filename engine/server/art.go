@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"io"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -317,21 +318,10 @@ func (s *Server) receiveArtPNG(w http.ResponseWriter, r *http.Request, dest stri
 		s.JSONError(w, r, http.StatusBadRequest, "Art must be image/png", ct)
 		return false
 	}
-	tmp := dest + ".tmp"
-	out, err := os.Create(tmp)
-	if err != nil {
-		s.JSONError(w, r, http.StatusInternalServerError, "Failed to create file", err.Error())
-		return false
-	}
-	if _, err := io.Copy(out, file); err != nil {
-		out.Close()
-		os.Remove(tmp)
-		s.JSONError(w, r, http.StatusInternalServerError, "Failed to save file", err.Error())
-		return false
-	}
-	out.Close()
-	if err := os.Rename(tmp, dest); err != nil {
-		os.Remove(tmp)
+	if err := safefile.WriteFunc(dest, 0o644, func(out io.Writer) error {
+		_, err := io.Copy(out, file)
+		return err
+	}); err != nil {
 		s.JSONError(w, r, http.StatusInternalServerError, "Failed to save file", err.Error())
 		return false
 	}

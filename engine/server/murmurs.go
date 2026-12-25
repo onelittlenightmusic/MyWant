@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"sort"
@@ -113,7 +114,7 @@ func saveMurmursLocked(changed ...ws.Murmur) {
 	}
 	if murmurTable == nil {
 		if b, err := json.Marshal(murmurs); err == nil {
-			_ = os.WriteFile(murmursFile(), b, 0o644)
+			_ = safefile.Write(murmursFile(), b, 0o644)
 		}
 		return
 	}
@@ -128,7 +129,6 @@ func saveMurmursLocked(changed ...ws.Murmur) {
 		_ = murmurTable.Delete(gone...)
 	}
 }
-
 
 // keepMurmur keeps a murmur just said — its id, time and kind given if it has
 // none — and tells the pages and every watch of it. The murmur as kept.

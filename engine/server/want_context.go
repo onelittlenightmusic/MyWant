@@ -53,6 +53,7 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -623,12 +624,7 @@ func (c *wantContextStore) flush() error {
 	var firstErr error
 	for id, data := range out {
 		path := filepath.Join(c.root(), id+".json")
-		tmp := path + ".tmp"
-		if err := os.WriteFile(tmp, data, 0644); err != nil {
-			firstErr = err
-			continue
-		}
-		if err := os.Rename(tmp, path); err != nil && firstErr == nil {
+		if err := safefile.Write(path, data, 0644); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
@@ -709,7 +705,7 @@ func (c *wantContextStore) fromStories(storiesRoot string) error {
 		return err
 	}
 	log.Printf("[want-contexts] counted %d story events into the wants' contexts", len(events))
-	return os.WriteFile(filepath.Join(c.root(), wantContextFromStories), []byte(c.now().Format(time.RFC3339)+"\n"), 0644)
+	return safefile.Write(filepath.Join(c.root(), wantContextFromStories), []byte(c.now().Format(time.RFC3339)+"\n"), 0644)
 }
 
 // ── the bond, as it is told ────────────────────────────────────────────────

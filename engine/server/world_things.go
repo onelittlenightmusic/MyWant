@@ -2,6 +2,7 @@ package server
 
 import (
 	"log"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"time"
@@ -115,7 +116,7 @@ func (s *Server) adoptLegacyThingsInto(name string) {
 			log.Printf("[WARN] worlds: cannot create things directory: %v", err)
 			continue
 		}
-		if err := os.WriteFile(to, data, 0o644); err != nil {
+		if err := safefile.Write(to, data, 0o644); err != nil {
 			log.Printf("[WARN] worlds: could not adopt %s into world %q: %v", from, name, err)
 			continue
 		}
@@ -144,7 +145,7 @@ func copyWorldThings(dir, from, to string) {
 		if err != nil {
 			continue
 		}
-		if err := os.WriteFile(p[1], data, 0o644); err != nil {
+		if err := safefile.Write(p[1], data, 0o644); err != nil {
 			log.Printf("[WARN] worlds: could not copy things to %q: %v", to, err)
 		}
 	}

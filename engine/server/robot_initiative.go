@@ -35,6 +35,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"sort"
@@ -411,11 +412,7 @@ func keepInitiativeHeads(heads json.RawMessage) error {
 		all[k] = v
 	}
 	heads, _ = json.Marshal(all)
-	tmp := initiativeHeadsFile() + ".tmp"
-	if err := os.WriteFile(tmp, heads, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, initiativeHeadsFile())
+	return safefile.Write(initiativeHeadsFile(), heads, 0o644)
 }
 
 // initiativeRules is the decision without a model: tell a new answer unless

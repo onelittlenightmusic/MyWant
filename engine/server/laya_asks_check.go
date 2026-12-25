@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"sort"
@@ -240,7 +241,7 @@ func (s *Server) handleLayaTestAsks(w http.ResponseWriter, r *http.Request) {
 			"in_top": inTop, "resolved_right": resolvedRight, "asked_with_it": asked,
 			"seconds": int(time.Since(started).Seconds()), "results": results}
 		raw, _ := json.MarshalIndent(out, "", " ")
-		_ = os.WriteFile(layaAsksTestedFile(), raw, 0o644)
+		_ = safefile.Write(layaAsksTestedFile(), raw, 0o644)
 		log.Printf("[laya] asks: %d of %d read right", passed, len(results))
 	}()
 	robotWriteJSON(w, map[string]any{"started": true, "asks": n})

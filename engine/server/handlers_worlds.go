@@ -3,6 +3,7 @@ package server
 import (
 	"io"
 	"log"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -153,7 +154,7 @@ func (s *Server) saveWorldSnapshot(name string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(worldFilePath(dir, name), data, 0644); err != nil {
+	if err := safefile.Write(worldFilePath(dir, name), data, 0644); err != nil {
 		return err
 	}
 	// Where the characters were standing is part of the snapshot: a world
@@ -492,21 +493,10 @@ func (s *Server) uploadWorldThumbnail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Write to a temp file and rename so a reader never sees a half-written PNG.
-	tmpPath := destPath + ".tmp"
-	out, err := os.Create(tmpPath)
-	if err != nil {
-		s.JSONError(w, r, http.StatusInternalServerError, "Failed to create file", err.Error())
-		return
-	}
-	if _, err := io.Copy(out, file); err != nil {
-		out.Close()
-		os.Remove(tmpPath)
-		s.JSONError(w, r, http.StatusInternalServerError, "Failed to save file", err.Error())
-		return
-	}
-	out.Close()
-	if err := os.Rename(tmpPath, destPath); err != nil {
-		os.Remove(tmpPath)
+	if err := safefile.WriteFunc(destPath, 0o644, func(out io.Writer) error {
+		_, err := io.Copy(out, file)
+		return err
+	}); err != nil {
 		s.JSONError(w, r, http.StatusInternalServerError, "Failed to store thumbnail", err.Error())
 		return
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"sort"
@@ -389,7 +390,7 @@ func (l *budgetLedgerStore) persist() {
 		l.dirty = false
 		l.mu.Unlock()
 		if err == nil {
-			if err := os.WriteFile(l.path, raw, 0o644); err != nil {
+			if err := safefile.Write(l.path, raw, 0o644); err != nil {
 				log.Printf("[budget] writing the ledger: %v", err)
 			}
 		}

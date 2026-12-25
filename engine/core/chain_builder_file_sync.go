@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"time"
@@ -47,7 +48,7 @@ func (cb *ChainBuilder) copyConfigToMemory() error {
 	}
 
 	// Write to memory file
-	err = os.WriteFile(cb.memoryPath, data, 0644)
+	err = safefile.Write(cb.memoryPath, data, 0644)
 	if err != nil {
 		return fmt.Errorf("failed to write memory file: %w", err)
 	}

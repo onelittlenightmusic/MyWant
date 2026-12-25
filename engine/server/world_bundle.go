@@ -1,6 +1,7 @@
 package server
 
 import (
+	"mywant/engine/safefile"
 	"os"
 
 	mywant "mywant/engine/core"
@@ -116,7 +117,7 @@ func writeWorldBundle(dir, name string, b *worldBundle, bundled bool) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(worldFilePath(dir, name), wantsData, 0o644); err != nil {
+	if err := safefile.Write(worldFilePath(dir, name), wantsData, 0o644); err != nil {
 		return err
 	}
 	if !bundled {
@@ -130,7 +131,7 @@ func writeWorldBundle(dir, name string, b *worldBundle, bundled bool) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(worldThingsPath(dir, name), thingsData, 0o644); err != nil {
+	if err := safefile.Write(worldThingsPath(dir, name), thingsData, 0o644); err != nil {
 		return err
 	}
 	labels := b.ThingLabels
@@ -141,7 +142,7 @@ func writeWorldBundle(dir, name string, b *worldBundle, bundled bool) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(worldThingLabelsPath(dir, name), labelsData, 0o644); err != nil {
+	if err := safefile.Write(worldThingLabelsPath(dir, name), labelsData, 0o644); err != nil {
 		return err
 	}
 
@@ -158,5 +159,5 @@ func writeWorldBundle(dir, name string, b *worldBundle, bundled bool) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(worldGUIStatePath(dir, name), guiData, 0o644)
+	return safefile.Write(worldGUIStatePath(dir, name), guiData, 0o644)
 }

@@ -4,6 +4,7 @@ import (
 	"crypto/md5"
 	"fmt"
 	"log"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 
@@ -138,7 +139,7 @@ func (cb *ChainBuilder) saveGlobalStateToFile() {
 		return
 	}
 
-	if err := os.WriteFile(cb.globalStatePath, data, 0644); err != nil {
+	if err := safefile.Write(cb.globalStatePath, data, 0644); err != nil {
 		log.Printf("[WARN] Failed to write global state file %s: %v", cb.globalStatePath, err)
 		return
 	}

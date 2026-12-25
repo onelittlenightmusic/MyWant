@@ -31,6 +31,7 @@ import (
 	"io"
 	"log"
 	"math"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -608,26 +609,13 @@ func gzipFile(path string) error {
 		return err
 	}
 	defer in.Close()
-	out, err := os.Create(path + ".gz.tmp")
-	if err != nil {
-		return err
-	}
-	zw := gzip.NewWriter(out)
-	if _, err := io.Copy(zw, in); err != nil {
-		out.Close()
-		os.Remove(out.Name())
-		return err
-	}
-	if err := zw.Close(); err != nil {
-		out.Close()
-		os.Remove(out.Name())
-		return err
-	}
-	if err := out.Close(); err != nil {
-		os.Remove(out.Name())
-		return err
-	}
-	if err := os.Rename(path+".gz.tmp", path+".gz"); err != nil {
+	if err := safefile.WriteFunc(path+".gz", 0o644, func(out io.Writer) error {
+		zw := gzip.NewWriter(out)
+		if _, err := io.Copy(zw, in); err != nil {
+			return err
+		}
+		return zw.Close()
+	}); err != nil {
 		return err
 	}
 	return os.Remove(path)

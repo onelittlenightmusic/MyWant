@@ -1,6 +1,7 @@
 package server
 
 import (
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"sync"
@@ -122,10 +123,7 @@ func (s *ThingReadStore) Flush() {
 		return
 	}
 	_ = os.MkdirAll(filepath.Dir(path), 0o755)
-	tmp := path + ".tmp"
-	if os.WriteFile(tmp, data, 0o644) == nil {
-		_ = os.Rename(tmp, path)
-	}
+	_ = safefile.Write(path, data, 0o644)
 }
 
 // markThingReads is the reconcile's READ phase for things: each want that

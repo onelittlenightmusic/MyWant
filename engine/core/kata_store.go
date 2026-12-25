@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"sort"
@@ -390,7 +391,7 @@ func (m *kataManager) saveRecords() {
 		log.Printf("[WARN] kata_store: mkdir failed: %v", err)
 		return
 	}
-	if err := os.WriteFile(m.path, data, 0644); err != nil {
+	if err := safefile.Write(m.path, data, 0644); err != nil {
 		log.Printf("[WARN] kata_store: write failed: %v", err)
 		return
 	}

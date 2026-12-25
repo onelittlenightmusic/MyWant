@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -332,7 +333,7 @@ func (s *Server) robotRetrain(ri *robotInitiative, labels int) bool {
 		}
 		t := initiativeTrained{Labels: labels, At: time.Now().Format(time.RFC3339), Report: report}
 		raw, _ := json.MarshalIndent(t, "", " ")
-		_ = os.WriteFile(initiativeHomeFile("robot-initiative-trained.json"), raw, 0o644)
+		_ = safefile.Write(initiativeHomeFile("robot-initiative-trained.json"), raw, 0o644)
 		log.Printf("[initiative] retrained by %s in %s: %s", by, time.Since(started).Round(time.Second), string(report))
 	}()
 	return true

@@ -3,10 +3,10 @@ package server
 import (
 	_ "embed"
 	"fmt"
+	"mywant/engine/safefile"
 	"sync/atomic"
 	"time"
 
-	"github.com/google/uuid"
 	"log"
 	mywant "mywant/engine/core"
 	"os"
@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/google/uuid"
 
 	"gopkg.in/yaml.v3"
 )
@@ -308,7 +310,7 @@ func (m *ThingStore) saveEntries(entries []ThingEntry) error {
 		return err
 	}
 	m.stamp = fileStamp{}
-	if err := os.WriteFile(m.path, bytes, 0o644); err != nil {
+	if err := safefile.Write(m.path, bytes, 0o644); err != nil {
 		return err
 	}
 	m.cached, m.stamp = append([]ThingEntry(nil), entries...), stampOf(m.path)
@@ -350,7 +352,7 @@ func (m *ThingStore) saveLegacy(data thingData) error {
 		return err
 	}
 	m.stamp = fileStamp{}
-	return os.WriteFile(m.path, bytes, 0o644)
+	return safefile.Write(m.path, bytes, 0o644)
 }
 
 // ── entries ↔ catalogs ───────────────────────────────────────────────────────

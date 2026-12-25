@@ -11,6 +11,7 @@ package server
 
 import (
 	"encoding/json"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"sort"
@@ -69,10 +70,7 @@ func noteConverse(c wantConverse) {
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].At < list[j].At })
 	if data, err := json.MarshalIndent(list, "", "  "); err == nil {
-		tmp := conversesFile() + ".tmp"
-		if os.WriteFile(tmp, data, 0o644) == nil {
-			_ = os.Rename(tmp, conversesFile())
-		}
+		_ = safefile.Write(conversesFile(), data, 0o644)
 	}
 }
 

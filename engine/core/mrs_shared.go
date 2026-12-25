@@ -29,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"os/exec"
@@ -174,11 +175,7 @@ func mrsSharedScriptPath() (string, error) {
 	if b, err := os.ReadFile(path); err == nil && bytes.Equal(b, mrsAgentServicePy) {
 		return path, nil
 	}
-	tmp := path + fmt.Sprintf(".%d.tmp", os.Getpid())
-	if err := os.WriteFile(tmp, mrsAgentServicePy, 0o644); err != nil {
-		return "", err
-	}
-	return path, os.Rename(tmp, path)
+	return path, safefile.Write(path, mrsAgentServicePy, 0o644)
 }
 
 // runMRSShared runs one script call on the service.

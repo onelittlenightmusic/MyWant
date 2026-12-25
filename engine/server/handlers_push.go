@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"log"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -58,7 +59,7 @@ func loadVAPIDKeys() vapidKeys {
 	k := vapidKeys{Public: pub, Private: priv, Subject: subject}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
 		if b, mErr := json.Marshal(k); mErr == nil {
-			_ = os.WriteFile(path, b, 0o600)
+			_ = safefile.Write(path, b, 0o600)
 		}
 	}
 	log.Printf("[push] generated a new VAPID keypair at %s", path)

@@ -2,13 +2,15 @@ package server
 
 import (
 	"encoding/json"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/gorilla/mux"
 	mywant "mywant/engine/core"
+
+	"github.com/gorilla/mux"
 )
 
 // WebWantConstellation joins a page's aura marks the way a constellation joins
@@ -76,7 +78,7 @@ func writeWebWantConstellations(name string, cs []WebWantConstellation) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0o644)
+	return safefile.Write(path, data, 0o644)
 }
 
 // readWebWantConstellations is the type's constellations, or none.

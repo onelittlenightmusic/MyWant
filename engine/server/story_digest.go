@@ -19,6 +19,7 @@ package server
 
 import (
 	"fmt"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"sort"
@@ -96,11 +97,7 @@ func writeStoryDigest(path string, d *ws.StoryDigest) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return safefile.Write(path, data, 0644)
 }
 
 // digests is a character's digests for the days from since to until

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"sort"
@@ -116,7 +117,7 @@ func (m *ThingEventStore) save(events []ThingEvent) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(m.path, bytes, 0o644)
+	return safefile.Write(m.path, bytes, 0o644)
 }
 
 // Record appends one event, stamping the time if unset. Newest events are stored

@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"fmt"
+	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -132,7 +133,7 @@ func (r *skillRegistry) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(r.path, data, 0o644)
+	return safefile.Write(r.path, data, 0o644)
 }
 
 func (s *Server) skillsPath() string {
