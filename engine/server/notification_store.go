@@ -3,6 +3,8 @@ package server
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -101,6 +103,13 @@ type NotificationStore struct {
 
 	cached []NotificationEntry
 	stamp  fileStamp
+
+	// table keeps them, a row each, in ~/.mywant/state.db (core
+	// memory_db.go): a notice or a read writes the rows that changed, not
+	// the whole log (1.8MB) as notifications.yaml did. Nil until opened, or
+	// when it could not be: then the file, as before.
+	table  *mywant.KeptTable
+	opened bool
 }
 
 func newNotificationStore() *NotificationStore {
@@ -108,8 +117,67 @@ func newNotificationStore() *NotificationStore {
 	return &NotificationStore{path: filepath.Join(home, ".mywant", "notifications.yaml")}
 }
 
+// open takes the log into the table, once (the file beside it, when there).
+func (n *NotificationStore) open() {
+	if n.opened {
+		return
+	}
+	n.opened = true
+	if filepath.Dir(n.path) != mywant.MyWantHomeDir() {
+		return // a store elsewhere (a test) keeps its file
+	}
+	t, err := mywant.Table("notifications")
+	if err != nil {
+		log.Printf("[NOTIFICATIONS] the database: %v — kept in notifications.yaml", err)
+		return
+	}
+	if _, err := t.TakeIn(n.path, func(b []byte) ([]mywant.KeptRow, error) {
+		var entries []NotificationEntry
+		if err := yaml.Unmarshal(b, &entries); err != nil {
+			return nil, err
+		}
+		return notificationRows(entries)
+	}); err != nil {
+		log.Printf("[NOTIFICATIONS] taking in notifications.yaml: %v", err)
+	}
+	var entries []NotificationEntry
+	_ = t.Each(func(_ string, data []byte) error {
+		var e NotificationEntry
+		if json.Unmarshal(data, &e) == nil {
+			e.Output = slimOutput(e.Output)
+			entries = append(entries, e)
+		}
+		return nil
+	})
+	n.table, n.cached = t, entries
+}
+
+func notificationRows(entries []NotificationEntry) ([]mywant.KeptRow, error) {
+	rows := make([]mywant.KeptRow, 0, len(entries))
+	seen := make(map[string]int, len(entries))
+	for i := range entries {
+		b, err := json.Marshal(&entries[i])
+		if err != nil {
+			return nil, err
+		}
+		// The log has held two notices of one ID (2 of 500 here): each its
+		// own row, the second and after named by their count.
+		id := entries[i].ID
+		if k := seen[id]; k > 0 {
+			id = fmt.Sprintf("%s#%d", id, k)
+		}
+		seen[entries[i].ID]++
+		rows = append(rows, mywant.KeptRow{ID: id, Data: b})
+	}
+	return rows, nil
+}
+
 // load is the log, oldest first — a copy, since callers edit it and save it back.
 func (n *NotificationStore) load() []NotificationEntry {
+	n.open()
+	if n.table != nil {
+		return append([]NotificationEntry(nil), n.cached...)
+	}
 	if !n.stamp.matches(n.path) {
 		stamp := stampOf(n.path) // before reading: a write in between reads again next time
 		bytes, err := os.ReadFile(n.path)
@@ -129,6 +197,18 @@ func (n *NotificationStore) load() []NotificationEntry {
 }
 
 func (n *NotificationStore) save(entries []NotificationEntry) error {
+	n.open()
+	if n.table != nil {
+		rows, err := notificationRows(entries)
+		if err != nil {
+			return err
+		}
+		if err := n.table.Sync(rows); err != nil {
+			return err
+		}
+		n.cached = append([]NotificationEntry(nil), entries...)
+		return nil
+	}
 	if err := os.MkdirAll(filepath.Dir(n.path), 0o755); err != nil {
 		return err
 	}
@@ -368,4 +448,42 @@ func (n *NotificationStore) TargetOf(id string) string {
 		}
 	}
 	return ""
+}
+
+// notificationsYAML is the log as notifications.yaml was written.
+func notificationsYAML(entries []NotificationEntry) ([]byte, error) {
+	if len(entries) == 0 {
+		return []byte("[]\n"), nil
+	}
+	var out []byte
+	for i := range entries {
+		piece, err := yaml.Marshal(entries[i : i+1])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, piece...)
+	}
+	return out, nil
+}
+
+func init() {
+	// A backup still carries notifications.yaml, made from the table.
+	mywant.RegisterBackupFile("notifications.yaml", func(string) ([]byte, error) {
+		t, err := mywant.Table("notifications")
+		if err != nil {
+			return nil, err
+		}
+		var entries []NotificationEntry
+		if err := t.Each(func(_ string, data []byte) error {
+			var e NotificationEntry
+			if err := json.Unmarshal(data, &e); err != nil {
+				return err
+			}
+			entries = append(entries, e)
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+		return notificationsYAML(entries)
+	})
 }

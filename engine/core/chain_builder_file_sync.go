@@ -31,7 +31,7 @@ func (cb *ChainBuilder) copyConfigToMemory() error {
 			keep[id] = true
 		}
 		cb.wantsMu.RUnlock()
-		return cb.memDB.prune(keep)
+		return cb.memDB.wants().Keep(keep)
 	}
 
 	// Ensure memory directory exists
@@ -148,7 +148,7 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 	// changed: whoever reads state.yaml never sees half of one.
 	// Into the database (memory_db.go): each want's bytes are its row.
 	asDB := cb.memDB != nil
-	var entries []memoryEntry
+	var entries []KeptRow
 	var f *os.File
 	var w *bufio.Writer
 	tmpPath := cb.memoryPath + ".tmp"
@@ -166,7 +166,7 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 	asJSON := asDB || memoryIsJSON(cb.memoryPath)
 	put := func(id string, data []byte) {
 		if asDB {
-			entries = append(entries, memoryEntry{id: id, data: data})
+			entries = append(entries, KeptRow{ID: id, Data: data})
 			written++
 			return
 		}
@@ -289,7 +289,7 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 		}
 	}
 	if asDB {
-		if err := cb.memDB.sync(entries); err != nil {
+		if err := cb.memDB.wants().Sync(entries); err != nil {
 			ErrorLog("[MEMORY-DB] writing the wants: %v", err)
 			return // the cache is not taken: everything is made again next time
 		}

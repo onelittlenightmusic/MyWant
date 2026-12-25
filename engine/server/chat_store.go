@@ -59,7 +59,7 @@ func keepQuietly(m ws.Murmur) ws.Murmur {
 	murmursMu.Lock()
 	loadMurmursLocked()
 	murmurs = append(murmurs, m)
-	saveMurmursLocked()
+	saveMurmursLocked(m)
 	tellWatchesLocked(m)
 	murmursMu.Unlock()
 	return m
@@ -219,7 +219,7 @@ func (s *Server) amendLastChat(w *mywant.Want, change func(entry map[string]any)
 		if t, ok := entry["text"].(string); ok {
 			murmurs[i].Spec.Text = t
 		}
-		saveMurmursLocked()
+		saveMurmursLocked(murmurs[i])
 		return true
 	}
 	return false

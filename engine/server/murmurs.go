@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"sort"
@@ -54,23 +55,89 @@ var (
 
 func murmursFile() string { return initiativeHomeFile("murmurs.json") }
 
+// murmurTable keeps them, a row each, in ~/.mywant/state.db (core
+// memory_db.go): a murmur said, heard or answered writes its row, not the
+// 3.7MB of them all as murmurs.json did. Nil when the database could not be
+// opened: then murmurs.json, as before.
+var murmurTable *mywant.KeptTable
+
 func loadMurmursLocked() {
 	if murmursLoaded {
 		return
 	}
 	murmursLoaded = true
-	if b, err := os.ReadFile(murmursFile()); err == nil {
-		_ = json.Unmarshal(b, &murmurs)
+	t, err := mywant.Table("murmurs")
+	if err != nil {
+		log.Printf("[MURMURS] the database: %v — kept in murmurs.json", err)
+		if b, err := os.ReadFile(murmursFile()); err == nil {
+			_ = json.Unmarshal(b, &murmurs)
+		}
+		return
+	}
+	murmurTable = t
+	if _, err := t.TakeIn(murmursFile(), func(b []byte) ([]mywant.KeptRow, error) {
+		var list []json.RawMessage
+		if err := json.Unmarshal(b, &list); err != nil {
+			return nil, err
+		}
+		rows := make([]mywant.KeptRow, 0, len(list))
+		for _, raw := range list {
+			var m ws.Murmur
+			if err := json.Unmarshal(raw, &m); err != nil {
+				return nil, err
+			}
+			rows = append(rows, mywant.KeptRow{ID: m.Metadata.ID, Data: raw})
+		}
+		return rows, nil
+	}); err != nil {
+		log.Printf("[MURMURS] taking in murmurs.json: %v", err)
+	}
+	_ = t.Each(func(_ string, data []byte) error {
+		var m ws.Murmur
+		if json.Unmarshal(data, &m) == nil {
+			murmurs = append(murmurs, m)
+		}
+		return nil
+	})
+}
+
+// saveMurmursLocked keeps what changed — the murmurs given, said or added
+// to — and lets the oldest beyond maxMurmurs go.
+func saveMurmursLocked(changed ...ws.Murmur) {
+	var gone []string
+	if len(murmurs) > maxMurmurs {
+		for _, m := range murmurs[:len(murmurs)-maxMurmurs] {
+			gone = append(gone, m.Metadata.ID)
+		}
+		murmurs = append([]ws.Murmur(nil), murmurs[len(murmurs)-maxMurmurs:]...)
+	}
+	if murmurTable == nil {
+		if b, err := json.Marshal(murmurs); err == nil {
+			_ = os.WriteFile(murmursFile(), b, 0o644)
+		}
+		return
+	}
+	for _, m := range changed {
+		if b, err := json.Marshal(m); err == nil {
+			if err := murmurTable.Put(m.Metadata.ID, b); err != nil {
+				log.Printf("[MURMURS] keeping %s: %v", m.Metadata.ID, err)
+			}
+		}
+	}
+	if len(gone) > 0 {
+		_ = murmurTable.Delete(gone...)
 	}
 }
 
-func saveMurmursLocked() {
-	if len(murmurs) > maxMurmurs {
-		murmurs = append([]ws.Murmur(nil), murmurs[len(murmurs)-maxMurmurs:]...)
-	}
-	if b, err := json.Marshal(murmurs); err == nil {
-		_ = os.WriteFile(murmursFile(), b, 0o644)
-	}
+func init() {
+	// A backup still carries murmurs.json, made from the table.
+	mywant.RegisterBackupFile("murmurs.json", func(string) ([]byte, error) {
+		t, err := mywant.Table("murmurs")
+		if err != nil {
+			return nil, err
+		}
+		return t.JSONList()
+	})
 }
 
 // keepMurmur keeps a murmur just said — its id, time and kind given if it has
@@ -90,7 +157,7 @@ func keepMurmur(m ws.Murmur) ws.Murmur {
 	murmursMu.Lock()
 	loadMurmursLocked()
 	murmurs = append(murmurs, m)
-	saveMurmursLocked()
+	saveMurmursLocked(m)
 	tellWatchesLocked(m)
 	murmursMu.Unlock()
 	broadcastSSE(murmurEvent, m)
@@ -134,7 +201,7 @@ func updateMurmur(id string, change func(*ws.Murmur)) {
 				murmurs[i].Status = &ws.MurmurStatus{}
 			}
 			change(&murmurs[i])
-			saveMurmursLocked()
+			saveMurmursLocked(murmurs[i])
 			return
 		}
 	}

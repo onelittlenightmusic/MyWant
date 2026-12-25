@@ -108,7 +108,13 @@ func backupSources(home string) ([]backupSource, error) {
 	var out []backupSource
 	add := func(rel string) {
 		data, err := os.ReadFile(filepath.Join(home, rel))
-		if rel == "state.yaml" {
+		if made := backupMadeFile(rel); made != nil {
+			// Kept in a table now (memory_db.go): the backup's file is made
+			// from it, in the form it always had, redacted below like any.
+			if d, derr := made(home); derr == nil {
+				data, err = d, nil
+			}
+		} else if rel == "state.yaml" {
 			// The wants are in state.db now; the backup still carries them as
 			// state.yaml — redacted below like any — and a state.yaml put back
 			// is taken into the database at the next start (memory_db.go).

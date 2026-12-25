@@ -3,6 +3,7 @@ package mywant
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -117,5 +118,40 @@ func TestMemoryDBTakesInStateYAML(t *testing.T) {
 	back, err := unmarshalMemory(y, false)
 	if err != nil || len(back) != 1 || back[0].Metadata.ID != "want-a" {
 		t.Fatalf("backup's state.yaml: %v, %d wants", err, len(back))
+	}
+}
+
+// A log at its cap — the oldest going, a new one last — writes the new row
+// and deletes the old one, nothing else; a changed order is numbered again.
+func TestKeptTableKeepsPlacesWhileTheOrderHolds(t *testing.T) {
+	m, err := openMemoryDB(filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tb, _ := m.table("log")
+	rows := func(ids ...string) []KeptRow {
+		var out []KeptRow
+		for _, id := range ids {
+			out = append(out, KeptRow{ID: id, Data: []byte(id)})
+		}
+		return out
+	}
+	tb.Sync(rows("a", "b", "c"))
+	before := rowWrites(t, m)
+	tb.Sync(rows("b", "c", "d"))
+	if n := rowWrites(t, m) - before; n != 2 { // d written, a deleted
+		t.Fatalf("%d rows written, want 2", n)
+	}
+	tb.Sync(rows("d", "b", "c")) // reordered
+	var got []string
+	tb.Each(func(id string, _ []byte) error { got = append(got, id); return nil })
+	if fmt := strings.Join(got, ","); fmt != "d,b,c" {
+		t.Fatalf("order %s", fmt)
+	}
+	tb.Put("e", []byte("e"))
+	got = nil
+	tb.Each(func(id string, _ []byte) error { got = append(got, id); return nil })
+	if s := strings.Join(got, ","); s != "d,b,c,e" {
+		t.Fatalf("order after put %s", s)
 	}
 }
