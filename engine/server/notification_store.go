@@ -466,24 +466,3 @@ func notificationsYAML(entries []NotificationEntry) ([]byte, error) {
 	return out, nil
 }
 
-func init() {
-	// A backup still carries notifications.yaml, made from the table.
-	mywant.RegisterBackupFile("notifications.yaml", func(string) ([]byte, error) {
-		t, err := mywant.Table("notifications")
-		if err != nil {
-			return nil, err
-		}
-		var entries []NotificationEntry
-		if err := t.Each(func(_ string, data []byte) error {
-			var e NotificationEntry
-			if err := json.Unmarshal(data, &e); err != nil {
-				return err
-			}
-			entries = append(entries, e)
-			return nil
-		}); err != nil {
-			return nil, err
-		}
-		return notificationsYAML(entries)
-	})
-}

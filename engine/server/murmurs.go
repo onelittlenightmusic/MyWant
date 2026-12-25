@@ -129,16 +129,6 @@ func saveMurmursLocked(changed ...ws.Murmur) {
 	}
 }
 
-func init() {
-	// A backup still carries murmurs.json, made from the table.
-	mywant.RegisterBackupFile("murmurs.json", func(string) ([]byte, error) {
-		t, err := mywant.Table("murmurs")
-		if err != nil {
-			return nil, err
-		}
-		return t.JSONList()
-	})
-}
 
 // keepMurmur keeps a murmur just said — its id, time and kind given if it has
 // none — and tells the pages and every watch of it. The murmur as kept.

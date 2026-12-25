@@ -43,14 +43,16 @@ import (
 // BackupFiles are the files kept, by their paths under ~/.mywant; a path
 // ending in / is a directory, everything in it.
 var BackupFiles = []string{
-	"state.yaml",
+	// The wants, the murmurs, the notices (memory_db.go): the database as a
+	// copy, its secrets emptied (BackupStateDB). A backup made before them
+	// carries state.yaml, murmurs.json and notifications.yaml, put back as
+	// files and taken into the tables at the next start.
+	"state.db",
 	"characters.yaml",
 	"thing-events.yaml",
 	"kata-records.yaml",
 	"translations.json",
-	"notifications.yaml",
 	"notices.jsonl", "notice-ratings.jsonl", "notice-reads.jsonl",
-	"murmurs.json",
 	"irregular.jsonl",
 	"push-decisions.jsonl",
 	"payload-ledger.json",
@@ -109,18 +111,8 @@ func backupSources(home string) ([]backupSource, error) {
 	add := func(rel string) {
 		data, err := os.ReadFile(filepath.Join(home, rel))
 		if made := backupMadeFile(rel); made != nil {
-			// Kept in a table now (memory_db.go): the backup's file is made
-			// from it, in the form it always had, redacted below like any.
-			if d, derr := made(home); derr == nil {
-				data, err = d, nil
-			}
-		} else if rel == "state.yaml" {
-			// The wants are in state.db now; the backup still carries them as
-			// state.yaml — redacted below like any — and a state.yaml put back
-			// is taken into the database at the next start (memory_db.go).
-			if d, derr := BackupStateYAML(home); derr == nil {
-				data, err = d, nil
-			}
+			// Made, not read: the database copied, its secrets emptied.
+			data, err = made(home)
 		}
 		if err == nil {
 			out = append(out, backupSource{filepath.ToSlash(rel), backupRedact(rel, data)})
@@ -201,6 +193,22 @@ func backupRedact(rel string, data []byte) []byte {
 		return out
 	}
 	return data
+}
+
+// redactJSON is one JSON value with every value under a secret key emptied,
+// and whether any was (a row of the database, BackupStateDB).
+func redactJSON(data []byte) ([]byte, bool) {
+	var v any
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	if dec.Decode(&v) != nil || !redactValue(v) {
+		return data, false
+	}
+	out, err := json.Marshal(v)
+	if err != nil {
+		return data, false
+	}
+	return out, true
 }
 
 // redactNode empties every scalar under a secret key; whether any was.
@@ -470,6 +478,14 @@ func ApplyPendingRestore(home string) (int, error) {
 		}
 		if _, err := os.Stat(dst); err == nil {
 			_ = os.Rename(dst, dst+".before-restore")
+		}
+		if rel == "state.db" {
+			// The log of the database it replaces must not be applied to it.
+			for _, side := range []string{"-wal", "-shm"} {
+				if _, err := os.Stat(dst + side); err == nil {
+					_ = os.Rename(dst+side, dst+".before-restore"+side)
+				}
+			}
 		}
 		if err := os.Rename(path, dst); err != nil {
 			return err

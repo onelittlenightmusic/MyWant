@@ -425,9 +425,10 @@ func (m *memoryDB) load() ([]*Want, error) {
 	return unmarshalMemory(data, true)
 }
 
-// BackupStateYAML is the wants of the memory database at home/state.db as
-// state.yaml was written, for a backup.
-func BackupStateYAML(home string) ([]byte, error) {
+// BackupStateDB is the database at home/state.db as a backup carries it:
+// a consistent copy (VACUUM INTO, while the server writes on), every row's
+// values under a secret key emptied (BackupSecretKey, as in any file kept).
+func BackupStateDB(home string) ([]byte, error) {
 	path := filepath.Join(home, "state.db")
 	if _, err := os.Stat(path); err != nil {
 		return nil, err
@@ -436,11 +437,72 @@ func BackupStateYAML(home string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	wants, err := m.load()
+	dir, err := os.MkdirTemp("", "mywant-backup-db-")
 	if err != nil {
 		return nil, err
 	}
-	return marshalMemory(wants, false)
+	defer os.RemoveAll(dir)
+	copyPath := filepath.Join(dir, "state.db")
+	if _, err := m.db.Exec(`VACUUM INTO ?`, copyPath); err != nil {
+		return nil, fmt.Errorf("copying the database: %w", err)
+	}
+	if err := redactDB(copyPath); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(copyPath)
+}
+
+// redactDB empties the secret values in every row of every table of the
+// database at path, and compacts it (no emptied value left in a free page).
+func redactDB(path string) error {
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	var tables []string
+	rs, err := db.Query(`SELECT name FROM sqlite_master WHERE type = 'table'`)
+	if err != nil {
+		return err
+	}
+	for rs.Next() {
+		var n string
+		if rs.Scan(&n) == nil && tableName.MatchString(n) {
+			tables = append(tables, n)
+		}
+	}
+	rs.Close()
+	for _, t := range tables {
+		type fix struct {
+			id   string
+			data []byte
+		}
+		var fixes []fix
+		rows, err := db.Query(`SELECT id, data FROM ` + t)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id string
+			var data []byte
+			if err := rows.Scan(&id, &data); err != nil {
+				rows.Close()
+				return err
+			}
+			if out, changed := redactJSON(data); changed {
+				fixes = append(fixes, fix{id, out})
+			}
+		}
+		rows.Close()
+		for _, f := range fixes {
+			if _, err := db.Exec(`UPDATE `+t+` SET data = ? WHERE id = ?`, f.data, f.id); err != nil {
+				return err
+			}
+		}
+	}
+	_, err = db.Exec(`VACUUM`)
+	return err
 }
 
 // ── backups ─────────────────────────────────────────────────────────────────
@@ -458,20 +520,14 @@ func RegisterBackupFile(rel string, make func(home string) ([]byte, error)) {
 	backupMadeMu.Unlock()
 }
 
+func init() { RegisterBackupFile("state.db", BackupStateDB) }
+
 func backupMadeFile(rel string) func(home string) ([]byte, error) {
 	backupMadeMu.Lock()
 	defer backupMadeMu.Unlock()
 	return backupMade[rel]
 }
 
-// BackupMadeFile is the backup's file at rel as made from its table, nil
-// when its file is read as it is.
-func BackupMadeFile(rel string) ([]byte, error) {
-	if made := backupMadeFile(rel); made != nil {
-		return made(MyWantHomeDir())
-	}
-	return nil, nil
-}
 
 // WALPages checkpoints the database and is how many pages the log held
 // before — what was written since the last checkpoint (measuring).

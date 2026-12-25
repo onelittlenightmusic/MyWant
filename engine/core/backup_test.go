@@ -26,11 +26,11 @@ func writeHome(t *testing.T, home string, files map[string]string) {
 func TestBackupRoundTrip(t *testing.T) {
 	home := t.TempDir()
 	writeHome(t, home, map[string]string{
-		"state.yaml":                                      "wants: []\n# kept\nweather:\n  params:\n    city: 中野\n    google_client_secret: s3cret-in-state\n  list:\n    - spotify_refresh_token: tok-in-list\n",
+		"characters.yaml":                                      "wants: []\n# kept\nweather:\n  params:\n    city: 中野\n    google_client_secret: s3cret-in-state\n  list:\n    - spotify_refresh_token: tok-in-list\n",
 		"want-contexts/want-1.json":                       `{"want":"want-1"}`,
 		"stories/chr-a/digest/2026-12-20.yaml":            "visits: 3\n",
 		"stories/chr-a/memory.json":                       `{}`,
-		"state.yaml.bak":                                  "old",
+		"characters.yaml.bak":                                  "old",
 		"robot-initiative.jsonl.before-injected-20261108": "old",
 		"secrets/google.json":                             "token",
 		"server.log":                                      "log",
@@ -49,7 +49,7 @@ func TestBackupRoundTrip(t *testing.T) {
 	for _, f := range m.Files {
 		paths[f.Path] = true
 	}
-	for _, want := range []string{"state.yaml", "want-contexts/want-1.json", "stories/chr-a/digest/2026-12-20.yaml", "stories/chr-a/memory.json", "config.yaml", "customs.txt"} {
+	for _, want := range []string{"characters.yaml", "want-contexts/want-1.json", "stories/chr-a/digest/2026-12-20.yaml", "stories/chr-a/memory.json", "config.yaml", "customs.txt"} {
 		if !paths[want] {
 			t.Fatalf("%s left out: %v", want, paths)
 		}
@@ -76,7 +76,7 @@ func TestBackupRoundTrip(t *testing.T) {
 
 	// Put back elsewhere: pending, then taken in at start.
 	other := t.TempDir()
-	writeHome(t, other, map[string]string{"state.yaml": "wants: [mine]\n", "config.yaml": "server_port: 9090\n"})
+	writeHome(t, other, map[string]string{"characters.yaml": "wants: [mine]\n", "config.yaml": "server_port: 9090\n"})
 	rep, err := RestoreBackup(other, buf.Bytes(), true)
 	if err != nil || rep.Pending || len(rep.Customs) != 1 || !strings.HasPrefix(rep.Customs[0], "mywant-x\towner/mywant-x") {
 		t.Fatalf("dry run: %+v %v", rep, err)
@@ -91,10 +91,10 @@ func TestBackupRoundTrip(t *testing.T) {
 	if err != nil || n == 0 {
 		t.Fatalf("apply: %d %v", n, err)
 	}
-	if data, _ := os.ReadFile(filepath.Join(other, "state.yaml")); !strings.Contains(string(data), "city: 中野") || !strings.Contains(string(data), "# kept") || !strings.Contains(string(data), `google_client_secret: ""`) {
-		t.Fatalf("state.yaml: %q", data)
+	if data, _ := os.ReadFile(filepath.Join(other, "characters.yaml")); !strings.Contains(string(data), "city: 中野") || !strings.Contains(string(data), "# kept") || !strings.Contains(string(data), `google_client_secret: ""`) {
+		t.Fatalf("characters.yaml: %q", data)
 	}
-	if data, _ := os.ReadFile(filepath.Join(other, "state.yaml.before-restore")); string(data) != "wants: [mine]\n" {
+	if data, _ := os.ReadFile(filepath.Join(other, "characters.yaml.before-restore")); string(data) != "wants: [mine]\n" {
 		t.Fatalf("what it replaced: %q", data)
 	}
 	if data, _ := os.ReadFile(filepath.Join(other, "config.yaml")); string(data) != "server_port: 9090\n" {

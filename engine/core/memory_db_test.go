@@ -110,15 +110,6 @@ func TestMemoryDBTakesInStateYAML(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "state.yaml.imported")); err != nil {
 		t.Fatal("state.yaml was not kept as .imported")
 	}
-	// A backup still carries them as state.yaml.
-	y, err := BackupStateYAML(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	back, err := unmarshalMemory(y, false)
-	if err != nil || len(back) != 1 || back[0].Metadata.ID != "want-a" {
-		t.Fatalf("backup's state.yaml: %v, %d wants", err, len(back))
-	}
 }
 
 // A log at its cap — the oldest going, a new one last — writes the new row
@@ -153,5 +144,70 @@ func TestKeptTableKeepsPlacesWhileTheOrderHolds(t *testing.T) {
 	tb.Each(func(id string, _ []byte) error { got = append(got, id); return nil })
 	if s := strings.Join(got, ","); s != "d,b,c,e" {
 		t.Fatalf("order after put %s", s)
+	}
+}
+
+// A backup carries the database: a copy, every value under a secret key
+// emptied, the rest as it was — every table of it.
+func TestBackupStateDBIsACopyWithoutSecrets(t *testing.T) {
+	home := t.TempDir()
+	m, err := openMemoryDB(filepath.Join(home, "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.wants().Sync([]KeptRow{{ID: "want-a", Data: []byte(`{"metadata":{"id":"want-a","name":"a"},"spec":{"params":{"api_key":"sk-123","city":"中野"}}}`)}})
+	tb, _ := m.table("murmurs")
+	tb.Put("murmur-1", []byte(`{"spec":{"text":"こんにちは"}}`))
+
+	data, err := BackupStateDB(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copyPath := filepath.Join(t.TempDir(), "state.db")
+	os.WriteFile(copyPath, data, 0o644)
+	c, err := openMemoryDB(copyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var row string
+	c.wants().Each(func(_ string, d []byte) error { row = string(d); return nil })
+	if strings.Contains(row, "sk-123") || !strings.Contains(row, "中野") {
+		t.Fatalf("the copy's want: %s", row)
+	}
+	ct, _ := c.table("murmurs")
+	n := 0
+	ct.Each(func(string, []byte) error { n++; return nil })
+	if n != 1 {
+		t.Fatalf("the copy has %d murmurs", n)
+	}
+	// The server's own database still has it.
+	m.wants().Each(func(_ string, d []byte) error { row = string(d); return nil })
+	if !strings.Contains(row, "sk-123") {
+		t.Fatal("the secret was emptied in the server's database too")
+	}
+}
+
+// A state.db put back from a backup sets aside the log of the one it
+// replaces: that log applied to it would undo it.
+func TestRestoredStateDBSetsAsideTheOldLog(t *testing.T) {
+	home := t.TempDir()
+	for name, body := range map[string]string{"state.db": "old", "state.db-wal": "old log", "state.db-shm": "old shm", BackupPendingDir + "/state.db": "restored"} {
+		p := filepath.Join(home, name)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(body), 0o644)
+	}
+	if _, err := ApplyPendingRestore(home); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, "state.db")); string(b) != "restored" {
+		t.Fatalf("state.db is %q", b)
+	}
+	for _, side := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(filepath.Join(home, "state.db"+side)); !os.IsNotExist(err) {
+			t.Fatalf("the old state.db%s is still beside it", side)
+		}
+		if _, err := os.Stat(filepath.Join(home, "state.db.before-restore"+side)); err != nil {
+			t.Fatalf("the old state.db%s was not kept aside", side)
+		}
 	}
 }

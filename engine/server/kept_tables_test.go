@@ -57,9 +57,6 @@ func TestMurmursKeptInTable(t *testing.T) {
 	if got[1].Status == nil || len(got[1].Status.HeardBy) != 1 {
 		t.Fatal("the hearing was not kept")
 	}
-	if b, err := backupMadeForTest("murmurs.json"); err != nil || len(b) < 10 {
-		t.Fatalf("backup's murmurs.json: %v %q", err, b)
-	}
 }
 
 // notifications.yaml is taken in once; a notice and a read are kept.
@@ -89,9 +86,4 @@ func TestNotificationsKeptInTable(t *testing.T) {
 	if c := again.UnreadWantCounts(); c["w2"] != 1 || c["w1"] != 0 {
 		t.Fatalf("unread %v", c)
 	}
-	if b, err := backupMadeForTest("notifications.yaml"); err != nil || len(b) < 10 {
-		t.Fatalf("backup's notifications.yaml: %v %q", err, b)
-	}
 }
-
-func backupMadeForTest(rel string) ([]byte, error) { return mywant.BackupMadeFile(rel) }
