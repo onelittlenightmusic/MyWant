@@ -18,6 +18,21 @@ func (cb *ChainBuilder) copyConfigToMemory() error {
 	if cb.memoryPath == "" {
 		return nil
 	}
+	if cb.memDB != nil {
+		// Only the rows of wants gone (a delete) need to go now; the next
+		// write of the stats brings every row up to date. Called with
+		// reconcileMutex held, so cb.config is read as it is.
+		keep := make(map[string]bool, len(cb.config))
+		for _, w := range cb.config {
+			keep[w.Metadata.ID] = true
+		}
+		cb.wantsMu.RLock()
+		for id := range cb.wants {
+			keep[id] = true
+		}
+		cb.wantsMu.RUnlock()
+		return cb.memDB.prune(keep)
+	}
 
 	// Ensure memory directory exists
 	memoryDir := filepath.Dir(cb.memoryPath)
@@ -131,17 +146,30 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 	// the document; that is fixed in the patched copy, engine/third_party/
 	// yaml.v3.) Into a file beside it, renamed over it when the text has
 	// changed: whoever reads state.yaml never sees half of one.
+	// Into the database (memory_db.go): each want's bytes are its row.
+	asDB := cb.memDB != nil
+	var entries []memoryEntry
+	var f *os.File
+	var w *bufio.Writer
 	tmpPath := cb.memoryPath + ".tmp"
-	f, err := os.Create(tmpPath)
-	if err != nil {
-		return
-	}
 	hash := md5.New()
-	w := bufio.NewWriter(io.MultiWriter(f, hash))
+	if !asDB {
+		var err error
+		f, err = os.Create(tmpPath)
+		if err != nil {
+			return
+		}
+		w = bufio.NewWriter(io.MultiWriter(f, hash))
+	}
 	written := 0
 	// YAML: one-item sequences end to end. JSON: the objects of one array.
-	asJSON := memoryIsJSON(cb.memoryPath)
-	put := func(data []byte) {
+	asJSON := asDB || memoryIsJSON(cb.memoryPath)
+	put := func(id string, data []byte) {
+		if asDB {
+			entries = append(entries, memoryEntry{id: id, data: data})
+			written++
+			return
+		}
 		if asJSON {
 			if written == 0 {
 				w.WriteString("[\n")
@@ -161,7 +189,7 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 		}
 		data, ok := cb.memCache.get(id, key)
 		if ok {
-			put(data)
+			put(id, data)
 			kept[id] = memoryCacheEntry{key: key, data: data}
 		}
 		return ok
@@ -171,13 +199,15 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 		if err != nil {
 			return false
 		}
-		put(data)
+		put(id, data)
 		kept[id] = memoryCacheEntry{key: key, data: data}
 		return true
 	}
 	abandon := func() {
-		f.Close()
-		os.Remove(tmpPath)
+		if f != nil {
+			f.Close()
+			os.Remove(tmpPath)
+		}
 	}
 
 	// First, add all wants from config and update with current stats
@@ -257,6 +287,16 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 				return
 			}
 		}
+	}
+	if asDB {
+		if err := cb.memDB.sync(entries); err != nil {
+			ErrorLog("[MEMORY-DB] writing the wants: %v", err)
+			return // the cache is not taken: everything is made again next time
+		}
+		cb.memCache.finish(kept)
+		cb.lastStatsEpoch = epoch
+		cb.lastStatsWrite = time.Now()
+		return
 	}
 	if written == 0 {
 		w.WriteString("[]\n") // an empty list, in YAML and JSON alike

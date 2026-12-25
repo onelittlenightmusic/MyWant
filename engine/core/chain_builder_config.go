@@ -33,6 +33,18 @@ func LoadConfigFromYAMLBytes(data []byte) ([]*want_spec.Want, error) {
 // the extra top-level keys (state, state_timestamps) that want_spec.Want ignores.
 func LoadWantsFromMemoryFile(filename string) ([]*Want, error) {
 	InfoLog("[CONFIG-YAML] 📖 Loading state from: %s\n", filename)
+	if memoryIsDB(filename) {
+		m, err := openMemoryDB(filename)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open memory database: %w", err)
+		}
+		wants, err := m.load()
+		if err != nil {
+			return nil, fmt.Errorf("failed to read memory database: %w", err)
+		}
+		InfoLog("[CONFIG-YAML] ✅ Loaded %d wants (with state) from %s\n", len(wants), filename)
+		return wants, nil
+	}
 	data, err := os.ReadFile(filename)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read memory file: %w", err)

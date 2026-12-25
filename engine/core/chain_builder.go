@@ -105,6 +105,7 @@ type WantOperation struct {
 type ChainBuilder struct {
 	configPath           string                          // Path to original config file
 	memoryPath           string                          // Path to memory file (watched for changes)
+	memDB                *memoryDB                       // the memory, when memoryPath is a .db (memory_db.go)
 	memCache             memoryCache                     // each want's bytes in the memory file, made again only when it changed (memory_cache.go)
 	wants                map[string]*runtimeWant         // Runtime want registry, keyed by ID
 	wantNameToID         map[string]string               // Name → ID index for O(1) name lookups (protected by wantsMu)
@@ -272,6 +273,16 @@ func NewChainBuilderWithPaths(configPath, memoryPath string) *ChainBuilder {
 		fieldConsumerIndex:     make(map[string]map[string]struct{}),
 		fieldProviderIndex:     make(map[string]map[string]struct{}),
 		fieldAccessDetails:     make(map[string]map[string]map[string]struct{}),
+	}
+
+	if memoryIsDB(memoryPath) {
+		m, err := openMemoryDB(memoryPath)
+		if err != nil {
+			log.Printf("[ChainBuilder] ERROR: the memory database %s: %v — wants are not kept", memoryPath, err)
+			builder.memoryPath = ""
+		} else {
+			builder.memDB = m
+		}
 	}
 
 	// Derive globalStatePath from memoryPath directory
@@ -690,7 +701,9 @@ func (cb *ChainBuilder) compilePhase() error {
 
 	// Update last config and hash IMPORTANT: Make a deep copy to avoid reference aliasing issues When both lastConfig and config point to the same Want objects, updates to one appear to update both, breaking change detection
 	cb.lastConfig = cb.deepCopyWants(newConfig)
-	cb.lastConfigHash, _ = cb.calculateFileHash(cb.memoryPath)
+	if cb.memDB == nil {
+		cb.lastConfigHash, _ = cb.calculateFileHash(cb.memoryPath)
+	}
 	// Also track config file hash for batch mode watching
 	cb.lastConfigFileHash, _ = cb.calculateFileHash(cb.configPath)
 
@@ -1796,7 +1809,7 @@ func (cb *ChainBuilder) Execute() {
 // ExecuteWithMode starts execution with specified mode serverMode=true: runs indefinitely for server mode serverMode=false: waits for wants to complete (batch mode)
 func (cb *ChainBuilder) ExecuteWithMode(serverMode bool) {
 	if cb.memoryPath != "" {
-		if err := cb.copyConfigToMemory(); err == nil {
+		if err := cb.copyConfigToMemory(); err == nil && cb.memDB == nil {
 			cb.lastConfigHash, _ = cb.calculateFileHash(cb.memoryPath)
 		}
 	}
