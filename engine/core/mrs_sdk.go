@@ -37,10 +37,16 @@ var PluginServerURL = ""
 var (
 	pySDKOnce sync.Once
 	pySDKDir  string
+	pySDKMu   sync.Mutex
 )
 
 // pySDKPath writes the SDK out (once per version) and is the directory that
 // holds the `mywant` package; "" when it cannot be written.
+//
+// It is checked on every call (one stat): macOS empties what has lain in the
+// temp directory for days and leaves the folders, so a server running that
+// long found an empty package — and, since the folder was still there, could
+// not put it back (the rename onto it failed) until it was restarted.
 func pySDKPath() string {
 	pySDKOnce.Do(func() {
 		h := sha256.New()
@@ -52,35 +58,59 @@ func pySDKPath() string {
 			}
 			return nil
 		})
-		dir := filepath.Join(os.TempDir(), "mywant-pysdk-"+hex.EncodeToString(h.Sum(nil)[:6]))
-		if _, err := os.Stat(filepath.Join(dir, "mywant", "__init__.py")); err == nil {
-			pySDKDir = dir
-			return
-		}
-		tmp := dir + fmt.Sprintf(".%d.tmp", os.Getpid())
-		if err := os.MkdirAll(filepath.Join(tmp, "mywant"), 0o755); err != nil {
-			return
-		}
-		err := fs.WalkDir(pySDK, "pysdk", func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				return err
-			}
-			b, rerr := pySDK.ReadFile(p)
-			if rerr != nil {
-				return rerr
-			}
-			return os.WriteFile(filepath.Join(tmp, strings.TrimPrefix(p, "pysdk/")), b, 0o644)
-		})
-		if err != nil {
-			_ = os.RemoveAll(tmp)
-			return
-		}
-		if err := os.Rename(tmp, dir); err != nil {
-			_ = os.RemoveAll(tmp) // another process wrote it first
-		}
-		pySDKDir = dir
+		pySDKDir = filepath.Join(os.TempDir(), "mywant-pysdk-"+hex.EncodeToString(h.Sum(nil)[:6]))
 	})
-	return pySDKDir
+	if pySDKWhole(pySDKDir) {
+		return pySDKDir
+	}
+	pySDKMu.Lock()
+	defer pySDKMu.Unlock()
+	if pySDKWhole(pySDKDir) {
+		return pySDKDir
+	}
+	dir := pySDKDir
+	tmp := dir + fmt.Sprintf(".%d.tmp", os.Getpid())
+	_ = os.RemoveAll(tmp)
+	if err := os.MkdirAll(filepath.Join(tmp, "mywant"), 0o755); err != nil {
+		return ""
+	}
+	err := fs.WalkDir(pySDK, "pysdk", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, rerr := pySDK.ReadFile(p)
+		if rerr != nil {
+			return rerr
+		}
+		return os.WriteFile(filepath.Join(tmp, strings.TrimPrefix(p, "pysdk/")), b, 0o644)
+	})
+	if err != nil {
+		_ = os.RemoveAll(tmp)
+		return ""
+	}
+	_ = os.RemoveAll(dir) // what is left of it, emptied
+	if err := os.Rename(tmp, dir); err != nil {
+		_ = os.RemoveAll(tmp) // another process wrote it first
+	}
+	if !pySDKWhole(dir) {
+		return ""
+	}
+	return dir
+}
+
+// pySDKWhole: the written-out package is there, every file of it.
+func pySDKWhole(dir string) bool {
+	whole := true
+	_ = fs.WalkDir(pySDK, "pysdk", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !whole {
+			return nil
+		}
+		if _, serr := os.Stat(filepath.Join(dir, strings.TrimPrefix(p, "pysdk/"))); serr != nil {
+			whole = false
+		}
+		return nil
+	})
+	return whole
 }
 
 // mrsPythonEnv is env with the SDK on PYTHONPATH (ahead of what was there).
