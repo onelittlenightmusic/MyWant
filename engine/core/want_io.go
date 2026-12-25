@@ -2,7 +2,6 @@ package mywant
 
 import (
 	"fmt"
-	"mywant/engine/core/pubsub"
 	"reflect"
 	"sort"
 	"strings"
@@ -48,15 +47,7 @@ func (n *Want) provideRaw(payload any) {
 	n.metadataMutex.RUnlock()
 
 	if cb != nil && cb.pubsub != nil && hasLabels {
-		msg := &pubsub.Message{
-			Payload:   payload,
-			Timestamp: time.Now(),
-			Done:      false,
-		}
-		if err := cb.pubsub.Publish(topic, msg); err != nil {
-			ErrorLog("[PubSub] Failed to publish packet from '%s' to topic '%s': %v",
-				wantName, topic, err)
-		}
+		cb.pubsub.publish(topic, TransportPacket{Payload: payload})
 
 		InfoLog("[PROVIDE] Want '%s' published packet to PubSub topic '%s'",
 			wantName, topic)
@@ -78,15 +69,7 @@ func (n *Want) ProvideDone() {
 	n.metadataMutex.RUnlock()
 
 	if cb != nil && cb.pubsub != nil && hasLabels {
-		msg := &pubsub.Message{
-			Payload:   nil,
-			Timestamp: time.Now(),
-			Done:      true,
-		}
-		if err := cb.pubsub.Publish(topic, msg); err != nil {
-			ErrorLog("[PubSub] Failed to publish Done signal from '%s' to topic '%s': %v",
-				wantName, topic, err)
-		}
+		cb.pubsub.publish(topic, TransportPacket{Done: true})
 		InfoLog("[PROVIDE_DONE] Want '%s' published Done signal to PubSub topic '%s'",
 			wantName, topic)
 	}

@@ -32,7 +32,7 @@ lint:
 
 test:
 	@echo "🧪 Running tests..."
-	@-(go test -C engine -v ./core/... ./server/... ./core/chain/... ./core/pubsub/... && \
+	@-(go test -C engine -v ./core/... ./server/... ./core/chain/... && \
 	   go test -C client -v ./...) || (echo "⚠️  Some tests failed"; $(MAKE) clean; exit 1)
 	@$(MAKE) clean
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -193,9 +194,11 @@ func toDataMap(raw any) (map[string]any, error) {
 	if raw == nil {
 		return make(map[string]any), nil
 	}
-	// Already a map[string]any
+	// Already a map[string]any: a copy, since Parse adds defaults to it and a
+	// packet's map is the same one for every want using its provider — two
+	// wants parsing it at once crashed the server (concurrent map writes).
 	if m, ok := raw.(map[string]any); ok {
-		return m, nil
+		return maps.Clone(m), nil
 	}
 	// DataObject
 	if obj, ok := raw.(*DataObject); ok {

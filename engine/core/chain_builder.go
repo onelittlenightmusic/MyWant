@@ -3,8 +3,6 @@ package mywant
 import (
 	"fmt"
 	"log"
-	"mywant/engine/core/chain"
-	"mywant/engine/core/pubsub"
 	"mywant/engine/labels"
 	"os"
 	"path/filepath"
@@ -163,12 +161,8 @@ type ChainBuilder struct {
 	// HTTP client for internal API calls
 	httpClient *HTTPClient // HTTP client for agents to call internal APIs
 
-	// PubSub system for label-based packet delivery
-	pubsub pubsub.PubSub // PubSub system for asynchronous packet delivery via labels
-
-	// Managed PubSub adapter channels (topic + consumerID -> channel)
-	// Always accessed inside reconcileMutex, no separate lock needed.
-	pubsubChannels map[string]chain.Chan
+	// The packets wants provide, to the wants whose `using` selects them (packet_bus.go)
+	pubsub *packetBus
 
 	// Global Label Registry
 	labelRegistry      map[string]map[string]bool // key -> value -> true
@@ -272,7 +266,6 @@ func NewChainBuilderWithPaths(configPath, memoryPath string) *ChainBuilder {
 		wantCompletedFlags:     make(map[string]bool),
 		waitGroup:              &sync.WaitGroup{},
 		apiLogs:                newRingBuffer[APILogEntry](1000),
-		pubsubChannels:         make(map[string]chain.Chan),
 		labelRegistry:          make(map[string]map[string]bool),
 		dirtyWantIDs:           make(map[string]struct{}),
 		stateAccessIndex:       make(map[string][]string),
@@ -305,7 +298,7 @@ func NewChainBuilderWithPaths(configPath, memoryPath string) *ChainBuilder {
 	// Note: Recipe scanning is done at server startup (main.go) via ScanAndRegisterCustomTypes() This avoids duplicate scanning logs when multiple ChainBuilder instances are created Recipe registry is passed via the environment during server initialization
 
 	// Initialize PubSub system for label-based packet delivery
-	builder.pubsub = pubsub.NewInMemoryPubSub()
+	builder.pubsub = newPacketBus()
 	log.Printf("[ChainBuilder] Initialized PubSub system for label-based packet delivery")
 
 	// Auto-register owner want types for target system support
@@ -375,26 +368,8 @@ func (cb *ChainBuilder) addPubSubPaths(pathMap map[string]*Paths) {
 
 					// Subscribe to PubSub topic for this provider's labels
 					topic := serializeLabels(providerWant.want.Metadata.Labels)
-					adapterKey := fmt.Sprintf("%s:%s", topic, wantID)
 
-					// reconcileMutex is already held by reconcileWants; no separate lock needed.
-					adaptedChan, exists := cb.pubsubChannels[adapterKey]
-					isSubscribed := cb.pubsub.IsSubscribed(topic, wantID)
-
-					if !exists || !isSubscribed {
-						// Create new subscription if it doesn't exist
-						sub, err := cb.pubsub.Subscribe(topic, wantID)
-						if err != nil {
-							log.Printf("[PubSub] Failed to subscribe %s to topic %s: %v",
-								wantDisplayName, topic, err)
-							continue
-						}
-
-						// Create adapter channel that converts PubSub messages to TransportPackets
-						adaptedChan = cb.adaptPubSubChannel(sub.Chan())
-						cb.pubsubChannels[adapterKey] = adaptedChan
-						log.Printf("[PubSub] Created NEW adapter channel for '%s' on topic '%s'", wantDisplayName, topic)
-					}
+					adaptedChan := cb.pubsub.subscribe(topic, wantID)
 
 					pubsubPath := PathInfo{
 						Channel: adaptedChan,
@@ -428,27 +403,6 @@ func (cb *ChainBuilder) addPubSubPaths(pathMap map[string]*Paths) {
 	}
 }
 
-// adaptPubSubChannel converts a PubSub message channel to a TransportPacket channel.
-// Runs in a goroutine to bridge the two channel types.
-func (cb *ChainBuilder) adaptPubSubChannel(msgChan <-chan *pubsub.Message) chain.Chan {
-	adapted := make(chain.Chan, 30) // Same buffer size as PubSub consumer buffer
-
-	go func() {
-		for msg := range msgChan {
-			tp := TransportPacket{
-				Payload: msg.Payload,
-				Done:    msg.Done,
-			}
-
-			// Blocking send - do not drop messages
-			// PubSub already handles backpressure, adapter should preserve all messages
-			adapted <- tp
-		}
-		close(adapted)
-	}()
-
-	return adapted
-}
 func (cb *ChainBuilder) validateConnections(pathMap map[string]Paths) {
 	for wantID, want := range cb.wants {
 		paths := pathMap[wantID]
@@ -1648,6 +1602,9 @@ func (cb *ChainBuilder) deleteWantByID(wantID string) {
 			rw.want.stopChannel = make(chan struct{})
 		}
 		close(rw.want.stopChannel)
+		if cb.pubsub != nil {
+			cb.pubsub.unsubscribeWant(wantID)
+		}
 
 		wantName := rw.want.Metadata.Name
 		cb.wantsMu.Lock()
