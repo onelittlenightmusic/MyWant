@@ -157,8 +157,9 @@ func (r *storyRecorder) addLocked(ev ws.StoryEvent) {
 	r.judgeLocked(&ev)
 	r.pending[ev.Character] = append(r.pending[ev.Character], ev)
 	if r.dir == "" { // the server's own story, not a test's
-		wantContexts.note(ev) // and its want's bond with them (want_context.go)
-		wantSuggests.note(ev) // and what it offers them as they stay (want_suggest.go)
+		wantContexts.note(ev)      // and its want's bond with them (want_context.go)
+		wantSuggests.note(ev)      // and what it offers them as they stay (want_suggest.go)
+		themeHereNow(ev.Character) // and that they are at the board (character_theme.go)
 	}
 	after := r.afterEvent
 	r.afterEvent = nil

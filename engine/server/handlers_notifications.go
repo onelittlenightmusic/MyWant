@@ -181,6 +181,7 @@ func (s *Server) readNotice(w http.ResponseWriter, r *http.Request) {
 		kept = "opened"
 	}
 	noteNoticeRead(id, kept)
+	s.themeNoticeRead(id, kept)
 	// A character's notice has no alert: its notifications go all the same.
 	if len(ids) == 0 {
 		ids = []string{id}

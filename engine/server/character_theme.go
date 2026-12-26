@@ -1,0 +1,673 @@
+package server
+
+// character_theme.go — a character in charge of a theme: it puts together what
+// several wants know and, when that comes to something worth telling a person
+// on the board, walks up to them and says it. Nothing worth telling: it stays
+// where it is.
+//
+// In charge of what: the character's label theme (golf: character_theme_golf.go).
+// Worth telling is the theme's rule — no model — from the wants' state and
+// their kept answers as they stand; no want is run for it.
+//
+// Looked at every themeTick, for every person who has stood on the board, the
+// app open or not: it goes to where they stand. The same thing is told once
+// (its key), themePerDay things a day at most, not at night (themeAwake). It
+// goes round the tiles, not over them: a tile stepped on answers (a button is
+// pressed).
+//
+// Its words carry themeVoice cells. Coming within that of somebody who is not
+// at the board, it is a notice (a device's notification); beside them, it is a
+// visit, kept with the way it came, until their board has shown it — played
+// back there, then said — and they have answered. Then it goes back to where
+// it stood. The notice swept away: read, so it goes back unsaid.
+//
+// theme-trial: "true" — days are drawn, half of them quiet: what would have
+// been told is kept as held, not told, so that the days can be compared.
+//
+//	GET  /api/v1/characters/{id}/theme[?for=<person>] → {theme, for, tell?, hold?}
+//	GET  /api/v1/visits?for=<person>                  → {visits: [themeVisit]}
+//	POST /api/v1/visits/{id} {"how": "shown" | "yes" | "later"}
+//
+// Kept in ~/.mywant: theme-visits.json, those not answered yet;
+// theme-tells.jsonl, what kind, when, to whom, what became of it — not the words.
+
+import (
+	"encoding/json"
+	"hash/fnv"
+	"log"
+	"math"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	mywant "mywant/engine/core"
+
+	"github.com/gorilla/mux"
+)
+
+const (
+	labelTheme      = "theme"
+	labelThemeTrial = "theme-trial"
+
+	themeTick   = 30 * time.Second
+	themePerDay = 3
+	// themeVoice: how far, in cells, its words carry.
+	themeVoice = 5.0
+	// themeShownStay: shown and not answered, it goes back after this.
+	themeShownStay = time.Minute
+	// themeUnseenAfter: come to somebody taken to be at the board and shown on
+	// no page in this long, they had just left it: the notice goes after all.
+	themeUnseenAfter = time.Minute
+	// themeHere: somebody who did something this lately is at the board.
+	themeHere = 2 * time.Minute
+	// Told between these hours only.
+	themeFrom, themeTo = 7, 22
+	// themeFar: further than this, it starts from themeNearStart cells off.
+	themeFar       = 40
+	themeNearStart = 8
+	// themeMaxSteps: a walk after somebody who keeps moving is given up here.
+	themeMaxSteps = 120
+)
+
+// themeWord is something worth telling: key names the thing itself, the same
+// however it is worded.
+type themeWord struct {
+	Key  string `json:"key"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+	// Next is what is said instead to who has read Text in the notice.
+	Next string `json:"next"`
+	// Yes is what they may do about it: the want WantID gone to.
+	Yes    string `json:"yes,omitempty"`
+	Later  string `json:"later"`
+	WantID string `json:"wantId,omitempty"`
+	// Until: not worth telling after this.
+	Until time.Time `json:"until"`
+}
+
+// themeVisit is a character come to tell a person something.
+type themeVisit struct {
+	ID        string    `json:"id"`
+	Character string    `json:"character"`
+	Person    string    `json:"person"`
+	Word      themeWord `json:"word"`
+	// Path: the cells it came by, where it stood first.
+	Path [][2]int  `json:"path"`
+	At   time.Time `json:"at"`
+	// Here: they were at the board and saw it come.
+	Here bool `json:"here,omitempty"`
+	// Notice is its notice's id; Read, that they opened it.
+	Notice string    `json:"notice,omitempty"`
+	Read   bool      `json:"read,omitempty"`
+	Shown  time.Time `json:"shown,omitzero"`
+}
+
+const themeVisitEvent = "theme_visit"
+
+// characterThemes is each theme's rule: what is worth telling person now.
+var characterThemes = map[string]func(s *Server, person string, now time.Time) (themeWord, bool){
+	"golf": golfTheme,
+}
+
+// themeHomes is the want type each theme's character stands beside.
+var themeHomes = map[string]string{"golf": golfSlotsType}
+
+// themeTold is one thing told — or held, on a quiet day of the trial.
+type themeTold struct {
+	At        string `json:"at"`
+	Character string `json:"character"`
+	Person    string `json:"person"`
+	Kind      string `json:"kind"`
+	Key       string `json:"key"`
+	Held      bool   `json:"held,omitempty"`
+	// How: what became of one told before (shown, yes, later, dismissed,
+	// ignored, expired).
+	How string `json:"how,omitempty"`
+}
+
+func themeTellsFile() string { return initiativeHomeFile("theme-tells.jsonl") }
+
+// Why a thing worth telling is not told now.
+const (
+	themeHoldTold  = "told"  // told (or held) already
+	themeHoldDay   = "day"   // enough for one day
+	themeHoldTrial = "trial" // a quiet day of the trial
+)
+
+// themeHold is why w is not told to person now, "" when it is.
+func themeHold(kept []themeTold, character, person string, w themeWord, trial bool, now time.Time) string {
+	today := now.Format(time.DateOnly)
+	n := 0
+	for _, k := range kept {
+		if k.Character != character || k.Person != person || k.How != "" {
+			continue
+		}
+		if k.Key == w.Key {
+			return themeHoldTold
+		}
+		if at, err := time.Parse(time.RFC3339, k.At); err == nil && !k.Held && at.In(now.Location()).Format(time.DateOnly) == today {
+			n++
+		}
+	}
+	if n >= themePerDay {
+		return themeHoldDay
+	}
+	if trial && themeQuietDay(character, today) {
+		return themeHoldTrial
+	}
+	return ""
+}
+
+// themeQuietDay draws a day: the same all day, and after a restart.
+func themeQuietDay(character, day string) bool {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(character + " " + day))
+	// The low bit of FNV follows the last byte's; one from the middle does not.
+	return h.Sum32()>>13&1 == 1
+}
+
+// themeListener is a person on the board: not a robot, a mind or a character
+// in charge of a theme itself.
+func themeListener(id string) bool {
+	c, ok := mywant.GetCharacter(id)
+	return ok && id != robotCharacterID && !mywant.IsRobotCharacter(*c) &&
+		characterSpeaker(*c) == "" && c.Labels[labelTheme] == ""
+}
+
+// themes is who is on their way, and who has come.
+var themes struct {
+	sync.Mutex
+	loaded bool
+	here   map[string]time.Time   // by person: last did something
+	away   map[string]bool        // by character: walking
+	visits map[string]*themeVisit // by character
+}
+
+func themeVisitsFile() string { return initiativeHomeFile("theme-visits.json") }
+
+// lockThemes locks themes, its visits read from where they are kept.
+func lockThemes() {
+	themes.Lock()
+	if themes.loaded {
+		return
+	}
+	themes.loaded = true
+	themes.here, themes.away, themes.visits = map[string]time.Time{}, map[string]bool{}, map[string]*themeVisit{}
+	if b, err := os.ReadFile(themeVisitsFile()); err == nil {
+		if err := json.Unmarshal(b, &themes.visits); err != nil || themes.visits == nil {
+			log.Printf("[theme] visits not read: %v", err)
+			themes.visits = map[string]*themeVisit{}
+		}
+	}
+}
+
+// keepVisits writes the visits (themes held).
+func keepVisits() {
+	b, err := json.Marshal(themes.visits)
+	if err == nil {
+		tmp := themeVisitsFile() + ".tmp"
+		if err = os.WriteFile(tmp, b, 0o600); err == nil {
+			err = os.Rename(tmp, themeVisitsFile())
+		}
+	}
+	if err != nil {
+		log.Printf("[theme] visits not kept: %v", err)
+	}
+}
+
+// themeHereNow: a person did something on the board (story.go).
+func themeHereNow(person string) {
+	lockThemes()
+	defer themes.Unlock()
+	themes.here[person] = time.Now()
+}
+
+func themeAwake(now time.Time) bool { return now.Hour() >= themeFrom && now.Hour() < themeTo }
+
+// watchThemes looks, every themeTick, for what is worth telling.
+func (s *Server) watchThemes() {
+	t := time.NewTicker(themeTick)
+	defer t.Stop()
+	for range t.C {
+		s.themesStep(time.Now())
+	}
+}
+
+// unseen: v came with no notice, to somebody who was not there to see it.
+func (v *themeVisit) unseen(now time.Time) bool {
+	return v != nil && v.Here && v.Notice == "" && v.Shown.IsZero() && now.Sub(v.At) > themeUnseenAfter
+}
+
+func (s *Server) themesStep(now time.Time) {
+	if s.globalBuilder == nil {
+		return
+	}
+	for _, c := range mywant.ListCharacters() {
+		rule := characterThemes[c.Labels[labelTheme]]
+		if rule == nil {
+			continue
+		}
+		lockThemes()
+		v, away := themes.visits[c.ID], themes.away[c.ID]
+		how := ""
+		if v != nil {
+			switch {
+			case now.After(v.Word.Until):
+				how = "expired"
+			case !v.Shown.IsZero() && now.Sub(v.Shown) > themeShownStay:
+				how = "ignored"
+			}
+		}
+		id := ""
+		if v != nil {
+			id = v.ID
+		}
+		if how == "" && v.unseen(now) && !s.asleep() {
+			v.Here = false
+			v.Notice = s.tellThemeNotice(c, v.Word)
+			keepVisits()
+		}
+		themes.Unlock()
+		if how != "" {
+			s.themeLeave(id, how)
+		}
+		if id != "" || away {
+			continue
+		}
+		s.themeSettle(c.ID, c.Labels[labelTheme])
+		if !themeAwake(now) || s.asleep() {
+			continue
+		}
+		for _, p := range mywant.ListCharacters() {
+			if p.ID == c.ID || !themeListener(p.ID) {
+				continue
+			}
+			if w, ok := rule(s, p.ID, now); ok && s.themeTell(c, p.ID, w, now) {
+				break
+			}
+		}
+	}
+}
+
+// themeSettle puts one that has never stood anywhere beside its theme's want.
+func (s *Server) themeSettle(c, theme string) {
+	if _, _, ok := s.characterCell(c); ok {
+		return
+	}
+	for _, w := range s.globalBuilder.GetWants() {
+		if w.Metadata.Type != themeHomes[theme] {
+			continue
+		}
+		if x, y, ok := wantCell(w); ok {
+			if x, y, ok = spiralFreeCell(x, y, 1, s.themeFree(c)); ok {
+				s.placeCharacter(c, float64(x), float64(y))
+			}
+			return
+		}
+	}
+}
+
+// themeTell has c go and tell person w, unless it is held: whether it set off.
+func (s *Server) themeTell(c mywant.Character, person string, w themeWord, now time.Time) bool {
+	rec := themeTold{At: now.Format(time.RFC3339), Character: c.ID, Person: person, Kind: w.Kind, Key: w.Key}
+	switch themeHold(themeKept(), c.ID, person, w, c.Labels[labelThemeTrial] == "true", now) {
+	case "":
+	case themeHoldTrial:
+		rec.Held = true
+		_ = appendJSONLine(themeTellsFile(), rec)
+		return false
+	default:
+		return false
+	}
+	if _, ok := s.personSpot(person); !ok {
+		return false
+	}
+	lockThemes()
+	defer themes.Unlock()
+	if themes.away[c.ID] || themes.visits[c.ID] != nil {
+		return false
+	}
+	themes.away[c.ID] = true
+	go s.themeGo(c, person, w, rec)
+	return true
+}
+
+func themeKept() []themeTold {
+	var kept []themeTold
+	readJSONLines(themeTellsFile(), func(k themeTold) { kept = append(kept, k) })
+	return kept
+}
+
+// themeGo walks c up to person, its notice sent once its words carry to them,
+// and leaves it there as a visit. Not got to, nothing is told: it is tried
+// again.
+func (s *Server) themeGo(c mywant.Character, person string, w themeWord, rec themeTold) {
+	defer func() {
+		lockThemes()
+		delete(themes.away, c.ID)
+		themes.Unlock()
+	}()
+	v := &themeVisit{ID: "visit-" + time.Now().UTC().Format("20060102T150405.000000000"), Character: c.ID, Person: person, Word: w}
+	told := false
+	tell := func() bool {
+		if told {
+			return true
+		}
+		// Kept before it is told: not kept, it would be told again and again.
+		if err := appendJSONLine(themeTellsFile(), rec); err != nil {
+			log.Printf("[theme] %s: not told, could not keep it: %v", c.ID, err)
+			return false
+		}
+		told = true
+		lockThemes()
+		v.Here = time.Since(themes.here[person]) < themeHere
+		themes.Unlock()
+		if !v.Here {
+			v.Notice = s.tellThemeNotice(c, w)
+		}
+		return true
+	}
+	from, ok := s.themeStart(c.ID, person)
+	if !ok {
+		return
+	}
+	v.Path = [][2]int{{from.x, from.y}}
+	arrived := s.themeWalk(c.ID, func() (themeSpot, bool) { return s.personSpot(person) }, 1, func(at themeSpot) bool {
+		v.Path = append(v.Path, [2]int{at.x, at.y})
+		p, ok := s.personSpot(person)
+		return !ok || math.Hypot(float64(p.x-at.x), float64(p.y-at.y)) > themeVoice || tell()
+	})
+	if !told && (!arrived || !tell()) {
+		return
+	}
+	v.At = time.Now()
+	lockThemes()
+	themes.visits[c.ID] = v
+	keepVisits()
+	themes.Unlock()
+	s.appendToCharacterChat(c.ID, w.Text)
+	broadcastSSE(themeVisitEvent, map[string]string{"person": person, "id": v.ID})
+	log.Printf("[theme] %s came to %s: %s (here %v)", c.ID, person, w.Kind, v.Here)
+}
+
+// tellThemeNotice sends w as c's notice. It names no want: pressed, the app
+// opens where they stand, c beside them.
+func (s *Server) tellThemeNotice(c mywant.Character, w themeWord) string {
+	id := "notif-" + time.Now().UTC().Format("20060102T150405.000000000")
+	labels := map[string]string{"reason": "theme", "timing": w.Kind, "character": c.ID}
+	noteNotice(noticeRecord{ID: id, Character: c.ID, Text: w.Text, Moment: w.Kind, Timings: []string{w.Kind}, Labels: labels})
+	broadcastSSE(noticeEvent, wantNotice{ID: id, WantType: "character:" + c.ID, Title: c.Name, Body: w.Text, Character: c.ID,
+		Avatar: c.Avatar, Color: c.Color, Off: mywant.GetDeviceStore().Settings().NoticesOff, Labels: labels})
+	return id
+}
+
+// themeNoticeRead: a notice read on a device — opened, its visit goes on from
+// there; swept away, it is over.
+func (s *Server) themeNoticeRead(notice, how string) {
+	lockThemes()
+	id := ""
+	for _, v := range themes.visits {
+		if notice != "" && v.Notice == notice {
+			if how == "dismissed" {
+				id = v.ID
+			} else if !v.Read {
+				v.Read = true
+				keepVisits()
+			}
+		}
+	}
+	themes.Unlock()
+	if id != "" {
+		s.themeLeave(id, how)
+	}
+}
+
+// themeLeave ends a visit, how it ended kept, and c goes back to where it
+// stood; false when there is no such visit.
+func (s *Server) themeLeave(id, how string) bool {
+	lockThemes()
+	var v *themeVisit
+	for c, x := range themes.visits {
+		if x.ID == id {
+			v = x
+			delete(themes.visits, c)
+			themes.away[c] = true
+			keepVisits()
+		}
+	}
+	themes.Unlock()
+	if v == nil {
+		return false
+	}
+	_ = appendJSONLine(themeTellsFile(), themeTold{At: time.Now().Format(time.RFC3339), Character: v.Character,
+		Person: v.Person, Kind: v.Word.Kind, Key: v.Word.Key, How: how})
+	if v.Notice != "" {
+		noticesRead("", []string{v.Notice})
+	}
+	broadcastSSE(themeVisitEvent, map[string]string{"person": v.Person, "id": v.ID})
+	go func() {
+		defer func() {
+			lockThemes()
+			delete(themes.away, v.Character)
+			themes.Unlock()
+		}()
+		if len(v.Path) > 0 {
+			home := themeSpot{v.Path[0][0], v.Path[0][1]}
+			s.themeWalk(v.Character, func() (themeSpot, bool) { return home, true }, 0, nil)
+		}
+	}()
+	return true
+}
+
+// listThemeVisits handles GET /api/v1/visits?for=<person>.
+func (s *Server) listThemeVisits(w http.ResponseWriter, r *http.Request) {
+	person := r.URL.Query().Get("for")
+	out := []themeVisit{}
+	lockThemes()
+	for _, v := range themes.visits {
+		if v.Person == person {
+			out = append(out, *v)
+		}
+	}
+	themes.Unlock()
+	s.JSONResponse(w, http.StatusOK, map[string]any{"visits": out})
+}
+
+// answerThemeVisit handles POST /api/v1/visits/{id} {"how"}.
+func (s *Server) answerThemeVisit(w http.ResponseWriter, r *http.Request) {
+	id := mux.Vars(r)["id"]
+	var body struct {
+		How string `json:"how"`
+	}
+	if !s.decodeBody(w, r, &body) {
+		return
+	}
+	ok := false
+	switch body.How {
+	case "shown":
+		lockThemes()
+		for _, v := range themes.visits {
+			if v.ID != id {
+				continue
+			}
+			ok = true
+			if v.Shown.IsZero() {
+				v.Shown = time.Now()
+				keepVisits()
+				_ = appendJSONLine(themeTellsFile(), themeTold{At: v.Shown.Format(time.RFC3339), Character: v.Character,
+					Person: v.Person, Kind: v.Word.Kind, Key: v.Word.Key, How: "shown"})
+			}
+		}
+		themes.Unlock()
+	case "yes", "later":
+		ok = s.themeLeave(id, body.How)
+	default:
+		s.JSONError(w, r, http.StatusBadRequest, "how is shown, yes or later", body.How)
+		return
+	}
+	if !ok {
+		s.JSONError(w, r, http.StatusNotFound, "No such visit", id)
+		return
+	}
+	s.JSONResponse(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+type themeSpot struct{ x, y int }
+
+func (a themeSpot) from(b themeSpot) int { return max(absInt(a.x-b.x), absInt(a.y-b.y)) }
+
+// themeCell is where a character in charge of a theme stands: where it was
+// put, else where its mouth is.
+func (s *Server) themeCell(c string) (themeSpot, bool) {
+	if x, y, ok := s.characterCell(c); ok {
+		return themeSpot{int(math.Round(x)), int(math.Round(y))}, true
+	}
+	if m := s.findWantByIDOrName(characterChatWantName(c)); m != nil {
+		if x, y, ok := wantCell(m); ok {
+			return themeSpot{x, y}, true
+		}
+	}
+	return themeSpot{}, false
+}
+
+// personSpot is where a person stands on the board, the app open or not.
+func (s *Server) personSpot(id string) (themeSpot, bool) {
+	cursorsMu.RLock()
+	e, ok := lastCursorPos[id]
+	cursorsMu.RUnlock()
+	if ok {
+		return themeSpot{int(math.Round(e.X)), int(math.Round(e.Y))}, true
+	}
+	if x, y, ok := s.characterCell(id); ok {
+		return themeSpot{int(math.Round(x)), int(math.Round(y))}, true
+	}
+	return themeSpot{}, false
+}
+
+// themeStart is where c sets off for person from: where it stands, or — too
+// far to walk — somewhere nearer.
+func (s *Server) themeStart(c, person string) (themeSpot, bool) {
+	to, ok := s.personSpot(person)
+	if !ok {
+		return to, false
+	}
+	at, ok := s.themeCell(c)
+	if ok && at.from(to) <= themeFar {
+		return at, true
+	}
+	x, y, found := spiralFreeCell(to.x, to.y, themeNearStart, s.themeFree(c))
+	if found {
+		s.placeCharacter(c, float64(x), float64(y))
+	}
+	return themeSpot{x, y}, found
+}
+
+// themeFree says whether a cell has no tile on it.
+func (s *Server) themeFree(c string) func(x, y int) bool {
+	self := s.findWantByIDOrName(characterChatWantName(c))
+	if self == nil {
+		self = &mywant.Want{}
+	}
+	var tiles []*mywant.Want
+	for _, w := range s.globalBuilder.GetWants() {
+		// A character is not in the way: it is walked past.
+		if !characterWantTypes[w.Metadata.Type] {
+			tiles = append(tiles, w)
+		}
+	}
+	_, free := canvasOccupancy(self, tiles, nil)
+	return free
+}
+
+// themeWalk walks c a cell at a time to within `within` cells of target,
+// looking again for the way when the target has moved. each is told each cell
+// it comes to, and stops it with false.
+func (s *Server) themeWalk(c string, target func() (themeSpot, bool), within int, each func(themeSpot) bool) bool {
+	at, ok := s.themeCell(c)
+	if !ok {
+		return false
+	}
+	var path []themeSpot
+	var aimed themeSpot
+	for step := 0; step < themeMaxSteps; step++ {
+		to, ok := target()
+		if !ok {
+			return false
+		}
+		if d := at.from(to); d <= within && (d > 0 || within == 0) {
+			return true
+		}
+		if len(path) == 0 || to != aimed {
+			if path = pathAround(at, to, within, s.themeFree(c)); len(path) == 0 {
+				return false
+			}
+			aimed = to
+		}
+		at, path = path[0], path[1:]
+		s.placeCharacter(c, float64(at.x), float64(at.y))
+		if each != nil && !each(at) {
+			return false
+		}
+		time.Sleep(walkStep)
+	}
+	return false
+}
+
+// pathAround is the shortest way from a cell to within `within` cells of
+// another (never onto it, unless within is 0), over free cells only.
+func pathAround(from, to themeSpot, within int, free func(x, y int) bool) []themeSpot {
+	const margin = 12
+	lo := themeSpot{min(from.x, to.x) - margin, min(from.y, to.y) - margin}
+	hi := themeSpot{max(from.x, to.x) + margin, max(from.y, to.y) + margin}
+	came := map[themeSpot]themeSpot{from: from}
+	for queue := []themeSpot{from}; len(queue) > 0; queue = queue[1:] {
+		at := queue[0]
+		if d := at.from(to); at != from && d <= within && (d > 0 || within == 0) {
+			var path []themeSpot
+			for ; at != from; at = came[at] {
+				path = append([]themeSpot{at}, path...)
+			}
+			return path
+		}
+		for _, d := range ringCells(1) {
+			next := themeSpot{at.x + d.dx, at.y + d.dy}
+			if _, seen := came[next]; seen || next.x < lo.x || next.y < lo.y || next.x > hi.x || next.y > hi.y || !free(next.x, next.y) {
+				continue
+			}
+			came[next] = at
+			queue = append(queue, next)
+		}
+	}
+	return nil
+}
+
+// getCharacterTheme handles GET /api/v1/characters/{id}/theme: what it would
+// tell now, and why it does not. Nothing is told by asking.
+func (s *Server) getCharacterTheme(w http.ResponseWriter, r *http.Request) {
+	c, ok := mywant.GetCharacter(mux.Vars(r)["id"])
+	if !ok {
+		s.JSONError(w, r, http.StatusNotFound, "Character not found", mux.Vars(r)["id"])
+		return
+	}
+	theme := c.Labels[labelTheme]
+	rule := characterThemes[theme]
+	if rule == nil {
+		s.JSONError(w, r, http.StatusNotFound, "In charge of no theme", theme)
+		return
+	}
+	person := strings.TrimSpace(r.URL.Query().Get("for"))
+	if person == "" {
+		person = newestCursorCharacter()
+	}
+	out := map[string]any{"theme": theme, "for": person}
+	now := time.Now()
+	if word, ok := rule(s, person, now); ok {
+		out["tell"] = word
+		if hold := themeHold(themeKept(), c.ID, person, word, c.Labels[labelThemeTrial] == "true", now); hold != "" {
+			out["hold"] = hold
+		}
+	}
+	s.JSONResponse(w, http.StatusOK, out)
+}

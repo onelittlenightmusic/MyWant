@@ -555,6 +555,9 @@ func (s *Server) Start() error {
 	// A character offering what it can, in its own model's words, to a person
 	// who stays beside it (character_offer.go) — not in a conversation.
 	go s.watchCharacterOffers()
+	// A character in charge of a theme coming to tell somebody something
+	// (character_theme.go).
+	go s.watchThemes()
 	// A character's contexts: every turn its mind answers is kept in the one
 	// in use, and what fits is given back with what is said
 	// (want_context_contexts.go).
