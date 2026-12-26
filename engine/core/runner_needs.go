@@ -28,10 +28,31 @@ type RunnerNeeds struct {
 	Plugin  string
 	Browser bool  // imports Playwright
 	Ports   []int // ports of localhost its source names
+	Library bool  // imports mrs_browser, which is not installed here
+}
+
+// BrowserLibrary is the custom browser plugins import mrs_browser from. It
+// goes by way of the server and the browser extension, so it needs neither
+// Playwright nor a port of the runner — only to be installed.
+const (
+	BrowserLibrary       = "machine-readable-skills-browser"
+	BrowserLibrarySource = "onelittlenightmusic/" + BrowserLibrary
+)
+
+// browserLibraryInstalled looks where the plugins do.
+func browserLibraryInstalled() bool {
+	home, _ := os.UserHomeDir()
+	for _, dir := range []string{filepath.Join(home, "work"), UserCustomTypesDir()} {
+		if info, err := os.Stat(filepath.Join(dir, BrowserLibrary)); err == nil && info.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 var (
 	needsPlaywright = regexp.MustCompile(`(?m)^\s*(?:from|import)\s+playwright\b`)
+	needsMrsBrowser = regexp.MustCompile(`(?m)^\s*(?:from|import)\s+mrs_browser\b`)
 	needsLocalPort  = regexp.MustCompile(`(?:localhost|127\.0\.0\.1):(\d{2,5})\b`)
 	pyCommentLine   = regexp.MustCompile(`(?m)^\s*#.*$`)
 )
@@ -51,6 +72,7 @@ func PluginRunnerNeeds(dir string, apiPort int) RunnerNeeds {
 		}
 		src = pyCommentLine.ReplaceAll(src, nil)
 		n.Browser = n.Browser || needsPlaywright.Match(src)
+		n.Library = n.Library || needsMrsBrowser.Match(src)
 		for _, m := range needsLocalPort.FindAllSubmatch(src, -1) {
 			p, _ := strconv.Atoi(string(m[1]))
 			if p > 0 && p < 65536 && p != apiPort && !slices.Contains(n.Ports, p) {
@@ -59,6 +81,7 @@ func PluginRunnerNeeds(dir string, apiPort int) RunnerNeeds {
 		}
 	}
 	slices.Sort(n.Ports)
+	n.Library = n.Library && !browserLibraryInstalled()
 	return n
 }
 
@@ -74,7 +97,7 @@ func InstalledRunnerNeeds(apiPort int) []RunnerNeeds {
 
 // Missing is what of n the runner c lacks.
 func (c MRSRunnerConfig) Missing(n RunnerNeeds) RunnerNeeds {
-	m := RunnerNeeds{Plugin: n.Plugin, Browser: n.Browser && !c.Browser}
+	m := RunnerNeeds{Plugin: n.Plugin, Browser: n.Browser && !c.Browser, Library: n.Library}
 	for _, p := range n.Ports {
 		if !slices.Contains(c.HostPorts, p) {
 			m.Ports = append(m.Ports, p)
@@ -84,7 +107,10 @@ func (c MRSRunnerConfig) Missing(n RunnerNeeds) RunnerNeeds {
 }
 
 // None says there is nothing in n.
-func (n RunnerNeeds) None() bool { return !n.Browser && len(n.Ports) == 0 }
+func (n RunnerNeeds) None() bool { return !n.OfRunner() && !n.Library }
+
+// OfRunner says something in n is for `mywant runner start` to give.
+func (n RunnerNeeds) OfRunner() bool { return n.Browser || len(n.Ports) > 0 }
 
 // StartCommand is the `mywant runner start` that keeps what c has and adds
 // what the needs ask for.
@@ -125,9 +151,19 @@ func LocalRunner() (MRSRunnerConfig, bool) {
 }
 
 var (
+	noMrsBrowser = regexp.MustCompile(`No module named '?mrs_browser`)
 	noPlaywright = regexp.MustCompile(`(?i)playwright module not found|No module named '?playwright`)
 	notConnected = regexp.MustCompile(`(?i)ECONNREFUSED|ECONNRESET|connection refused|connection reset|socket hang up|closed connection without response|connection aborted`)
 )
+
+// withLibraryHint says how to get mrs_browser when a script had none, wherever
+// it ran.
+func withLibraryHint(err error) error {
+	if err == nil || !noMrsBrowser.MatchString(err.Error()) {
+		return err
+	}
+	return fmt.Errorf("%w\n→ run `mywant custom install %s`", err, BrowserLibrarySource)
+}
 
 // withRunnerHint adds to a plugin's own error what the runner has to do with
 // it, when it does: the plugin only knows that something was not there.

@@ -145,3 +145,33 @@ func TestMRSRunner_Relay(t *testing.T) {
 		t.Errorf("nothing behind the port: err = %v", err)
 	}
 }
+
+// mrs_browser is a custom of its own: missing until it is where the plugins
+// look, and nothing a runner start would give.
+func TestBrowserLibraryNeeded(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "demo")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "main.py"), []byte("from mrs_browser import browser_run  # noqa\n"), 0o644)
+	n := PluginRunnerNeeds(dir, 8080)
+	if !n.Library || n.OfRunner() || n.None() {
+		t.Errorf("not installed: %+v", n)
+	}
+	for _, at := range []string{".mywant/custom-types", "work"} {
+		lib := filepath.Join(home, at, BrowserLibrary)
+		os.MkdirAll(lib, 0o755)
+		if n := PluginRunnerNeeds(dir, 8080); !n.None() {
+			t.Errorf("installed in %s: %+v", at, n)
+		}
+		os.RemoveAll(lib)
+	}
+
+	in := errors.New("ModuleNotFoundError: No module named 'mrs_browser'")
+	if got := withLibraryHint(in); !errors.Is(got, in) || !strings.Contains(got.Error(), "`mywant custom install "+BrowserLibrarySource+"`") {
+		t.Errorf("hint: %v", got)
+	}
+	if other := errors.New("boom"); withLibraryHint(other) != other {
+		t.Error("another error was changed")
+	}
+}

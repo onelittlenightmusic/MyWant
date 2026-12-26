@@ -15,7 +15,8 @@ mywant runner start
 | plugin が使うもの | コマンド |
 |---|---|
 | Python の標準ライブラリ、インターネット | `mywant runner start` |
-| ブラウザ（Playwright で Chrome につなぐ） | `mywant runner start --browser` |
+| ブラウザ（`mrs_browser`、MyWant のブラウザ拡張を使う） | `mywant runner start`（ほかに下の準備） |
+| ブラウザ（Playwright で Chrome につなぐ、古い方式） | `mywant runner start --browser` |
 | Mac で動くほかのサーバー（例：7100 番） | `mywant runner start --host-port 7100` |
 | そのほかの Python パッケージ | 独自イメージ（下） |
 
@@ -25,7 +26,16 @@ mywant runner start
 
 runner を使っている間は Docker Desktop が必要です。止まっていると plugin はエラーになり、エンジンの中での実行には切り替わりません。
 
-## ブラウザを使う plugin
+古い版の plugin だけが要るものもあります。案内が出たら、先に `mywant custom update` を試してください。
+
+## ブラウザ拡張を使う plugin（`mrs_browser`）
+
+smartgolf や Gmail の plugin は、普段の Chrome に入れた MyWant のブラウザ拡張に、mywant サーバーを通して操作を頼みます。`--browser` もポートの中継も要りません。
+
+1. ライブラリを入れる：`mywant custom install onelittlenightmusic/machine-readable-skills-browser`
+2. Chrome に MyWant の拡張を入れ、plugin が使うサイトにログインしておく。
+
+## Playwright を使う plugin（`--browser`）
 
 `--browser` は次の2つをします。
 
@@ -67,6 +77,7 @@ mywant runner start --image my-runner            # Chrome も使うなら --brow
 |---|---|
 | `docker is not running` | Docker Desktop を起動する |
 | `runner at … is not answering` | Docker Desktop を起動し、`mywant runner start` |
+| `No module named 'mrs_browser'` | 表示されたコマンド（`mywant custom install …`）を実行する |
 | `the runner has no Playwright` | 表示されたコマンド（`--browser` 付き）を実行する |
 | `localhost is the runner's own` | 表示されたコマンド（`--host-port` 付き）を実行する |
 | `port … is relayed …, but nothing answered` | Mac 側の Chrome やサーバーを起動する |

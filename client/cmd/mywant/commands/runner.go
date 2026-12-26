@@ -313,9 +313,10 @@ func chromeCommand() string {
 // printMissingNeeds names the plugins that look for something the runner does
 // not have, and the start that gives it.
 func printMissingNeeds(c mywant.MRSRunnerConfig, needs []mywant.RunnerNeeds) {
+	printMissingLibrary(needs)
 	var missing []mywant.RunnerNeeds
 	for _, n := range needs {
-		if m := c.Missing(n); !m.None() {
+		if m := c.Missing(n); m.OfRunner() {
 			missing = append(missing, m)
 		}
 	}
@@ -337,6 +338,22 @@ func printMissingNeeds(c mywant.MRSRunnerConfig, needs []mywant.RunnerNeeds) {
 	}
 	fmt.Printf("To give it to them:\n  %s\n", c.StartCommand(missing...))
 	fmt.Println("Every plugin can then reach those ports (mywant runner start --help).")
+	fmt.Println("A newer version of a plugin may not need it: mywant custom update.")
+}
+
+// printMissingLibrary names the plugins without the mrs_browser they import.
+func printMissingLibrary(needs []mywant.RunnerNeeds) {
+	var names []string
+	for _, n := range needs {
+		if n.Library {
+			names = append(names, n.Plugin)
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	fmt.Printf("\nPlugins that work through the MyWant browser extension, whose library is not installed: %s\n  mywant custom install %s\n",
+		strings.Join(names, ", "), mywant.BrowserLibrarySource)
 }
 
 // waitRunner asks the runner's /health until it answers or wait runs out.

@@ -101,7 +101,7 @@ func RunMRSScript(ctx context.Context, scriptPath string, opt MRSRunOptions) (ma
 		result, err = runMRSSpawn(ctx, scriptPath, opt)
 	}
 	if err != nil {
-		return nil, err
+		return nil, withLibraryHint(err)
 	}
 
 	if opt.CacheTTL > 0 {
