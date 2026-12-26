@@ -24,10 +24,9 @@ type CharacterChatLocals struct {
 // the fields keep the names the card already asks for. What differs is what is
 // behind them, which is nothing.
 var chatWebhookConfig = WebhookWantConfig{
-	StatePrefix:      "cc",
-	MonitorAgentName: "monitor_cc_webhook",
-	LogPrefix:        "[CHARACTER-CHAT]",
-	SecretParamName:  "webhook_secret",
+	StatePrefix:     "cc",
+	LogPrefix:       "[CHARACTER-CHAT]",
+	SecretParamName: "webhook_secret",
 }
 
 // CharacterChatWant is a character's voice and mailbox: a chat window with

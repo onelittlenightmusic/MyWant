@@ -62,8 +62,13 @@ func InitializeWebhook(want *Want, cfg WebhookWantConfig, locals *WebhookLocals)
 	StartWebhookMonitor(want, cfg)
 }
 
-// StartWebhookMonitor starts the background monitor agent if not already running.
+// StartWebhookMonitor starts the background monitor agent if not already
+// running — none for a config that names none (the chat wants: what is
+// posted is written into their cc_* state by the webhook handler itself).
 func StartWebhookMonitor(want *Want, cfg WebhookWantConfig) {
+	if cfg.MonitorAgentName == "" {
+		return
+	}
 	agentName := cfg.StatePrefix + "-webhook-monitor-" + want.Metadata.ID
 	if _, exists := want.GetBackgroundAgent(agentName); exists {
 		return

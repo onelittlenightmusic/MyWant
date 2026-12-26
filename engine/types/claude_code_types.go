@@ -21,12 +21,16 @@ const (
 	CCPhaseError            = "error"
 )
 
-// ccWebhookConfig defines webhook state key prefixes for claude_code_thread.
+// ccWebhookConfig defines webhook state key prefixes for claude_code_thread
+// (and the robot, coding). No monitor: the webhook handler writes what is
+// posted into cc_* itself. The one it named, monitor_cc_webhook, read the
+// unprefixed messages and status — nothing a chat want has — and was never
+// in the agent registry (no YAML), so each start only logged that it was
+// not found.
 var ccWebhookConfig = WebhookWantConfig{
-	StatePrefix:      "cc",
-	MonitorAgentName: "monitor_cc_webhook",
-	LogPrefix:        "[CC-WEBHOOK]",
-	SecretParamName:  "webhook_secret",
+	StatePrefix:     "cc",
+	LogPrefix:       "[CC-WEBHOOK]",
+	SecretParamName: "webhook_secret",
 }
 
 // ClaudeCodeThreadLocals holds type-specific local state.

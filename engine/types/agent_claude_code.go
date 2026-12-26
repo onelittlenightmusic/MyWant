@@ -17,10 +17,9 @@ import (
 )
 
 const (
-	ccMonitorAgentName        = "claude_code_session_monitor"
-	ccWebhookMonitorAgentName = "monitor_cc_webhook"
-	ccThinkAgentName          = "claude_code_watcher_think"
-	ccDoAgentName             = "claude_code_requester"
+	ccMonitorAgentName = "claude_code_session_monitor"
+	ccThinkAgentName   = "claude_code_watcher_think"
+	ccDoAgentName      = "claude_code_requester"
 )
 
 func init() {
@@ -28,12 +27,6 @@ func init() {
 		RegisterMonitorAgentType(ccMonitorAgentName, []Capability{
 			{Name: "claude_code_session_monitoring", Gives: []string{"claude_code_session_monitoring"}, Description: "Monitors Claude Code session files for state changes"},
 		}, claudeCodeSessionMonitor)
-
-		// Webhook MonitorAgent: reuses PollWebhook with cc-prefixed state keys.
-		// Identical to monitor_teams_webhook / monitor_slack_webhook pattern.
-		RegisterMonitorAgent(ccWebhookMonitorAgentName, func(ctx context.Context, want *Want) (bool, error) {
-			return PollWebhook(ctx, want, ccWebhookConfig)
-		})
 
 		RegisterThinkAgentType(ccThinkAgentName, []Capability{
 			{Name: "claude_code_watching", Gives: []string{"claude_code_watching"}, Description: "Decides when to trigger requests based on session observations"},

@@ -81,8 +81,6 @@ func (w *CodingWant) Progress() {
 	locals := w.GetLocals()
 
 	// coding uses HTTP-handler-driven state (cc_message_count updated directly by webhook handler).
-	// ProgressWebhook is intentionally not called here to avoid StartWebhookMonitor errors
-	// (monitor_cc_webhook is not registered in the agent registry for HTTP-mode webhooks).
 	w.SetCurrent("achieving_percentage", 50)
 
 	phase := GetCurrent(&w.Want, "phase", CCPhaseMonitoring)
