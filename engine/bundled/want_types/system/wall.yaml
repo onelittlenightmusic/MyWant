@@ -31,9 +31,9 @@ wantType:
       highlightable: "false"
       # Nor worth a count. The same argument as highlightable, for the third
       # mark a wall was still making: an unread badge on every wall in a room
-      # is a board covered in numbers nobody reads. The notification is still
-      # raised and still counted server-side — this only stops it being drawn
-      # on the canvas tile and in the want list.
+      # is a board covered in numbers nobody reads. The server raises none when
+      # it is achieved — which a wall is again at every start of the server —
+      # and none is drawn on the canvas tile or in the want list.
       notification: "false"
       type-icon: "BrickWall"
       category-icon: "BrickWall"

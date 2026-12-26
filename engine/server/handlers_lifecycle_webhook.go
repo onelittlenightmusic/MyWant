@@ -276,6 +276,19 @@ func buildPayloadWithEvent(event string, w *mywant.Want) LifecycleWebhookPayload
 	return LifecycleWebhookPayload{Event: event, Want: info}
 }
 
+// typeTellsNothing: its type says achieving is no news (label notification:
+// "false" — a wall, a window). They are achieved from the start, so each start
+// of the server achieves them all again: eight walls told of it at every
+// deploy, and were 290 of the 500 notices kept (fly, 2026-12-26). A notice
+// asked for by name (POST /wants/{id}/notify) is still given.
+func (s *Server) typeTellsNothing(wantType string) bool {
+	if s.wantTypeLoader == nil {
+		return false
+	}
+	def := s.wantTypeLoader.GetDefinition(wantType)
+	return def != nil && def.Metadata.Labels["notification"] == "false"
+}
+
 // RegisterAchievementCallback wires mywant core's OnWantAchieved global to fire
 // want_achieved lifecycle webhooks and filtered rules.  Called once during server startup.
 func (s *Server) RegisterAchievementCallback() {
@@ -298,7 +311,10 @@ func (s *Server) RegisterAchievementCallback() {
 		// each new one already raises an alert of its own (RegisterOutputCallback).
 		// Achieving is how a weather fetch or a reservation check ENDS, so saying
 		// both badged the tile twice for every fetch.
-		if s.notifications != nil && w.Metadata.Name != "" && w.Spec.FinalResultField == "" {
+		//
+		// Nor for a type with nothing to tell (typeTellsNothing).
+		if s.notifications != nil && w.Metadata.Name != "" && w.Spec.FinalResultField == "" &&
+			!s.typeTellsNothing(w.Metadata.Type) {
 			msg, mood := s.newsVoice(w, mywant.VoiceEvent{Kind: mywant.VoiceEventAchieved},
 				fmt.Sprintf("「%s」が達成されました", w.Metadata.Name))
 			_ = s.notifications.Record(NotificationEntry{
