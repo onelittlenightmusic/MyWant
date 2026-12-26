@@ -2,6 +2,7 @@ package types
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -128,6 +129,20 @@ func googleAccess(ctx context.Context, want *Want, scope string) (string, error)
 	return access, nil
 }
 
+// GoogleAccess is an access token for want's scope, from the server's one
+// Google token, for a script of its type (server handlers_google.go); an
+// error IsGoogleConsent when the person has to allow it first.
+func GoogleAccess(ctx context.Context, want *Want, scope string) (string, error) {
+	return googleAccess(ctx, want, scope)
+}
+
+// GoogleAskConsent sends the person to Google's consent screen for scope
+// again (the want's auth_url): Google refused the token for want of it.
+func GoogleAskConsent(want *Want, scope string) error { return googleAskConsent(want, scope) }
+
+// IsGoogleConsent: err is the person having to allow Google first.
+func IsGoogleConsent(err error) bool { return errors.Is(err, errGoogleConsent) }
+
 // googleScopes are the scopes every Google type of this server uses. The
 // consent screen asks for all of them at once, whichever want sends the
 // person there, so one consent covers them all — the one shared token is
@@ -137,10 +152,19 @@ var googleScopes = []string{
 	"https://www.googleapis.com/auth/calendar.events",
 }
 
+// GoogleDeclaredScopes are the scopes the custom types loaded now declare
+// (their label google-scopes; set by the server): asked for with the
+// built-in ones, so one consent covers a Google type that is not built in.
+var GoogleDeclaredScopes func() []string
+
 // googleConsentScopes is scope with every other the server uses.
 func googleConsentScopes(scope string) string {
 	all := append([]string{}, googleScopes...)
-	for _, s := range strings.Fields(scope) {
+	extra := strings.Fields(scope)
+	if GoogleDeclaredScopes != nil {
+		extra = append(GoogleDeclaredScopes(), extra...)
+	}
+	for _, s := range extra {
 		known := false
 		for _, a := range all {
 			known = known || a == s
@@ -156,14 +180,21 @@ func googleConsentScopes(scope string) string {
 // scope — the token on file, if any, cannot do what was asked — and returns
 // errGoogleConsent.
 func googleAskConsent(want *Want, scope string) error {
-	clientID := firstNonEmpty(GetCurrent(want, "google_client_id", ""), os.Getenv("GOOGLE_CLIENT_ID"))
 	redirectURI := firstNonEmpty(GetCurrent(want, "oauth_redirect_uri", ""), googleDefaultRedirect)
 	want.SetCurrent("authorized", false)
-	want.SetCurrent("auth_url", googleConsentURL(clientID, redirectURI, googleConsentScopes(scope), want.Metadata.Name))
+	want.SetCurrent("auth_url", GoogleConsentURL(want, scope))
 	if GetCurrent(want, "oauth_redirect_uri", "") == "" {
 		want.SetCurrent("oauth_redirect_uri", redirectURI)
 	}
 	return errGoogleConsent
+}
+
+// GoogleConsentURL is Google's consent screen for scope (with every other
+// the server uses), coming back to want.
+func GoogleConsentURL(want *Want, scope string) string {
+	clientID := firstNonEmpty(GetCurrent(want, "google_client_id", ""), os.Getenv("GOOGLE_CLIENT_ID"))
+	redirectURI := firstNonEmpty(GetCurrent(want, "oauth_redirect_uri", ""), googleDefaultRedirect)
+	return googleConsentURL(clientID, redirectURI, googleConsentScopes(scope), want.Metadata.Name)
 }
 
 // googleNeedsScope: Google refused for want of a scope the token was not

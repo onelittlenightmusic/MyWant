@@ -465,8 +465,12 @@ func (g *wantSuggester) boardCandidate(wantID string, offered []string, now time
 		}
 		return mywant.AnswersOn(w, name, mywant.AnswerVisitor)
 	}, ans, now, s.nearestOfType(w), func(name string) bool {
-		_, ok := mywant.CapabilityActionFor(w.Metadata.Type, name)
-		return ok
+		for _, c := range def.Capabilities {
+			if c.Name == name {
+				return capDoes(c)
+			}
+		}
+		return false
 	})
 	if !ok {
 		return nil, "", false
@@ -538,7 +542,7 @@ func suggestFrom(caps []mywant.WantCapabilityDef, allowed func(string) bool, ans
 		case isStd && std.Action != "":
 			sg.Kind = suggestKindDo // the server's own action
 		case hasAction != nil && hasAction(c.Name):
-			sg.Kind = suggestKindAction // done by the type's own code
+			sg.Kind = suggestKindAction // done by its skill (capDoes)
 		case !isStd && capAnswersAsked(c):
 			sg.Kind = suggestKindAsk // asked of the robot for them
 		default:
@@ -571,8 +575,8 @@ const (
 	suggestKindWalk = "walk" // walked to another want
 	suggestKindShow = "show" // its card opened by their page
 	suggestKindAsk  = "ask"  // asked of the robot, by their page
-	// suggestKindAction: done by the want type's own code
-	// (mywant.RegisterCapabilityAction), as the robot or a card would.
+	// suggestKindAction: done by its skill (capDoes), as the robot or a
+	// card would.
 	suggestKindAction = "action"
 )
 
@@ -881,7 +885,7 @@ func (s *Server) takeWantSuggestion(w http.ResponseWriter, r *http.Request) {
 	}
 	switch sg.Kind {
 	case suggestKindAction:
-		// Done by the type's code, then looked again (what it changed shows).
+		// Done by its skill, then looked again when it asks (what it changed shows).
 		note()
 		go func() {
 			said, err := s.runCapabilityAction(want, sg.Capability, "")

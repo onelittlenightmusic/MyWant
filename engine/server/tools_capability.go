@@ -205,7 +205,7 @@ func (s *Server) boardCapabilities() []wantCap {
 			}
 			// One only offered to a visitor (a suggest, nothing to read or
 			// run: a want walked to, a card opened) is not the robot's.
-			_, doneByCode := mywant.CapabilityActionFor(w.Metadata.Type, c.Name)
+			doneByCode := capDoes(c)
 			if c.Suggest != nil && !capAnswersAsked(c) && !doneByCode {
 				continue
 			}
@@ -305,9 +305,9 @@ func (s *Server) useCapability(args map[string]string) (string, error) {
 	if c == nil {
 		return "", fmt.Errorf("no capability %q; choose one of: %s", ref, strings.Join(s.capabilityChoices(), ", "))
 	}
-	// One its type's code does (Gmail's mark_all_read): done, and said.
-	if _, ok := mywant.CapabilityActionFor(c.want.Metadata.Type, c.def.Name); ok {
-		said, err := s.runCapabilityAction(c.want, c.def.Name, args[robotQuestionArg])
+	// One that does (Gmail's mark_all_read): done, and said.
+	if capDoes(c.def) {
+		said, err := s.runCapabilitySkill(*c, args[robotQuestionArg])
 		if err != nil {
 			return "", err
 		}
@@ -434,8 +434,24 @@ func (s *Server) capPhotosText(w *mywant.Want, args map[string]string) string {
 	return b.String()
 }
 
+// capDoes: a capability that does something to its want — a skill and
+// nothing to read (no reads, prompt or returns): what the skill says it did
+// is the answer (Gmail's mark_read). A skill beside data to read finds, and
+// what it found is read with the rest (capAnswer).
+func capDoes(c mywant.WantCapabilityDef) bool {
+	return strings.TrimSpace(c.Skill) != "" && len(c.Reads) == 0 && strings.TrimSpace(c.Prompt) == "" && c.Returns == nil
+}
+
 // runCapabilitySkill runs a capability's skill — only one inside its type's
-// own directory — with the question, and says what it printed.
+// own directory — with the question, for the want (its SDK's current(): its
+// id, state, params), and says what it did.
+//
+// A skill that does something to its want answers {"said", "state"?,
+// "look_again"?}: said is what it did, in words; state, its own current
+// fields changed (only those its type declares); look_again, the want run
+// again so what it changed shows (mail marked read: the count looked at
+// anew). {"error"} is what could not be done, said to the asker. Any other
+// answer is said as it printed it.
 func (s *Server) runCapabilitySkill(c wantCap, question string) (string, error) {
 	if c.dir == "" {
 		return "", fmt.Errorf("%s's type has no directory of its own to run %s from", c.want.Metadata.Name, c.def.Skill)
@@ -447,12 +463,46 @@ func (s *Server) runCapabilitySkill(c wantCap, question string) (string, error) 
 	arg, _ := json.Marshal(map[string]string{"question": question})
 	ctx, cancel := context.WithTimeout(context.Background(), capSkillTimeout)
 	defer cancel()
-	out, err := mywant.RunMRSScript(ctx, path, mywant.MRSRunOptions{Args: []string{string(arg)}})
+	want := c.want
+	out, err := mywant.RunMRSScript(ctx, path, mywant.MRSRunOptions{
+		Args:        []string{string(arg)},
+		Context:     mywant.MRSWantContext(want),
+		OnDirective: func(obj map[string]any) { mywant.MRSApplyDirective(want, obj) },
+	})
 	if err != nil {
-		return "", fmt.Errorf("%s's skill failed: %v", c.want.Metadata.Name, err)
+		return "", fmt.Errorf("%s's skill failed: %v", want.Metadata.Name, err)
 	}
-	data, _ := json.Marshal(out)
-	return firstLine(string(data), 2000), nil
+	if e, _ := out["error"].(string); e != "" {
+		return "", fmt.Errorf("%s", e)
+	}
+	said, ok := out["said"].(string)
+	if !ok {
+		data, _ := json.Marshal(out)
+		return firstLine(string(data), 2000), nil
+	}
+	if changed, _ := out["state"].(map[string]any); len(changed) > 0 {
+		declared := map[string]bool{}
+		if s.wantTypeLoader != nil {
+			if def := s.wantTypeLoader.GetDefinition(want.Metadata.Type); def != nil {
+				for _, sd := range def.State {
+					declared[sd.Name] = true
+				}
+			}
+		}
+		for k, v := range changed {
+			if declared[k] {
+				want.SetCurrent(k, v)
+			} else {
+				want.StoreLog("[capability] %s: state %q is not its type's; not kept", c.def.Name, k)
+			}
+		}
+	}
+	if again, _ := out["look_again"].(bool); again {
+		if err := s.backend("POST", "/api/v1/wants/"+want.Metadata.ID+"/restart", nil, nil); err != nil {
+			log.Printf("[capability] %s ran %s but could not look again: %v", want.Metadata.Name, c.def.Name, err)
+		}
+	}
+	return said, nil
 }
 
 // capSkillPath is a skill's path in its type's directory — or not ok, when

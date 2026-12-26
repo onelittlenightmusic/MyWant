@@ -1,6 +1,8 @@
 package server
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -42,5 +44,36 @@ func TestFMCapAnswersText(t *testing.T) {
 	}
 	if !strings.Contains(got, "(its answer now)") || strings.Count(got, "(its answer now)") != 1 {
 		t.Errorf("the current one marked: %q", got)
+	}
+}
+
+// A capability that does (a skill, nothing to read) is run for its want: the
+// skill sees the want (current()), says what it did, and changes only the
+// state its type declares.
+func TestCapabilitySkillDoes(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("MYWANT_MRS_SHARED", "0") // a process of its own, gone when it is done
+	s := patchTestServer(t)
+	dir := t.TempDir()
+	script := `import json, sys
+from mywant import current
+me = current()
+q = json.loads(sys.argv[1])["question"]
+print(json.dumps({"said": me.name + " did " + q, "state": {"service_time": 2.5, "not_its": 1}}))
+`
+	if err := os.WriteFile(filepath.Join(dir, "act.py"), []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := mywant.WantCapabilityDef{Name: "act", Description: "does", Skill: "act.py"}
+	if !capDoes(c) || capDoes(mywant.WantCapabilityDef{Name: "x", Skill: "a.py", Prompt: "reads"}) {
+		t.Fatal("capDoes")
+	}
+	w := inquiryTestWant(t, s, "act-test", []mywant.WantCapabilityDef{c}, nil)
+	said, err := s.runCapabilitySkill(wantCap{want: w, def: c, dir: dir}, "3")
+	if err != nil || said != "act-test did 3" {
+		t.Fatalf("said %q %v", said, err)
+	}
+	if mywant.GetState[any](w, "not_its", nil) != nil {
+		t.Fatal("a field its type does not declare was kept")
 	}
 }

@@ -45,6 +45,8 @@ func (s *Server) setupRoutes() {
 	// Asked by another want, by a capability that answers as data (inquiry.go).
 	wants.HandleFunc("/{id}/capabilities/{name}", s.inquireWant).Methods("GET", "OPTIONS")
 	wants.HandleFunc("/{id}/capabilities/{name}/run", s.runWantCapability).Methods("POST")
+	// The server's one Google token, lent to its script for its type's scopes (handlers_google.go).
+	wants.HandleFunc("/{id}/google/token", s.wantGoogleToken).Methods("POST")
 	wants.HandleFunc("/{id}/notify", s.notifyWant).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/{id}/hear", s.hearWant).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/{id}/hear-candidates", s.hearCandidates).Methods("GET", "OPTIONS")

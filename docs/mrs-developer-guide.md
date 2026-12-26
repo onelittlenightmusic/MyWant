@@ -169,6 +169,34 @@ print(json.dumps({"say": "あと2個残ってるよ"}, ensure_ascii=False))
 - `voice.py` がない型も必ず何か言う。まず状態（返事待ち・失敗・ひと休み中など）、reaching と終わったあとは経験の回数で決まる（`engine/core/want_voice.go` の `defaultVoiceFor`）
 - 取得は `GET /api/v1/wants/{id}/voice` → `{"say": "…", "mood": "joy"}` か `{"say": null}`
 
+### want に何かをする capability（`skill:`）
+型の YAML の `capabilities` に `skill:`（型のディレクトリの中のスクリプト）だけを書き、`reads`・`prompt`・`returns` を書かないものは、「want に何かをする」capability になります（`engine/server/tools_capability.go` の `capDoes`）。カードのボタン、ロボットの `use_capability`、立ち寄った人への提案に「はい」と言われたときの、どれから頼まれても同じスクリプトが動きます。読むものを持つ `skill:` は「探す」もので、見つけた結果はほかのデータと一緒に読まれます。
+
+- 入力：`sys.argv[1]` に `{"question": "3"}`（頼んだ人の言葉、なければ空）。`current()` はその want（id・state・params）
+- 出力：`{"said": "…を既読にしました", "state": {...}, "look_again": true}` か `{"error": "どのメールか分かりません"}`
+  - `said`：何をしたかの一言。そのまま頼んだ人に返る
+  - `state`：変えた自分の current の値。型の `state` にある名前だけが残る
+  - `look_again`：want をもう一度動かして、変えたものを見せ直す（既読にしたあと未読の数を数え直すなど）
+  - `error`：できなかった理由。頼んだ人に伝わる
+- 例：mywant-gmail-plugin の `mark_read.py`・`mark_all_read.py`・`memo.py`
+
+### Google の鍵を借りる（`google-scopes`）
+サーバーは Google の鍵を 1 つだけ持っています（Drive へのバックアップ、カレンダーと共有）。custom の型のスクリプトは、型が宣言したスコープに限って、短い時間だけ使えるアクセストークンを借りられます。ずっと使える鍵（リフレッシュトークン）はサーバーから出ません。
+
+```yaml
+wantType:
+  metadata:
+    labels:
+      google-scopes: "https://www.googleapis.com/auth/gmail.modify"   # 空白かカンマで区切る
+```
+
+- `POST /api/v1/wants/{id}/google/token` `{"scope": "…", "purpose": "Gmail"}` → `{"access_token": "…"}`（`engine/server/handlers_google.go`）
+- 宣言していないスコープは 403
+- まだ許可されていないと 409 `{"consent_url": "…"}`。サーバーが盤面で「Gmail の許可」を聞き、want の `auth_url` に同意の画面が入る。want は失敗ではなく待つ（`waiting_auth` など）
+- Google が「スコープが足りない」（403 insufficient）と返したら、`{"ask_consent": true}` を付けてもう一度呼ぶと、許可を聞き直す
+- 宣言したスコープは、どの Google の want から同意の画面に行っても一緒に聞かれる。型には `google_client_id`・`oauth_code`・`oauth_redirect_uri`・`authorized`・`auth_url` を current の state として持たせる（同意の画面から戻ったときに使う）
+- 例：mywant-gmail-plugin の `gmail_api.google_token`
+
 ### サンドボックス（`mywant runner`）
 runner があるとき、スクリプトはエンジンではなく runner のコンテナで、1回ずつ閉じ込めて動きます（`engine/core/mrs_sandbox.go`）。
 
@@ -182,6 +210,7 @@ runner があるとき、スクリプトはエンジンではなく runner の�
 - want type の YAML に書くインラインのスクリプト（`inlineAgents` の `script:`／`scriptFile:`、shell・python・ansible・rego）も同じく runner で、プロファイル main で動きます。`plugin-data` は `plugin-data/<want type>/`。runner のイメージにあるのは `bash`・`jq`・`python3` で、`ansible-playbook`・`opa` はありません。
 - `state.yaml`、`config.yaml`、`secrets/` は見えません。plugin が残すファイル（トークンなど）は `$MYWANT_PLUGIN_DATA` に置き、変数がないとき（runner なし）は今まで通りの場所に置きます（例：mywant-spotify-plugin）。
 - `~` と `/tmp` は書けますが、呼び出しごとに消えます。
+- コンテナのタイムゾーンは Mac と同じ（`TZ`、なければ `/etc/localtime`）。
 - 手元：`mywant runner start`（Docker が要る）／`stop`／`status`。runner の場所は `~/.mywant/runner.json` か `MYWANT_RUNNER`。
 - runner がないと、スクリプトは今まで通りエンジンの中で動きます（ログに1回警告）。`MYWANT_SANDBOX=required` なら断ります（fly はこちら）。
 

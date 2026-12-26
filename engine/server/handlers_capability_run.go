@@ -5,15 +5,13 @@ package server
 //	POST /api/v1/wants/{id}/capabilities/{name}/run  {"question"?: "3"} → {"said"}
 //
 // What a card's button does (Gmail's 既読, 全部既読), the same as the robot's
-// use_capability and a visitor's offer taken: the type's own code
-// (mywant.RegisterCapabilityAction), else its skill, else a standard action
-// (restart). Done, the want looks again, so what it changed shows.
+// use_capability and a visitor's offer taken: its skill, run for the want
+// (runCapabilitySkill: what it did said, its state changed, the want looked
+// at again when it asks), else a standard action (restart).
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -26,19 +24,6 @@ import (
 
 // runCapabilityAction does want's capability name, asked in words.
 func (s *Server) runCapabilityAction(want *mywant.Want, name, question string) (string, error) {
-	if fn, ok := mywant.CapabilityActionFor(want.Metadata.Type, name); ok {
-		ctx, cancel := context.WithTimeout(context.Background(), capSkillTimeout)
-		defer cancel()
-		said, err := fn(ctx, want, question)
-		if err != nil {
-			return "", err
-		}
-		// What it changed, looked at again.
-		if err := s.backend("POST", "/api/v1/wants/"+want.Metadata.ID+"/restart", nil, nil); err != nil {
-			log.Printf("[capability] %s ran %s but could not look again: %v", want.Metadata.Name, name, err)
-		}
-		return said, nil
-	}
 	if s.wantTypeLoader != nil {
 		if def := s.wantTypeLoader.GetDefinition(want.Metadata.Type); def != nil {
 			for _, c := range def.Capabilities {
