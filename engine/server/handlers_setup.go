@@ -17,12 +17,14 @@ import (
 
 func (s *Server) setupRoutes() {
 	s.router.Use(corsMiddleware)
+	s.router.Use(routeUsageMiddleware) // route_usage.go
 
 	api := s.router.PathPrefix("/api/v1").Subrouter()
 	// ?token-limit= on any GET, and the ledger of measured sizes it decides
 	// by (token_budget.go).
 	api.Use(tokenBudgetMiddleware)
 	api.HandleFunc("/payload-ledger", s.getPayloadLedger).Methods("GET")
+	api.HandleFunc("/route-usage", s.getRouteUsage).Methods("GET")
 
 	// Wants CRUD
 	wants := api.PathPrefix("/wants").Subrouter()

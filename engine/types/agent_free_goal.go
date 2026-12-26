@@ -11,6 +11,7 @@ import (
 	"time"
 
 	. "mywant/engine/core"
+	"mywant/engine/usage"
 )
 
 // Working out what to do, here, where the board is.
@@ -116,6 +117,7 @@ var freeGoalScratchKeys = []string{
 // `report` is called with each command as it is run, so the person watching
 // the robot think sees the same steps the want would have shown.
 func runGoalInline(ctx context.Context, request string, report func(string)) (answer, pending string) {
+	usage.Note("way: goal loop, in the robot's talk", false)
 	scratch := &Want{}
 	scratch.Metadata.Name = "goal"
 	scratch.Metadata.Type = "free_goal"
@@ -185,6 +187,7 @@ func executeFreeGoal(ctx context.Context, want *Want) error {
 		want.StoreLog("[FREE_GOAL] already %s, not running again", phase)
 		return nil
 	}
+	usage.Note("way: goal loop", false)
 	binary, ok := fmToolPath()
 	if !ok {
 		// No on-device model here (a Linux server, or nothing installed). The

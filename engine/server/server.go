@@ -6,10 +6,12 @@ import (
 	"log"
 	"mywant/engine/labels"
 	"mywant/engine/safefile"
+	"mywant/engine/usage"
 	"net/http"
 	"net/http/pprof"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"syscall"
@@ -493,6 +495,9 @@ func (s *Server) Start() error {
 			}
 		}()
 	}
+
+	// How often each route is used, from the first start with it.
+	usage.Keep(filepath.Join(mywant.MyWantHomeDir(), "route-usage.json"))
 
 	// Start global builder's reconcile loop for server mode (runs indefinitely)
 	go s.globalBuilder.ExecuteWithMode(true)

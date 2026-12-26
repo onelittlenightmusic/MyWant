@@ -385,7 +385,7 @@ func (s *Server) backend(method, path string, body any, out any) error {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	rec := httptest.NewRecorder()
-	s.router.ServeHTTP(rec, req)
+	s.router.ServeHTTP(rec, asInternalCall(req))
 	data := rec.Body.Bytes()
 	if rec.Code >= 300 {
 		return fmt.Errorf("%s %s: %d %s", method, path, rec.Code, firstLine(string(data), 200))
