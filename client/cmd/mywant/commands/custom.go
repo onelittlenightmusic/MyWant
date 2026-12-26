@@ -261,6 +261,15 @@ func installCustomOnTarget(source string) error {
 	}
 	fmt.Printf("Installed custom %s from %s\n", rec.Name, rec.Source)
 	printCustomSummary(rec.Kinds(), rec.WantTypes, rec.Agents)
+	if c, ok := mywant.LocalRunner(); ok {
+		var needs []mywant.RunnerNeeds
+		for _, comp := range rec.Components {
+			if comp.Link != "" {
+				needs = append(needs, mywant.PluginRunnerNeeds(comp.Link, localAPIPort()))
+			}
+		}
+		printMissingNeeds(c, needs)
+	}
 
 	if customNoReload {
 		return nil

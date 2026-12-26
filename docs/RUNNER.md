@@ -1,0 +1,76 @@
+# plugin をサンドボックスで動かす（`mywant runner`）
+
+`mywant runner start` は Docker のコンテナ（runner）を起動し、plugin の Python スクリプトをその中で1回ずつ閉じ込めて動かします。スクリプトから `config.yaml`・`state.db`・`~/.ssh` などは見えません。何が見えて何が書けるかは [mrs-developer-guide.md](mrs-developer-guide.md) の「サンドボックス」にあります。
+
+## 使い方
+
+Docker Desktop を起動してから：
+
+```bash
+mywant runner start
+```
+
+サーバーの再起動は要りません。インストール済みの plugin に足りないものがあれば、plugin 名と、それを足すコマンドが表示されます。`mywant runner status` と `mywant custom install` でも同じ案内が出ます。
+
+| plugin が使うもの | コマンド |
+|---|---|
+| Python の標準ライブラリ、インターネット | `mywant runner start` |
+| ブラウザ（Playwright で Chrome につなぐ） | `mywant runner start --browser` |
+| Mac で動くほかのサーバー（例：7100 番） | `mywant runner start --host-port 7100` |
+| そのほかの Python パッケージ | 独自イメージ（下） |
+
+指定は組み合わせられます。`start` は今の runner を作り直すので、前回の指定は引き継がれません。使うものを毎回すべて指定してください。
+
+やめるときは `mywant runner stop`。スクリプトはエンジンの中で直接（閉じ込めずに）動くようになります。
+
+runner を使っている間は Docker Desktop が必要です。止まっていると plugin はエラーになり、エンジンの中での実行には切り替わりません。
+
+## ブラウザを使う plugin
+
+`--browser` は次の2つをします。
+
+1. Playwright の入ったイメージ（`mywant-backend:browser`、約 650MB）を使う。
+2. runner の `localhost:9222` を Mac の `localhost:9222` へ中継する。plugin は `connect_over_cdp("http://localhost:9222")` のままで Mac の Chrome につながる。
+
+イメージにブラウザ本体は入っていません。Mac で plugin 用の Chrome を起動しておきます。
+
+```bash
+open -na "Google Chrome" --args --remote-debugging-port=9222 --user-data-dir="$HOME/.mywant-chrome"
+```
+
+> **注意**：中継したポートには、runner で動く **すべての plugin** が届きます。9222 番なら、その Chrome でログイン中のサイトをどれでも操作できます。上のように普段とは別のプロファイルを使い、plugin に要るサイトだけにログインしてください。
+
+`playwright` の `launch()` で自分のブラウザを起動する plugin は、このイメージでは動きません。
+
+## 独自のイメージを作る
+
+ほかの Python パッケージが要るときは、`browser` イメージに足します。
+
+```dockerfile
+FROM ghcr.io/onelittlenightmusic/mywant-backend:browser
+RUN pip install --no-cache-dir pandas
+```
+
+```bash
+docker build -t my-runner .
+mywant runner start --image my-runner            # Chrome も使うなら --browser も付ける
+```
+
+- イメージに要るのは `mywant`（PATH 上）、`python3`、`bash`、`jq` です。
+- 標準の `latest` は Alpine なので、Playwright のように Alpine 用の配布物がないパッケージは入りません。
+- `--image` のイメージは、手元にあれば取得し直しません。mywant を更新したら `docker build --pull` で作り直してください。
+- `browser` イメージ自体は、リポジトリの `Dockerfile.runner-browser` から CI が作っています。
+
+## うまく動かないとき
+
+| 表示 | すること |
+|---|---|
+| `docker is not running` | Docker Desktop を起動する |
+| `runner at … is not answering` | Docker Desktop を起動し、`mywant runner start` |
+| `the runner has no Playwright` | 表示されたコマンド（`--browser` 付き）を実行する |
+| `localhost is the runner's own` | 表示されたコマンド（`--host-port` 付き）を実行する |
+| `port … is relayed …, but nothing answered` | Mac 側の Chrome やサーバーを起動する |
+
+ログは `docker logs mywant-runner` で見られます。
+
+中継と `$MYWANT_URL` は `host.docker.internal` を使うので、Docker Desktop が前提です。

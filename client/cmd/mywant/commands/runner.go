@@ -3,10 +3,13 @@ package commands
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -28,6 +31,7 @@ import (
 const (
 	runnerContainer    = "mywant-runner"
 	runnerDefaultImage = "ghcr.io/onelittlenightmusic/mywant-backend:latest"
+	runnerBrowserImage = "ghcr.io/onelittlenightmusic/mywant-backend:browser" // Dockerfile.runner-browser
 	runnerDefaultPort  = 8090
 )
 
@@ -45,8 +49,9 @@ var runnerServeCmd = &cobra.Command{
 		noJail, _ := cmd.Flags().GetBool("no-jail")
 		expose, _ := cmd.Flags().GetStringArray("expose")
 		apiURL, _ := cmd.Flags().GetString("api-url")
+		relays, _ := cmd.Flags().GetStringArray("relay")
 		return mywant.ServeRunner(mywant.RunnerOptions{
-			Host: host, Port: port, NoJail: noJail, Expose: expose, APIURL: apiURL,
+			Host: host, Port: port, NoJail: noJail, Expose: expose, APIURL: apiURL, Relays: relays,
 		})
 	},
 }
@@ -54,10 +59,34 @@ var runnerServeCmd = &cobra.Command{
 var runnerStartCmd = &cobra.Command{
 	Use:   "start",
 	Short: "Start the runner container and send plugin scripts to it",
+	Long: `Start the runner container and send plugin scripts to it.
+
+Plugins that drive a browser need --browser: an image with Playwright in it, and
+Chrome's remote debugging (port 9222 of this machine) relayed to the runner.
+Plugins that talk to another server on this machine need its port: --host-port.
+What the installed plugins need is said after the start, and by
+'mywant runner status'. A start replaces the runner before it, flags and all.
+
+Every plugin can reach a relayed port. With --browser that is everything the
+Chrome behind it is signed in to, so give it a Chrome profile of its own.`,
+	Example: `  mywant runner start
+  mywant runner start --browser
+  mywant runner start --browser --host-port 7100
+  mywant runner start --image my-runner        # see docs/RUNNER.md`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		image, _ := cmd.Flags().GetString("image")
 		port, _ := cmd.Flags().GetInt("port")
 		extra, _ := cmd.Flags().GetStringArray("expose")
+		browser, _ := cmd.Flags().GetBool("browser")
+		hostPorts, _ := cmd.Flags().GetIntSlice("host-port")
+		customImage := cmd.Flags().Changed("image")
+		if browser && !customImage {
+			image = runnerBrowserImage
+		}
+		hostPorts, err := relayedPorts(hostPorts, browser)
+		if err != nil {
+			return err
+		}
 
 		if _, err := exec.LookPath("docker"); err != nil {
 			return fmt.Errorf("docker is not installed")
@@ -69,13 +98,14 @@ var runnerStartCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		apiPort := 8080
-		if config, _ := LoadConfig(); config != nil && config.ServerPort > 0 {
-			apiPort = config.ServerPort
+		// Before the runner there is now is taken away.
+		if err := pullRunnerImage(image, customImage); err != nil {
+			return err
 		}
+		apiPort := localAPIPort()
 
 		_ = exec.Command("docker", "rm", "-f", runnerContainer).Run()
-		dockerArgs := runnerDockerArgs(home, image, port, apiPort, runnerMounts(home, extra))
+		dockerArgs := runnerDockerArgs(home, image, port, apiPort, runnerMounts(home, extra), hostPorts)
 		out, err := exec.Command("docker", dockerArgs...).CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("docker run: %v: %s", err, strings.TrimSpace(string(out)))
@@ -86,11 +116,14 @@ var runnerStartCmd = &cobra.Command{
 			logs, _ := exec.Command("docker", "logs", "--tail", "20", runnerContainer).CombinedOutput()
 			return fmt.Errorf("%v\n%s", err, logs)
 		}
-		data, _ := json.MarshalIndent(mywant.MRSRunnerConfig{URL: url}, "", "  ")
+		started := mywant.MRSRunnerConfig{URL: url, Image: image, CustomImage: customImage, Browser: browser, HostPorts: hostPorts}
+		data, _ := json.MarshalIndent(started, "", "  ")
 		if err := os.WriteFile(runnerFile(), append(data, '\n'), 0o644); err != nil {
 			return err
 		}
 		fmt.Printf("Runner started at %s (%s). Plugin scripts now run there.\n", url, image)
+		printRelayedPorts(started)
+		printMissingNeeds(started, mywant.InstalledRunnerNeeds(apiPort))
 		return nil
 	},
 }
@@ -123,6 +156,13 @@ var runnerStatusCmd = &cobra.Command{
 			return
 		}
 		fmt.Printf("Runner %s is answering.\n", url)
+		if c, ok := mywant.LocalRunner(); ok {
+			if c.Image != "" {
+				fmt.Printf("Image: %s\n", c.Image)
+			}
+			printRelayedPorts(c)
+			printMissingNeeds(c, mywant.InstalledRunnerNeeds(localAPIPort()))
+		}
 	},
 }
 
@@ -168,7 +208,7 @@ func runnerMounts(home string, extra []string) []string {
 	return dirs
 }
 
-func runnerDockerArgs(home, image string, port, apiPort int, mounts []string) []string {
+func runnerDockerArgs(home, image string, port, apiPort int, mounts []string, hostPorts []int) []string {
 	mywantDir := filepath.Join(home, ".mywant")
 	args := []string{"run", "-d", "--name", runnerContainer, "--restart", "unless-stopped",
 		"-p", fmt.Sprintf("127.0.0.1:%d:%d", port, runnerDefaultPort),
@@ -193,7 +233,110 @@ func runnerDockerArgs(home, image string, port, apiPort int, mounts []string) []
 	for _, m := range mounts {
 		args = append(args, "--expose", m)
 	}
+	for _, p := range hostPorts {
+		args = append(args, "--relay", fmt.Sprintf("%d=host.docker.internal:%d", p, p))
+	}
 	return args
+}
+
+func localAPIPort() int {
+	if config, _ := LoadConfig(); config != nil && config.ServerPort > 0 {
+		return config.ServerPort
+	}
+	return 8080
+}
+
+// relayedPorts is the ports to relay, sorted and once each.
+func relayedPorts(ports []int, browser bool) ([]int, error) {
+	ports = slices.Clone(ports)
+	if browser {
+		ports = append(ports, mywant.RunnerBrowserPort)
+	}
+	slices.Sort(ports)
+	ports = slices.Compact(ports)
+	for _, p := range ports {
+		if p < 1 || p > 65535 {
+			return nil, fmt.Errorf("--host-port %d is not a port", p)
+		}
+		if p == runnerDefaultPort {
+			return nil, fmt.Errorf("--host-port %d is the port the runner itself listens on in its container", p)
+		}
+	}
+	return ports, nil
+}
+
+// pullRunnerImage has the image here before the start needs it, its progress
+// shown. One of ours is brought up to date, as the runner is started with this
+// mywant's flags; a person's own is pulled only when it is not here.
+func pullRunnerImage(image string, custom bool) error {
+	have := exec.Command("docker", "image", "inspect", image).Run() == nil
+	if custom && have {
+		return nil
+	}
+	pull := exec.Command("docker", "pull", image)
+	pull.Stdout, pull.Stderr = os.Stdout, os.Stderr
+	if err := pull.Run(); err != nil {
+		if have {
+			fmt.Printf("Could not update %s; starting the copy that is here.\n", image)
+			return nil
+		}
+		return fmt.Errorf("docker pull %s: %w", image, err)
+	}
+	return nil
+}
+
+// printRelayedPorts lists the ports of this machine the runner reaches, and
+// whether anything is there; for Chrome, how to start it.
+func printRelayedPorts(c mywant.MRSRunnerConfig) {
+	for _, p := range c.HostPorts {
+		conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", p), time.Second)
+		if err == nil {
+			conn.Close()
+			fmt.Printf("Port %d of this machine: relayed, answering.\n", p)
+			continue
+		}
+		fmt.Printf("Port %d of this machine: relayed, but nothing is listening there yet.\n", p)
+		if p == mywant.RunnerBrowserPort {
+			fmt.Printf("  Start a Chrome for plugins, with a profile of its own (they can use whatever it is signed in to):\n    %s\n", chromeCommand())
+		}
+	}
+}
+
+func chromeCommand() string {
+	flags := fmt.Sprintf(`--remote-debugging-port=%d --user-data-dir="$HOME/.mywant-chrome"`, mywant.RunnerBrowserPort)
+	if runtime.GOOS == "darwin" {
+		return `open -na "Google Chrome" --args ` + flags
+	}
+	return "google-chrome " + flags
+}
+
+// printMissingNeeds names the plugins that look for something the runner does
+// not have, and the start that gives it.
+func printMissingNeeds(c mywant.MRSRunnerConfig, needs []mywant.RunnerNeeds) {
+	var missing []mywant.RunnerNeeds
+	for _, n := range needs {
+		if m := c.Missing(n); !m.None() {
+			missing = append(missing, m)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+	fmt.Println("\nPlugins that look for something this runner does not have (read off their source):")
+	for _, m := range missing {
+		var what []string
+		if m.Browser {
+			what = append(what, "a browser (Playwright)")
+		}
+		for _, p := range m.Ports {
+			if !(m.Browser && p == mywant.RunnerBrowserPort) {
+				what = append(what, fmt.Sprintf("port %d of this machine", p))
+			}
+		}
+		fmt.Printf("  %-44s %s\n", m.Plugin, strings.Join(what, ", "))
+	}
+	fmt.Printf("To give it to them:\n  %s\n", c.StartCommand(missing...))
+	fmt.Println("Every plugin can then reach those ports (mywant runner start --help).")
 }
 
 // waitRunner asks the runner's /health until it answers or wait runs out.
@@ -223,6 +366,10 @@ func init() {
 	runnerServeCmd.Flags().StringArray("expose", nil, "A directory plugin scripts may also read (repeatable)")
 	runnerServeCmd.Flags().String("api-url", "", "MYWANT_URL as seen from inside the runner")
 
+	runnerServeCmd.Flags().StringArray("relay", nil, "PORT=HOST:PORT, a port of the runner's localhost passed on (repeatable)")
+
+	runnerStartCmd.Flags().Bool("browser", false, "For plugins that drive a browser: an image with Playwright, and this machine's Chrome (port 9222) relayed")
+	runnerStartCmd.Flags().IntSlice("host-port", nil, "A port of this machine plugins find on their localhost (repeatable)")
 	runnerStartCmd.Flags().String("image", runnerDefaultImage, "Image to run (one with this mywant in it)")
 	runnerStartCmd.Flags().Int("port", runnerDefaultPort, "Port on this machine for the runner")
 	runnerStartCmd.Flags().StringArray("expose", nil, "Another directory plugin scripts may read (repeatable)")

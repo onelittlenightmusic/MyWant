@@ -1085,6 +1085,70 @@ def _kill(pid, sig):
         pass
 
 
+# ── relays ──
+
+def _start_relay(spec):
+    """A port of this localhost passed on to another machine's, for scripts
+    that look for a server on localhost: "9222=host.docker.internal:9222".
+    Only on loopback, so nothing outside the container gets in by it; a voice
+    script, with a network of its own, does not see it."""
+    import socket
+    port, target = spec.split("=", 1)
+    host, target_port = target.rsplit(":", 1)
+    address = (host, int(target_port))
+    for family, loopback in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        try:
+            listener = socket.create_server((loopback, int(port)), family=family)
+        except OSError:
+            if family == socket.AF_INET:
+                raise
+            continue  # no IPv6 here
+        threading.Thread(target=_relay_accept, args=(listener, address), daemon=True).start()
+
+
+def _relay_accept(listener, address):
+    while True:
+        try:
+            conn, _ = listener.accept()
+        except OSError:
+            time.sleep(0.1)  # out of descriptors, say; not a reason to stop
+            continue
+        threading.Thread(target=_relay_connection, args=(conn, address), daemon=True).start()
+
+
+def _relay_connection(conn, address):
+    import socket
+    try:
+        upstream = socket.create_connection(address, timeout=10)
+    except OSError:
+        conn.close()
+        return
+    upstream.settimeout(None)
+    back = threading.Thread(target=_relay_copy, args=(upstream, conn), daemon=True)
+    back.start()
+    _relay_copy(conn, upstream)
+    back.join()
+    conn.close()
+    upstream.close()
+
+
+def _relay_copy(src, dst):
+    import socket
+    try:
+        while True:
+            data = src.recv(65536)
+            if not data:
+                break
+            dst.sendall(data)
+        dst.shutdown(socket.SHUT_WR)
+    except OSError:
+        for s in (src, dst):  # broken one way is broken both ways
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser()
@@ -1094,12 +1158,15 @@ def main():
     ap.add_argument("--no-jail", action="store_true", help="runner without the jail (tests on a Mac)")
     ap.add_argument("--expose", action="append", default=[], help="a directory main calls may also read")
     ap.add_argument("--api-url", default="", help="MYWANT_URL as seen from inside the runner")
+    ap.add_argument("--relay", action="append", default=[], help="PORT=HOST:PORT, a localhost port passed on")
     opts = ap.parse_args()
 
     global _runner
     if opts.runner:
         _runner = _Runner(jail=not opts.no_jail, expose=opts.expose, api_url=opts.api_url)
         _runner.start_zygote()  # before the server's first thread
+    for spec in opts.relay:
+        _start_relay(spec)
     server = _Server((opts.host, opts.port), _Handler)
     _real_stdout.write(json.dumps({"port": server.server_address[1]}) + "\n")
     _real_stdout.flush()

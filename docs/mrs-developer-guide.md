@@ -211,7 +211,7 @@ runner があるとき、スクリプトはエンジンではなく runner の�
 - `state.yaml`、`config.yaml`、`secrets/` は見えません。plugin が残すファイル（トークンなど）は `$MYWANT_PLUGIN_DATA` に置き、変数がないとき（runner なし）は今まで通りの場所に置きます（例：mywant-spotify-plugin）。
 - `~` と `/tmp` は書けますが、呼び出しごとに消えます。
 - コンテナのタイムゾーンは Mac と同じ（`TZ`、なければ `/etc/localtime`）。
-- 手元：`mywant runner start`（Docker が要る）／`stop`／`status`。runner の場所は `~/.mywant/runner.json` か `MYWANT_RUNNER`。
+- 手元：`mywant runner start`（Docker が要る）／`stop`／`status`。ブラウザを使う plugin、Mac のほかのサーバーにつなぐ plugin、独自イメージについては [RUNNER.md](RUNNER.md)。runner の場所は `~/.mywant/runner.json` か `MYWANT_RUNNER`。
 - runner がないと、スクリプトは今まで通りエンジンの中で動きます（ログに1回警告）。`MYWANT_SANDBOX=required` なら断ります（fly はこちら）。
 
 ---

@@ -40,6 +40,12 @@ const MRSRunnerFile = "runner.json"
 // MRSRunnerConfig is the content of MRSRunnerFile.
 type MRSRunnerConfig struct {
 	URL string `json:"url"`
+	// What it was started with, to tell what a plugin finds missing there
+	// (runner_needs.go).
+	Image       string `json:"image,omitempty"`
+	CustomImage bool   `json:"custom_image,omitempty"` // --image, not one of ours
+	Browser     bool   `json:"browser,omitempty"`
+	HostPorts   []int  `json:"host_ports,omitempty"`
 }
 
 // mrsRunnerDefaultTimeout is sent when the caller set no deadline: the runner
@@ -140,7 +146,7 @@ func runMRSRunner(ctx context.Context, base, scriptPath string, opt MRSRunOption
 	if errors.Is(err, errMRSUnreachable) {
 		return nil, runnerNotAnswering(base, err)
 	}
-	return result, err
+	return result, withRunnerHint(err)
 }
 
 // runnerNotAnswering says so, and what brings plugin scripts back: the runner
@@ -164,6 +170,10 @@ type RunnerOptions struct {
 	Expose []string
 	// APIURL is MYWANT_URL as seen from inside the runner's container.
 	APIURL string
+	// Relays are ports of the runner's own localhost passed on elsewhere, each
+	// "9222=host.docker.internal:9222": a plugin that looks for a server on
+	// localhost finds the one of the machine the container runs on.
+	Relays []string
 }
 
 // RunnerArgs is the service's command line for o, after the script's path.
@@ -177,6 +187,9 @@ func (o RunnerOptions) RunnerArgs() []string {
 	}
 	if o.APIURL != "" {
 		args = append(args, "--api-url", o.APIURL)
+	}
+	for _, r := range o.Relays {
+		args = append(args, "--relay", r)
 	}
 	return args
 }

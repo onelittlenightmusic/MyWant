@@ -333,6 +333,18 @@ custom:
 clone してプラグインコードを配置する**ため、他の API と同じ認証の内側に置いてください
 （context の username/password で保護されます）。
 
+### Plugin Sandbox（`mywant runner`）
+
+plugin のスクリプトを Docker のコンテナに閉じ込めて動かします。詳しくは [RUNNER.md](RUNNER.md)。
+
+```bash
+mywant runner start                    # 起動。以後 plugin はここで動く
+mywant runner start --browser          # Playwright 入り + Mac の Chrome（9222）を中継
+mywant runner start --host-port 7100   # Mac の 7100 番を中継（繰り返し可）
+mywant runner status                   # 応答、中継しているポート、足りないもの
+mywant runner stop                     # やめる（エンジンの中で直接動く）
+```
+
 ### System Inspection
 
 Explore available types and agents.
