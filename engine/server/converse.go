@@ -69,9 +69,7 @@ func noteConverse(c wantConverse) {
 		list = append(list, v)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].At < list[j].At })
-	if data, err := json.MarshalIndent(list, "", "  "); err == nil {
-		_ = safefile.Write(conversesFile(), data, 0o644)
-	}
+	_ = safefile.WriteJSON(conversesFile(), list)
 }
 
 // converseKeepFor: a pair that has not talked for this long is not talking.

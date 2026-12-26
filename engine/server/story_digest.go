@@ -90,14 +90,7 @@ func (r *storyRecorder) digestPath(character, day string) string {
 }
 
 func writeStoryDigest(path string, d *ws.StoryDigest) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
-	data, err := yaml.Marshal(d)
-	if err != nil {
-		return err
-	}
-	return safefile.Write(path, data, 0644)
+	return safefile.WriteYAML(path, d)
 }
 
 // digests is a character's digests for the days from since to until

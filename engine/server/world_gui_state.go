@@ -127,14 +127,7 @@ func (s *Server) saveWorldGUIState(dir, name string) error {
 		}
 		state = merged
 	}
-	if err := os.MkdirAll(worldGUIStateDir(dir), 0755); err != nil {
-		return err
-	}
-	data, err := yaml.Marshal(state)
-	if err != nil {
-		return err
-	}
-	return safefile.Write(worldGUIStatePath(dir, name), data, 0644)
+	return safefile.WriteYAML(worldGUIStatePath(dir, name), state)
 }
 
 // readWorldGUIState reads a world's saved GUI state, or nil when it has none.
@@ -201,10 +194,5 @@ func copyWorldGUIState(dir, from, to string) {
 	if state == nil {
 		return
 	}
-	if err := os.MkdirAll(worldGUIStateDir(dir), 0755); err != nil {
-		return
-	}
-	if data, err := yaml.Marshal(state); err == nil {
-		_ = safefile.Write(worldGUIStatePath(dir, to), data, 0644)
-	}
+	_ = safefile.WriteYAML(worldGUIStatePath(dir, to), state)
 }

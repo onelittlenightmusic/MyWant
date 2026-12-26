@@ -128,15 +128,7 @@ func (m *characterMemories) loadLocked(character string) *CharacterMemory {
 }
 
 func (m *characterMemories) saveLocked(cm *CharacterMemory) {
-	path := m.path(cm.Character)
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return
-	}
-	data, err := json.MarshalIndent(cm, "", "  ")
-	if err != nil {
-		return
-	}
-	_ = safefile.Write(path, data, 0644)
+	_ = safefile.WriteJSON(m.path(cm.Character), cm)
 }
 
 // fade is how much of something felt at `at` is left now.

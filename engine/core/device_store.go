@@ -1,15 +1,10 @@
 package mywant
 
 import (
-	"crypto/md5"
-	"fmt"
 	"log"
 	"mywant/engine/safefile"
-	"os"
 	"path/filepath"
 	"sync"
-
-	"gopkg.in/yaml.v3"
 )
 
 // What this install knows about the browsers that connect to it.
@@ -82,10 +77,9 @@ var DeviceGUIStateKeys = []string{
 }
 
 type deviceManager struct {
-	path     string
 	mu       sync.RWMutex
 	settings DeviceSettings
-	lastHash string
+	file     safefile.Kept
 }
 
 var (
@@ -100,7 +94,7 @@ var (
 // whole point is that it persists, which makes a shared singleton the one thing
 // a test must not reach for.
 func NewDeviceStoreAt(path string) *deviceManager {
-	m := &deviceManager{path: path}
+	m := &deviceManager{file: safefile.Kept{Path: path}}
 	m.load()
 	return m
 }
@@ -109,12 +103,7 @@ func NewDeviceStoreAt(path string) *deviceManager {
 // ~/.mywant/devices.yaml on first use.
 func GetDeviceStore() *deviceManager {
 	deviceStoreOnce.Do(func() {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			log.Printf("[WARN] device_store: cannot determine home dir: %v", err)
-			home = "."
-		}
-		m := &deviceManager{path: filepath.Join(home, ".mywant", "devices.yaml")}
+		m := &deviceManager{file: safefile.Kept{Path: filepath.Join(MyWantHomeDir(), "devices.yaml")}}
 		m.load()
 		globalDeviceStore = m
 	})
@@ -122,52 +111,24 @@ func GetDeviceStore() *deviceManager {
 }
 
 func (m *deviceManager) load() {
-	data, err := os.ReadFile(m.path)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			log.Printf("[WARN] device_store: failed to read %s: %v", m.path, err)
-		}
-		return
-	}
 	var s DeviceSettings
-	if err := yaml.Unmarshal(data, &s); err != nil {
-		log.Printf("[WARN] device_store: failed to unmarshal %s: %v", m.path, err)
+	if !m.file.Load(&s) {
 		return
 	}
 	m.settings = s
-	m.lastHash = fmt.Sprintf("%x", md5.Sum(data))
 	if s.HomeBrowserDevice != "" {
 		m.settings.BrowserDevices = uniqueIDs(append(m.settings.BrowserDevices, s.HomeBrowserDevice))
 		m.settings.HomeBrowserDevice = ""
 		m.save()
 	}
 	log.Printf("[DeviceStore] Loaded device settings from %s (browser work=%v location=%q)",
-		m.path, m.settings.BrowserDevices, s.ActiveLocationDevice)
+		m.file.Path, m.settings.BrowserDevices, s.ActiveLocationDevice)
 }
 
 // save writes only when the bytes would differ — same guard character_store
 // uses, and it matters more here: the GUI pushes device state on a heartbeat,
 // so most calls have nothing to say.
-func (m *deviceManager) save() {
-	data, err := yaml.Marshal(&m.settings)
-	if err != nil {
-		log.Printf("[WARN] device_store: marshal failed: %v", err)
-		return
-	}
-	newHash := fmt.Sprintf("%x", md5.Sum(data))
-	if newHash == m.lastHash {
-		return
-	}
-	if err := os.MkdirAll(filepath.Dir(m.path), 0755); err != nil {
-		log.Printf("[WARN] device_store: mkdir failed: %v", err)
-		return
-	}
-	if err := safefile.Write(m.path, data, 0644); err != nil {
-		log.Printf("[WARN] device_store: write failed: %v", err)
-		return
-	}
-	m.lastHash = newHash
-}
+func (m *deviceManager) save() { m.file.Save(&m.settings) }
 
 // Settings returns a copy of the current device settings.
 func (m *deviceManager) Settings() DeviceSettings {

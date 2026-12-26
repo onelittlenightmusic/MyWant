@@ -2,6 +2,7 @@ package mywant
 
 import (
 	"encoding/json"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,7 +15,7 @@ import (
 // settings save, and gone with its character.
 func TestCharacterAskLedger(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "characters.yaml")
-	m := &characterManager{path: path, store: characterStoreFile{Characters: []Character{{ID: "chr-me", Name: "Me"}}}}
+	m := &characterManager{file: safefile.Kept{Path: path}, store: characterStoreFile{Characters: []Character{{ID: "chr-me", Name: "Me"}}}}
 	ask := CharacterAsk{Want: "w1", Type: "transit_search", At: time.Date(2026, 11, 17, 21, 0, 0, 0, time.UTC),
 		Places: []AskPlace{{Param: "to", Value: "中野坂上", Kind: "station"}}}
 

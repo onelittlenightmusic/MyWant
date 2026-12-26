@@ -79,14 +79,7 @@ func (c *captureTargetStore) Set(t *CaptureTarget) error {
 		}
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(c.file()), 0o755); err != nil {
-		return err
-	}
-	data, err := yaml.Marshal(t)
-	if err != nil {
-		return err
-	}
-	return safefile.Write(c.file(), data, 0o644)
+	return safefile.WriteYAML(c.file(), t)
 }
 
 // GET /api/v1/capture-target → {target: {...} | null}

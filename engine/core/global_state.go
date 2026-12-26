@@ -1,14 +1,7 @@
 package mywant
 
 import (
-	"crypto/md5"
-	"fmt"
 	"log"
-	"mywant/engine/safefile"
-	"os"
-	"path/filepath"
-
-	"gopkg.in/yaml.v3"
 )
 
 // GetGlobalStateValue returns a single value from the global state.
@@ -87,64 +80,21 @@ func (cb *ChainBuilder) ClearGlobalState() {
 
 // loadGlobalStateFromFile loads persisted global state from disk at startup.
 func (cb *ChainBuilder) loadGlobalStateFromFile() {
-	if cb.globalStatePath == "" {
-		return
-	}
-
-	data, err := os.ReadFile(cb.globalStatePath)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			log.Printf("[WARN] Failed to read global state file %s: %v", cb.globalStatePath, err)
-		}
-		return
-	}
-
 	var stateMap map[string]any
-	if err := yaml.Unmarshal(data, &stateMap); err != nil {
-		log.Printf("[WARN] Failed to unmarshal global state file %s: %v", cb.globalStatePath, err)
+	if cb.globalStateFile.Path == "" || !cb.globalStateFile.Load(&stateMap) {
 		return
 	}
-
 	for k, v := range stateMap {
 		cb.globalState.Store(k, v)
 	}
-
-	cb.lastGlobalStateHash = fmt.Sprintf("%x", md5.Sum(data))
-	log.Printf("[ChainBuilder] Loaded global state from %s (%d keys)", cb.globalStatePath, len(stateMap))
+	log.Printf("[ChainBuilder] Loaded global state from %s (%d keys)", cb.globalStateFile.Path, len(stateMap))
 }
 
 // saveGlobalStateToFile writes the global state to disk, skipping if unchanged.
 func (cb *ChainBuilder) saveGlobalStateToFile() {
-	if cb.globalStatePath == "" {
-		return
+	if cb.globalStateFile.Path != "" {
+		cb.globalStateFile.Save(cb.GetGlobalStateAll())
 	}
-
-	stateMap := cb.GetGlobalStateAll()
-
-	data, err := yaml.Marshal(stateMap)
-	if err != nil {
-		log.Printf("[WARN] Failed to marshal global state: %v", err)
-		return
-	}
-
-	newHash := fmt.Sprintf("%x", md5.Sum(data))
-	if newHash == cb.lastGlobalStateHash {
-		return
-	}
-
-	// Ensure directory exists
-	dir := filepath.Dir(cb.globalStatePath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		log.Printf("[WARN] Failed to create global state directory %s: %v", dir, err)
-		return
-	}
-
-	if err := safefile.Write(cb.globalStatePath, data, 0644); err != nil {
-		log.Printf("[WARN] Failed to write global state file %s: %v", cb.globalStatePath, err)
-		return
-	}
-
-	cb.lastGlobalStateHash = newHash
 }
 
 // --- Package-level functions (callable from any Want or code) ---

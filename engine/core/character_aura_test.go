@@ -1,6 +1,9 @@
 package mywant
 
-import "testing"
+import (
+	"mywant/engine/safefile"
+	"testing"
+)
 
 // TestMigrateAuraDefaults covers the one-way rewrite of pre-target aura marks —
 // keyed by want instance UUID, carrying a flat section/key pair — into
@@ -9,7 +12,7 @@ import "testing"
 func newTestCharacterManager(t *testing.T, chars ...Character) *characterManager {
 	t.Helper()
 	return &characterManager{
-		path:  t.TempDir() + "/characters.yaml",
+		file:  safefile.Kept{Path: t.TempDir() + "/characters.yaml"},
 		store: characterStoreFile{Characters: chars},
 	}
 }

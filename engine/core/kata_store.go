@@ -335,23 +335,17 @@ var (
 )
 
 type kataManager struct {
-	mu       sync.RWMutex
-	path     string
-	lastHash string
-	levels   []KataLevel
-	kata     []Kata
-	records  []KataRecord
+	mu      sync.RWMutex
+	file    safefile.Kept
+	levels  []KataLevel
+	kata    []Kata
+	records []KataRecord
 }
 
 // GetKataManager returns the singleton kata manager.
 func GetKataManager() *kataManager {
 	globalKataManagerOnce.Do(func() {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			log.Printf("[WARN] kata_store: cannot determine home dir: %v", err)
-			home = "."
-		}
-		m := &kataManager{path: filepath.Join(home, ".mywant", "kata-records.yaml")}
+		m := &kataManager{file: safefile.Kept{Path: filepath.Join(MyWantHomeDir(), "kata-records.yaml")}}
 		m.loadRecords()
 		globalKataManager = m
 	})
@@ -359,44 +353,16 @@ func GetKataManager() *kataManager {
 }
 
 func (m *kataManager) loadRecords() {
-	data, err := os.ReadFile(m.path)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			log.Printf("[WARN] kata_store: failed to read %s: %v", m.path, err)
-		}
-		return
-	}
 	var f kataRecordFile
-	if err := yaml.Unmarshal(data, &f); err != nil {
-		log.Printf("[WARN] kata_store: failed to unmarshal %s: %v", m.path, err)
+	if !m.file.Load(&f) {
 		return
 	}
 	m.records = f.Records
-	m.lastHash = fmt.Sprintf("%x", md5.Sum(data))
-	log.Printf("[KataStore] Loaded %d practice records from %s", len(f.Records), m.path)
+	log.Printf("[KataStore] Loaded %d practice records from %s", len(f.Records), m.file.Path)
 }
 
 // saveRecords persists records. Caller must hold the write lock.
-func (m *kataManager) saveRecords() {
-	data, err := yaml.Marshal(&kataRecordFile{Records: m.records})
-	if err != nil {
-		log.Printf("[WARN] kata_store: marshal failed: %v", err)
-		return
-	}
-	newHash := fmt.Sprintf("%x", md5.Sum(data))
-	if newHash == m.lastHash {
-		return
-	}
-	if err := os.MkdirAll(filepath.Dir(m.path), 0755); err != nil {
-		log.Printf("[WARN] kata_store: mkdir failed: %v", err)
-		return
-	}
-	if err := safefile.Write(m.path, data, 0644); err != nil {
-		log.Printf("[WARN] kata_store: write failed: %v", err)
-		return
-	}
-	m.lastHash = newHash
-}
+func (m *kataManager) saveRecords() { m.file.Save(&kataRecordFile{Records: m.records}) }
 
 // ── Definitions ───────────────────────────────────────────────────────────────
 

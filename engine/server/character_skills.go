@@ -129,11 +129,7 @@ func (r *skillRegistry) saveLocked() error {
 		list = append(list, sk)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Metadata.Name < list[j].Metadata.Name })
-	data, err := yaml.Marshal(list)
-	if err != nil {
-		return err
-	}
-	return safefile.Write(r.path, data, 0o644)
+	return safefile.WriteYAML(r.path, list)
 }
 
 func (s *Server) skillsPath() string {

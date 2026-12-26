@@ -82,11 +82,7 @@ func SetAllGlobalParameters(params map[string]any) error {
 	if path == "" {
 		return nil
 	}
-	data, err := yaml.Marshal(params)
-	if err != nil {
-		return err
-	}
-	return safefile.Write(path, data, 0644)
+	return safefile.WriteYAML(path, params)
 }
 
 // GetGlobalParameter returns (value, true) if key exists, or (nil, false).
@@ -238,11 +234,7 @@ func SetGlobalParamDefs(defs []ParameterDef) error {
 	if path == "" {
 		return nil
 	}
-	data, err := yaml.Marshal(defs)
-	if err != nil {
-		return err
-	}
-	return safefile.Write(path, data, 0644)
+	return safefile.WriteYAML(path, defs)
 }
 
 // GetAllGlobalParamDefs returns a snapshot copy of all parameter definitions.

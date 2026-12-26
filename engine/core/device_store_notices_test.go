@@ -14,7 +14,7 @@ func TestDeviceNoticesOff(t *testing.T) {
 	if m.ShowsNotices("a") || !m.ShowsNotices("b") || len(m.Settings().NoticesOff) != 1 {
 		t.Fatalf("off: %v", m.Settings().NoticesOff)
 	}
-	again := NewDeviceStoreAt(m.path)
+	again := NewDeviceStoreAt(m.file.Path)
 	if again.ShowsNotices("a") {
 		t.Fatal("not kept in the file")
 	}

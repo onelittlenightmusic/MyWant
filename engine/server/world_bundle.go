@@ -113,36 +113,21 @@ func parseWorldUpload(data []byte) (bundle *worldBundle, bundled bool, err error
 // they were. A bundle that carries none, on the other hand, is saying so, and
 // the files are cleared to match.
 func writeWorldBundle(dir, name string, b *worldBundle, bundled bool) error {
-	wantsData, err := yaml.Marshal(b.Wants)
-	if err != nil {
-		return err
-	}
-	if err := safefile.Write(worldFilePath(dir, name), wantsData, 0o644); err != nil {
+	if err := safefile.WriteYAML(worldFilePath(dir, name), b.Wants); err != nil {
 		return err
 	}
 	if !bundled {
 		return nil
 	}
 
-	if err := os.MkdirAll(worldThingsDir(dir), 0o755); err != nil {
-		return err
-	}
-	thingsData, err := yaml.Marshal(thingFile{Version: thingSchemaVersion, Things: b.Things})
-	if err != nil {
-		return err
-	}
-	if err := safefile.Write(worldThingsPath(dir, name), thingsData, 0o644); err != nil {
+	if err := safefile.WriteYAML(worldThingsPath(dir, name), thingFile{Version: thingSchemaVersion, Things: b.Things}); err != nil {
 		return err
 	}
 	labels := b.ThingLabels
 	if labels == nil {
 		labels = map[string]map[string]string{}
 	}
-	labelsData, err := yaml.Marshal(labels)
-	if err != nil {
-		return err
-	}
-	if err := safefile.Write(worldThingLabelsPath(dir, name), labelsData, 0o644); err != nil {
+	if err := safefile.WriteYAML(worldThingLabelsPath(dir, name), labels); err != nil {
 		return err
 	}
 
@@ -152,12 +137,5 @@ func writeWorldBundle(dir, name string, b *worldBundle, bundled bool) error {
 	if len(b.GUIState) == 0 {
 		return nil
 	}
-	if err := os.MkdirAll(worldGUIStateDir(dir), 0o755); err != nil {
-		return err
-	}
-	guiData, err := yaml.Marshal(b.GUIState)
-	if err != nil {
-		return err
-	}
-	return safefile.Write(worldGUIStatePath(dir, name), guiData, 0o644)
+	return safefile.WriteYAML(worldGUIStatePath(dir, name), b.GUIState)
 }

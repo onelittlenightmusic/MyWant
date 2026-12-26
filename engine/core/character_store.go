@@ -1,12 +1,9 @@
 package mywant
 
 import (
-	"crypto/md5"
 	"encoding/json"
-	"fmt"
 	"log"
 	"mywant/engine/safefile"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -16,7 +13,6 @@ import (
 	"mywant/engine/labels"
 
 	"github.com/google/uuid"
-	"gopkg.in/yaml.v3"
 )
 
 // Character represents a named persona that can be assigned to one or more browser devices.
@@ -284,10 +280,9 @@ var (
 )
 
 type characterManager struct {
-	mu       sync.RWMutex
-	path     string
-	lastHash string
-	store    characterStoreFile
+	mu    sync.RWMutex
+	file  safefile.Kept
+	store characterStoreFile
 	// homesVersion counts changes to the ledgers (character_homes.go).
 	homesVersion uint64
 }
@@ -295,13 +290,7 @@ type characterManager struct {
 // GetCharacterManager returns the singleton character manager.
 func GetCharacterManager() *characterManager {
 	globalCharacterStoreOnce.Do(func() {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			log.Printf("[WARN] character_store: cannot determine home dir: %v", err)
-			home = "."
-		}
-		path := filepath.Join(home, ".mywant", "characters.yaml")
-		m := &characterManager{path: path}
+		m := &characterManager{file: safefile.Kept{Path: filepath.Join(MyWantHomeDir(), "characters.yaml")}}
 		m.load()
 		m.ensureDefaultCharacters()
 		globalCharacterStore = m
@@ -310,16 +299,8 @@ func GetCharacterManager() *characterManager {
 }
 
 func (m *characterManager) load() {
-	data, err := os.ReadFile(m.path)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			log.Printf("[WARN] character_store: failed to read %s: %v", m.path, err)
-		}
-		return
-	}
 	var s characterStoreFile
-	if err := yaml.Unmarshal(data, &s); err != nil {
-		log.Printf("[WARN] character_store: failed to unmarshal %s: %v", m.path, err)
+	if !m.file.Load(&s) {
 		return
 	}
 	for i := range s.Characters {
@@ -330,32 +311,10 @@ func (m *characterManager) load() {
 		s.Characters[i].Display.moveToExt()
 	}
 	m.store = s
-	m.lastHash = fmt.Sprintf("%x", md5.Sum(data))
-	log.Printf("[CharacterStore] Loaded %d characters from %s", len(s.Characters), m.path)
+	log.Printf("[CharacterStore] Loaded %d characters from %s", len(s.Characters), m.file.Path)
 }
 
-func (m *characterManager) save() {
-	data, err := yaml.Marshal(&m.store)
-	if err != nil {
-		log.Printf("[WARN] character_store: marshal failed: %v", err)
-		return
-	}
-	newHash := fmt.Sprintf("%x", md5.Sum(data))
-	if newHash == m.lastHash {
-		return
-	}
-	if err := os.MkdirAll(filepath.Dir(m.path), 0755); err != nil {
-		log.Printf("[WARN] character_store: mkdir failed: %v", err)
-		return
-	}
-	// Written beside it and moved over it: a write cut short leaves the old
-	// file whole, never half of everyone's characters.
-	if err := safefile.Write(m.path, data, 0644); err != nil {
-		log.Printf("[WARN] character_store: write failed: %v", err)
-		return
-	}
-	m.lastHash = newHash
-}
+func (m *characterManager) save() { m.file.Save(&m.store) }
 
 func (m *characterManager) List() []Character {
 	m.mu.RLock()

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"mywant/engine/labels"
+	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -191,9 +192,8 @@ type ChainBuilder struct {
 	fieldAccessDetails map[string]map[string]map[string]struct{} // providerID → consumerID → set<fieldName>
 
 	// Global state (shared across all wants, persisted to disk)
-	globalState         sync.Map // key(string) -> value(any), key-level concurrency
-	globalStatePath     string   // ~/.mywant/global_state.yaml
-	lastGlobalStateHash string   // Hash of last written global state for change detection
+	globalState     sync.Map      // key(string) -> value(any), key-level concurrency
+	globalStateFile safefile.Kept // ~/.mywant/global_state.yaml; no Path, not kept
 
 	// Debounced save: state/status changes enqueue a save; the goroutine coalesces
 	// rapid changes and writes after SaveDebounceDelay. Shutdown flushes immediately.
@@ -284,10 +284,10 @@ func NewChainBuilderWithPaths(configPath, memoryPath string) *ChainBuilder {
 		}
 	}
 
-	// Derive globalStatePath from memoryPath directory
+	// Derive the global state file from memoryPath directory
 	if memoryPath != "" {
 		dir := filepath.Dir(memoryPath)
-		builder.globalStatePath = filepath.Join(dir, "global_state.yaml")
+		builder.globalStateFile.Path = filepath.Join(dir, "global_state.yaml")
 		builder.loadGlobalStateFromFile() // Load persisted global state on startup
 
 		// Load global parameters from <configDir>/parameters.yaml

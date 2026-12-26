@@ -150,11 +150,7 @@ func (s *Server) saveWorldSnapshot(name string) error {
 	if err != nil {
 		return err
 	}
-	data, err := yaml.Marshal(s.exportableWants(false))
-	if err != nil {
-		return err
-	}
-	if err := safefile.Write(worldFilePath(dir, name), data, 0644); err != nil {
+	if err := safefile.WriteYAML(worldFilePath(dir, name), s.exportableWants(false)); err != nil {
 		return err
 	}
 	// Where the characters were standing is part of the snapshot: a world

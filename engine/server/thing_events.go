@@ -3,7 +3,6 @@ package server
 import (
 	"mywant/engine/safefile"
 	"os"
-	"path/filepath"
 	"sort"
 	"sync"
 	"time"
@@ -75,9 +74,8 @@ type ThingEventStore struct {
 	// maxMemoEvents of it. On a busy board that parse was the single largest
 	// piece of the server's CPU, spent over and over on a file that changes
 	// only when somebody names something.
-	cached   []ThingEvent
-	cachedAt time.Time // mtime the cache was parsed from
-	cachedSz int64
+	cached []ThingEvent
+	stamp  fileStamp // of the file the cache was parsed from
 }
 
 func newThingEventStore() *ThingEventStore {
@@ -89,35 +87,22 @@ func newThingEventStore() *ThingEventStore {
 // the parse; the file is checked rather than assumed unchanged because this
 // process is not guaranteed to be the only writer.
 func (m *ThingEventStore) load() []ThingEvent {
-	st, err := os.Stat(m.path)
-	if err != nil {
-		m.cached, m.cachedAt, m.cachedSz = nil, time.Time{}, 0
-		return nil
-	}
-	if m.cached != nil && st.ModTime().Equal(m.cachedAt) && st.Size() == m.cachedSz {
+	if m.stamp.matches(m.path) {
 		return m.cached
 	}
-
+	stamp := stampOf(m.path) // before reading: a write in between reads again next time
+	m.cached, m.stamp = nil, fileStamp{}
 	bytes, err := os.ReadFile(m.path)
 	if err != nil {
 		return nil
 	}
-	var events []ThingEvent
-	_ = yaml.Unmarshal(bytes, &events)
-
-	m.cached, m.cachedAt, m.cachedSz = events, st.ModTime(), st.Size()
-	return events
+	_ = yaml.Unmarshal(bytes, &m.cached)
+	m.stamp = stamp
+	return m.cached
 }
 
 func (m *ThingEventStore) save(events []ThingEvent) error {
-	if err := os.MkdirAll(filepath.Dir(m.path), 0o755); err != nil {
-		return err
-	}
-	bytes, err := yaml.Marshal(events)
-	if err != nil {
-		return err
-	}
-	return safefile.Write(m.path, bytes, 0o644)
+	return safefile.WriteYAML(m.path, events)
 }
 
 // Record appends one event, stamping the time if unset. Newest events are stored
@@ -146,7 +131,7 @@ func (m *ThingEventStore) Record(ev ThingEvent) error {
 	}
 	// The file just moved; leave the cache to notice on the next stat rather
 	// than trusting an mtime we would have to read back anyway.
-	m.cached, m.cachedAt, m.cachedSz = nil, time.Time{}, 0
+	m.cached, m.stamp = nil, fileStamp{}
 	return nil
 }
 

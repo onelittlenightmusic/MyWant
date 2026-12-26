@@ -97,13 +97,7 @@ func keepAnswerTemplate(typ, locale, template string) {
 	lockAnswerTemplates()
 	defer answerTemplates.mu.Unlock()
 	answerTemplates.byKey[answerTemplateKey(typ, locale)] = template
-	data, err := yaml.Marshal(answerTemplates.byKey)
-	if err == nil {
-		path := answerTemplatesFile()
-		_ = os.MkdirAll(filepath.Dir(path), 0755)
-		err = safefile.Write(path, data, 0644)
-	}
-	if err != nil {
+	if err := safefile.WriteYAML(answerTemplatesFile(), answerTemplates.byKey); err != nil {
 		log.Printf("[PLAN] answer template for %s not kept: %v", typ, err)
 	}
 }

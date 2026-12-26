@@ -1,8 +1,6 @@
 package mywant
 
 import (
-	"crypto/md5"
-	"fmt"
 	"io/fs"
 	"log"
 	"mywant/engine/safefile"
@@ -141,8 +139,7 @@ var (
 
 type achievementManager struct {
 	mu          sync.RWMutex
-	path        string
-	lastHash    string
+	file        safefile.Kept
 	store       AchievementStore
 	hooks       []OnAchievementAddedFunc
 	deleteHooks []OnAchievementDeletedFunc
@@ -151,13 +148,7 @@ type achievementManager struct {
 // GetAchievementManager returns the singleton achievement manager.
 func GetAchievementManager() *achievementManager {
 	globalAchievementStoreOnce.Do(func() {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			log.Printf("[WARN] achievement_store: cannot determine home dir: %v", err)
-			home = "."
-		}
-		path := filepath.Join(home, ".mywant", "achievements.yaml")
-		m := &achievementManager{path: path}
+		m := &achievementManager{file: safefile.Kept{Path: filepath.Join(MyWantHomeDir(), "achievements.yaml")}}
 		m.load()
 		globalAchievementStore = m
 	})
@@ -173,44 +164,16 @@ func RegisterOnAchievementAdded(fn OnAchievementAddedFunc) {
 }
 
 func (m *achievementManager) load() {
-	data, err := os.ReadFile(m.path)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			log.Printf("[WARN] achievement_store: failed to read %s: %v", m.path, err)
-		}
-		return
-	}
 	var s AchievementStore
-	if err := yaml.Unmarshal(data, &s); err != nil {
-		log.Printf("[WARN] achievement_store: failed to unmarshal %s: %v", m.path, err)
+	if !m.file.Load(&s) {
 		return
 	}
 	m.store = s
-	m.lastHash = fmt.Sprintf("%x", md5.Sum(data))
 	log.Printf("[AchievementStore] Loaded %d achievements, %d rules from %s",
-		len(s.Achievements), len(s.Rules), m.path)
+		len(s.Achievements), len(s.Rules), m.file.Path)
 }
 
-func (m *achievementManager) save() {
-	data, err := yaml.Marshal(&m.store)
-	if err != nil {
-		log.Printf("[WARN] achievement_store: marshal failed: %v", err)
-		return
-	}
-	newHash := fmt.Sprintf("%x", md5.Sum(data))
-	if newHash == m.lastHash {
-		return
-	}
-	if err := os.MkdirAll(filepath.Dir(m.path), 0755); err != nil {
-		log.Printf("[WARN] achievement_store: mkdir failed: %v", err)
-		return
-	}
-	if err := safefile.Write(m.path, data, 0644); err != nil {
-		log.Printf("[WARN] achievement_store: write failed: %v", err)
-		return
-	}
-	m.lastHash = newHash
-}
+func (m *achievementManager) save() { m.file.Save(&m.store) }
 
 // ── Achievements ──────────────────────────────────────────────────────────────
 

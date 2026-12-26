@@ -126,14 +126,7 @@ func (s *translationStore) put(lang string, texts, translations []string) error 
 		}
 		return list[i].Text < list[j].Text
 	})
-	data, err := json.MarshalIndent(list, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
-		return err
-	}
-	return safefile.Write(s.path, data, 0o644)
+	return safefile.WriteJSON(s.path, list)
 }
 
 // ── The translator ──────────────────────────────────────────────────────────

@@ -96,7 +96,7 @@ func TestGlobalState_Clear(t *testing.T) {
 	// Test persistence of clear
 	tmpDir := t.TempDir()
 	globalPath := filepath.Join(tmpDir, "global_state.yaml")
-	cb.globalStatePath = globalPath
+	cb.globalStateFile.Path = globalPath
 
 	cb.StoreGlobalState("k3", "v3")
 	if _, err := os.Stat(globalPath); err != nil {
@@ -125,8 +125,8 @@ func TestGlobalState_Persistence(t *testing.T) {
 	cb := NewChainBuilderWithPaths("", memPath)
 
 	// Verify globalStatePath was set correctly
-	if cb.globalStatePath != globalPath {
-		t.Errorf("Expected globalStatePath=%s, got %s", globalPath, cb.globalStatePath)
+	if cb.globalStateFile.Path != globalPath {
+		t.Errorf("Expected globalStatePath=%s, got %s", globalPath, cb.globalStateFile.Path)
 	}
 
 	// Store some state

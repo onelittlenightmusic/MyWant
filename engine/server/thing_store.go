@@ -302,15 +302,8 @@ func (m *ThingStore) load() (thingData, error) {
 }
 
 func (m *ThingStore) saveEntries(entries []ThingEntry) error {
-	if err := os.MkdirAll(filepath.Dir(m.path), 0o755); err != nil {
-		return err
-	}
-	bytes, err := yaml.Marshal(thingFile{Version: thingSchemaVersion, Things: entries})
-	if err != nil {
-		return err
-	}
 	m.stamp = fileStamp{}
-	if err := safefile.Write(m.path, bytes, 0o644); err != nil {
+	if err := safefile.WriteYAML(m.path, thingFile{Version: thingSchemaVersion, Things: entries}); err != nil {
 		return err
 	}
 	m.cached, m.stamp = append([]ThingEntry(nil), entries...), stampOf(m.path)
