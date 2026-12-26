@@ -45,10 +45,6 @@ func motionWantFor(characterID string, startingGoing bool) *mywant.Want {
 	return w
 }
 
-func goingOf(w *mywant.Want) bool {
-	return mywant.GetCurrent(w, "going", false)
-}
-
 func isGoingButtonType(typeName string) bool { return typeName == "going" }
 
 func nonButtonWantAt(id string, x, y int) *mywant.Want {

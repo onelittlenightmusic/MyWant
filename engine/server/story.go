@@ -388,13 +388,6 @@ func (r *storyRecorder) ask(character, turn, device, question string) {
 	r.askedLocked(character, turn, question)
 }
 
-// turnCharacter is whose a turn was, as it was asked.
-func (r *storyRecorder) turnCharacter(turn string) string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.turns[turn]
-}
-
 // answer is a turn answered, with the cards it showed.
 func (r *storyRecorder) answer(turn string, cards []robotCard, failed bool) {
 	shown := make([]string, 0, len(cards))

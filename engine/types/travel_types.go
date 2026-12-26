@@ -448,7 +448,6 @@ func (b *BuffetWant) formatResult(result any) string {
 type FlightWantLocals struct {
 	BaseTravelWantLocals
 	monitoringStartTime time.Time
-	lastLogTime         time.Time
 	monitoringDone      chan struct{}
 
 	// State fields (auto-synced)

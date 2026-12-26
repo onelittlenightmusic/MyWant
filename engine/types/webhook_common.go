@@ -1,7 +1,6 @@
 package types
 
 import (
-	"encoding/json"
 	"fmt"
 	. "mywant/engine/core"
 	"time"
@@ -33,21 +32,6 @@ func (c WebhookWantConfig) StatusKey() string        { return c.StatePrefix + "_
 func (c WebhookWantConfig) MessagesKey() string      { return c.StatePrefix + "_messages" }
 func (c WebhookWantConfig) MessageCountKey() string  { return c.StatePrefix + "_message_count" }
 func (c WebhookWantConfig) LatestMessageKey() string { return c.StatePrefix + "_latest_message" }
-
-// ParseMessageCount extracts an int from values that may be int, float64 or json.Number.
-func ParseMessageCount(val any) int {
-	switch v := val.(type) {
-	case int:
-		return v
-	case float64:
-		return int(v)
-	case json.Number:
-		if n, err := v.Int64(); err == nil {
-			return int(n)
-		}
-	}
-	return 0
-}
 
 // InitializeWebhook performs common initialization for any webhook want type.
 func InitializeWebhook(want *Want, cfg WebhookWantConfig, locals *WebhookLocals) {
@@ -142,14 +126,4 @@ func CalcWebhookPercentage(want *Want, cfg WebhookWantConfig) int {
 		return 50
 	}
 	return 0
-}
-
-// RestoreWebhookLocals restores locals from persisted state.
-func RestoreWebhookLocals(want *Want, cfg WebhookWantConfig) *WebhookLocals {
-	locals := &WebhookLocals{}
-	locals.LastProcessedCount = GetCurrent(want, cfg.MessageCountKey(), 0)
-	locals.WebhookSecret = GetInternal(want, "webhook_secret", "")
-	locals.ChannelFilter = GetInternal(want, "channel_filter", "")
-	want.Locals = locals
-	return locals
 }

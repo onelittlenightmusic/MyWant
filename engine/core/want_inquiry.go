@@ -353,11 +353,6 @@ func FindAnswerers(words string, need []string) ([]Answerer, error) {
 	return FindAnswerersFunc(words, need)
 }
 
-// InquireNamed asks the want named (its name or id) — found on the board.
-func InquireNamed(ref, capability string) (*Inquiry, error) {
-	return InquireNamedBy(ref, capability, "")
-}
-
 // InquireNamedBy is InquireNamed, by who asks (a want's name).
 func InquireNamedBy(ref, capability, asker string) (*Inquiry, error) {
 	cb := GetGlobalChainBuilder()

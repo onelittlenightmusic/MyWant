@@ -13,9 +13,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gorilla/mux"
 	mywant "mywant/engine/core"
 	types "mywant/engine/types"
+
+	"github.com/gorilla/mux"
 )
 
 // A turn: one go of talking to the robot from elsewhere — what was asked,
@@ -79,15 +80,6 @@ const (
 	// Who asked, in the robot's chat: the on-device model's phone.
 	robotDeviceSender = "fm-device"
 )
-
-// robotLastN keeps the robot's chat lists as long as the rest of the code keeps
-// them (robotResponsesMax).
-func robotLastN(list []any) []any {
-	if len(list) > robotResponsesMax {
-		return list[len(list)-robotResponsesMax:]
-	}
-	return list
-}
 
 // Turns are read, changed and written back whole; one at a time.
 var turnsMu sync.Mutex
@@ -434,12 +426,6 @@ func turnCards(turn robotTurn) []robotCard {
 		}
 	}
 	return out
-}
-
-// robotShowStep writes a step into the robot's working log, the line its chat
-// shows between a question and its answer.
-func (s *Server) robotShowStep(step robotStep, prefix string) {
-	s.robotShowStepAs(theRobot, step, prefix)
 }
 
 // robotShowStepAs writes a step into a body's working log.

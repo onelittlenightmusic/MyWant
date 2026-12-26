@@ -105,11 +105,6 @@ func robotBodies() []robotBody {
 	return out
 }
 
-// isRobotBodyWant: the want is some robot's body, not a thing on the board.
-func isRobotBodyWant(w *mywant.Want) bool {
-	return w != nil && (w.Metadata.Name == robotWantName || w.Metadata.Type == "robot")
-}
-
 // bodyWant is the body's want.
 func (s *Server) bodyWant(b robotBody) (*mywant.Want, error) {
 	w := s.findWantByIDOrName(b.Want)
@@ -135,15 +130,6 @@ func (s *Server) sayBody(b robotBody, words, kind string) error {
 	}
 	recordSpeechAs(b.Character, words, "say", kind)
 	return s.backend("PUT", "/api/v1/states/"+b.Want, map[string]any{"say": words}, nil)
-}
-
-// bodyStands is the cell the body stands on.
-func (s *Server) bodyStands(b robotBody) (x, y int, ok bool) {
-	w := s.findWantByIDOrName(b.Want)
-	if w == nil {
-		return 0, 0, false
-	}
-	return wantCell(w)
 }
 
 // turnBody is the body a turn was answered by.

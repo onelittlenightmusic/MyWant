@@ -93,44 +93,6 @@ func (cb *ChainBuilder) SendControlCommand(cmd *ControlCommand) error {
 	}
 }
 
-// initializeSystemScheduler creates and starts the system scheduler Want
-// This is called during startPhase to ensure the scheduler is always running
-func (cb *ChainBuilder) initializeSystemScheduler() {
-	// Check if scheduler already exists
-	for _, want := range cb.wants {
-		if want.want.Metadata.Type == "scheduler" {
-			return // Scheduler already exists, nothing to do
-		}
-	}
-
-	// Create a new Scheduler Want
-	schedulerWant := &Want{
-		Metadata: Metadata{
-			ID:           GenerateUUID(),
-			Name:         "system-scheduler",
-			Type:         "scheduler",
-			IsSystemWant: true, // Mark as system-managed want
-			Labels: map[string]string{
-				"system": "true",
-				"role":   "scheduler",
-			},
-		},
-		Spec: WantSpec{
-			Params: map[string]any{
-				"scan_interval": 60,
-			},
-		},
-	}
-
-	// Add the scheduler want asynchronously
-	if err := cb.AddWantsAsync([]*Want{schedulerWant}); err != nil {
-		InfoLog("[SYSTEM] Failed to initialize Scheduler Want: %v\n", err)
-		return
-	}
-
-	InfoLog("[SYSTEM] System Scheduler Want initialized\n")
-}
-
 // Suspend pauses every want at once — the global "pause" the GUI's control
 // pill offers from any tab, as an emergency stop. Unlike SuspendWant nothing
 // is sent to the wants: each progression loop and background agent asks

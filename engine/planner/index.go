@@ -77,17 +77,6 @@ func (idx *ExposableIndex) FindBySuffix(suffix string) []ExposableField {
 	return out
 }
 
-// FindByDataType returns all exposable fields of the given data type.
-func (idx *ExposableIndex) FindByDataType(dataType string) []ExposableField {
-	var out []ExposableField
-	for _, f := range idx.fields {
-		if f.DataType == dataType {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
 // FindByWantType returns all exposable fields for a specific want type.
 func (idx *ExposableIndex) FindByWantType(wantType string) []ExposableField {
 	var out []ExposableField

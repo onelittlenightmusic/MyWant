@@ -41,14 +41,6 @@ func (n *Want) SetAgentActivity(agentName string, activity string) {
 	})
 }
 
-func getAgentNames(agents []Agent) []string {
-	names := make([]string, len(agents))
-	for i, a := range agents {
-		names[i] = a.GetName()
-	}
-	return names
-}
-
 // StartBackgroundAgents starts persistent agents (ThinkAgent, MonitorAgent, PollAgent)
 // declared in Spec.Requires. Called automatically in the ProgressionLoop before each
 // Progress() invocation. Idempotent: already-running agents are skipped.
@@ -479,55 +471,6 @@ func (n *Want) StopAgent(agentName string) {
 			}
 		}
 	}
-}
-
-// validateAgentStateKey validates a state key against the agent's specification
-// Returns true if validation passes, false otherwise
-// Logs warnings for invalid keys but does not reject them (backward compatibility)
-func (w *Want) validateAgentStateKey(key string) bool {
-	// Skip validation for internal framework fields (underscore prefix)
-	if strings.HasPrefix(key, "_") {
-		return true
-	}
-
-	// Get current agent name
-	agentName := w.CurrentAgent
-	if agentName == "" {
-		// No agent context - allow write (backward compatibility)
-		return true
-	}
-
-	// Check if agent registry is available
-	if w.agentRegistry == nil {
-		// No registry - allow write (backward compatibility)
-		return true
-	}
-
-	// Get agent specification
-	spec, exists := w.agentRegistry.GetAgentSpec(agentName)
-	if !exists || spec == nil {
-		// STRICT MODE: Agent has no specification - warn on all writes
-		w.StoreLog("⚠️ VALIDATION WARNING: Agent '%s' has no stateAccess specification, writing to field '%s'",
-			agentName, key)
-		return false
-	}
-
-	// Check if key is in allowed list
-	if spec.AllowedStateKeys[key] {
-		return true
-	}
-
-	// Key not allowed - log warning but allow write
-	description := spec.KeyDescriptions[key]
-	if description != "" {
-		w.StoreLog("⚠️ VALIDATION WARNING: Agent '%s' writing to undeclared field '%s' (%s)",
-			agentName, key, description)
-	} else {
-		w.StoreLog("⚠️ VALIDATION WARNING: Agent '%s' writing to undeclared field '%s' (not declared in capability stateAccess)",
-			agentName, key)
-	}
-
-	return false // Validation failed, but write still allowed
 }
 
 // ============================================================================

@@ -57,17 +57,6 @@ func (w *Want) MatchesFilters(filters WantFilters) bool {
 	return true
 }
 
-// FilterWants filters a list of wants based on the provided filters
-func FilterWants(wants []*Want, filters WantFilters) []*Want {
-	filtered := make([]*Want, 0, len(wants))
-	for _, want := range wants {
-		if want.MatchesFilters(filters) {
-			filtered = append(filtered, want)
-		}
-	}
-	return filtered
-}
-
 // CalculateWantHash computes a hash of want's metadata, spec, all state fields, and status.
 // State fields declared as volatile: true in the want type are excluded so that
 // high-frequency writes (e.g. progress_ms, last_state_poll_at) don't trigger

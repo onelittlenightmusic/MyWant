@@ -219,31 +219,6 @@ func readByRules(server *fmServer, root string, timeout time.Duration, p *robotP
 	return answer, true
 }
 
-// AnswerFromPhotos answers a question from a want's answers' photos — read
-// and asked as the robot on this machine asks (askAnswerPhotos) — for an
-// answerer that cannot be shown a photo itself: the model on a phone or in a
-// browser, which reaches the board only through its tools (the server's
-// look). ok=false when this machine has no model to ask, or no photo answers.
-func AnswerFromPhotos(ctx context.Context, robot *Want, question string, photos []AnswerPhoto) (string, bool) {
-	// Read into fields when it was joined: answered from them, no model.
-	if v, id, ok := AnswerFromPhotoFieldsOf(question, photos); ok {
-		showAnswerEvidence(id)
-		return v, true
-	}
-	binary, ok := fmToolPath()
-	if !ok || len(photos) == 0 {
-		return "", false
-	}
-	ready := prepareFoundPhotos(ctx, robot, question, photos)
-	defer closePictures(ready)
-	if len(ready) == 0 {
-		return "", false
-	}
-	root, _ := os.UserHomeDir()
-	reply, answered := askAnswerPhotos(fmServerFor(binary), root, fmDefaultTimeoutSeconds*time.Second, ready, nil)
-	return reply.Text, answered
-}
-
 // AnswerReferentNote says, for a question that names a time of a want's
 // answers (「今朝のゴルフ」), which answers it means — or "" when it names
 // none. Set by the server (answer_referent.go).

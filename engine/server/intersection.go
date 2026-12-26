@@ -317,16 +317,6 @@ func announce(rule intersectionRule, want *mywant.Want, m mover, phase string) {
 	})
 }
 
-// forgetIntersections drops a mover's record without running any leave rules —
-// for a mover that is no longer on the board at all, where "stepped off" would
-// be the wrong story.
-func forgetIntersections(m mover) {
-	intersectionMu.Lock()
-	delete(intersectionOn, m.key())
-	delete(intersectionNear, m.key())
-	intersectionMu.Unlock()
-}
-
 // wantsAtCell returns every want whose canvas labels put it on (x, y).
 //
 // Every want, not the first, and not only the ones some rule will end up

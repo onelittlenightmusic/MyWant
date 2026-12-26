@@ -91,21 +91,6 @@ func resolveParamRefs(params map[string]any) map[string]any {
 	return out
 }
 
-// mapsEqual compares two string maps for equality
-func mapsEqual(a, b map[string]string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-
-	for k, v := range a {
-		if b[k] != v {
-			return false
-		}
-	}
-
-	return true
-}
-
 // deepCopyWants creates a deep copy of a []*Want slice to prevent reference aliasing.
 // This is critical for change detection to work correctly.
 func (cb *ChainBuilder) deepCopyWants(src []*Want) []*Want {

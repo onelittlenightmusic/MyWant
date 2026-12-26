@@ -306,16 +306,6 @@ func (r *answerReferent) text() string {
 	return b.String()
 }
 
-// robotJapanese says whether a question is written in Japanese (any kana or kanji).
-func robotJapanese(q string) bool {
-	for _, r := range q {
-		if (r >= 0x3040 && r <= 0x30ff) || (r >= 0x4e00 && r <= 0x9fff) {
-			return true
-		}
-	}
-	return false
-}
-
 // robotLookReferent is look's answer when the question named a time of the
 // want's answers: those answers, and — asked what a photo of them shows (a
 // score) — the photos joined to them, answered here as the robot on this

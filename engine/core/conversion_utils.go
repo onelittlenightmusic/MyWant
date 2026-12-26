@@ -172,23 +172,3 @@ func NewParamExtractor(params map[string]interface{}) *ParamExtractor {
 func (pe *ParamExtractor) String(key string, defaultVal string) string {
 	return ToString(pe.params[key], defaultVal)
 }
-
-// Int extracts an int parameter
-func (pe *ParamExtractor) Int(key string, defaultVal int) int {
-	return ToInt(pe.params[key], defaultVal)
-}
-
-// Bool extracts a bool parameter
-func (pe *ParamExtractor) Bool(key string, defaultVal bool) bool {
-	return ToBool(pe.params[key], defaultVal)
-}
-
-// Float64 extracts a float64 parameter
-func (pe *ParamExtractor) Float64(key string, defaultVal float64) float64 {
-	return ToFloat64(pe.params[key], defaultVal)
-}
-
-// StringSlice extracts a []string parameter
-func (pe *ParamExtractor) StringSlice(key string, defaultVal []string) []string {
-	return ToStringSlice(pe.params[key], defaultVal)
-}

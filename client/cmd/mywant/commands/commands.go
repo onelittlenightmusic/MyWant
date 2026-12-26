@@ -328,13 +328,6 @@ canvas commands first, the rest of the CLI only when it asks.`,
 	},
 }
 
-// collectCommands walks the tree, skipping what nobody can usefully run: the
-// root itself, hidden commands, the shell-completion machinery, and any group
-// that is only a heading for its children (`mywant thing` alone does nothing).
-func collectCommands(cmd *cobra.Command, prefix string) []CommandInfo {
-	return collectCommandsWith(cmd, prefix, false)
-}
-
 // collectCommandsWith: groups too when asked (the reference's --groups).
 func collectCommandsWith(cmd *cobra.Command, prefix string, groups bool) []CommandInfo {
 	var infos []CommandInfo

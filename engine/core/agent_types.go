@@ -119,13 +119,6 @@ type DoAgent struct {
 	Action func(ctx context.Context, want *Want) error
 }
 
-// NewDoAgent creates a new DoAgent with the given parameters. This is the canonical constructor for DoAgent-based agents.
-func NewDoAgent(name string, capabilities []string) DoAgent {
-	return DoAgent{
-		BaseAgent: *NewBaseAgent(name, capabilities, DoAgentType),
-	}
-}
-
 func (a *DoAgent) Exec(ctx context.Context, want *Want) (bool, error) {
 	if a.Action != nil {
 		err := a.Action(ctx, want)

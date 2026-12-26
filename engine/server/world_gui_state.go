@@ -91,30 +91,6 @@ func (s *Server) exportableGUIState() map[string]any {
 	return out
 }
 
-// persistGUIStateToOpenWorld writes the GUI state into whichever world is open,
-// used when something other than a world switch needs it on disk.
-//
-// This is deliberately not called on every change. It marshals a snapshot of
-// the want's state, and doing that on a hot path is how you turn a rare data
-// race into a frequent one — the reconcile loop already marshals every want,
-// and a second frequent serializer racing the same values took the server down
-// once (see GetAllStateDeep). A world's GUI state is written when the world is
-// left, which is the only moment it has to be right.
-func (s *Server) persistGUIStateToOpenWorld() {
-	dir, err := s.worldsDir()
-	if err != nil {
-		return
-	}
-	name := s.config.CurrentWorld
-	if name == "" {
-		name = defaultWorldName
-	}
-	if !safeWorldName(name) {
-		return
-	}
-	_ = s.saveWorldGUIState(dir, name)
-}
-
 // saveWorldGUIState writes the open GUI state into the named world.
 //
 // A world with nothing to say about the GUI writes no file rather than an empty

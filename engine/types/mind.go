@@ -238,17 +238,6 @@ func mindTurn(want *Want, m Mind, self string, t MindTurn) string {
 	return answer
 }
 
-// MindReply gives character self's mind a turn nobody asked for — a
-// question of the board's (text) — and gives back what it answered
-// (MindQuiet too), not said: the caller reads it. False when it has no mind,
-// is busy, or does not answer within wait.
-func MindReply(mouth *Want, self, text string, wait time.Duration) (string, bool) {
-	if _, ok := mindOf(self); !ok {
-		return "", false
-	}
-	return MindReplyBy(mindName(self), mouth, self, text, wait)
-}
-
 // MindReplyBy is MindReply by the mind named agent (a capability labelled
 // mind), whatever self was made with — for one whose mouth is not a chat
 // (the robot: its want is its mouth).

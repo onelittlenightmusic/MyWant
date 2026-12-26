@@ -29,12 +29,6 @@ func (s *Server) isButtonFormType(typeName string) bool {
 	return def != nil && (def.Metadata.Labels["form-type"] == "button" || def.Metadata.Labels["occupancy"] == "true")
 }
 
-// addCharacterToWant adds characterID to a want's `characters` current state
-// if it isn't already there.
-func addCharacterToWant(want *mywant.Want, characterID string) {
-	addTargetToWant(want, targetsCharacters, characterID)
-}
-
 // addTargetToWant adds id to one of a want's target arrays, if not already in
 // it. The same act for a character and for a thing — only which array differs.
 func addTargetToWant(want *mywant.Want, field, id string) {

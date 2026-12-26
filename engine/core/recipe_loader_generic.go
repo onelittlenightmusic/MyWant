@@ -473,20 +473,6 @@ func LoadRecipe(recipePath string, params map[string]any) (*GenericRecipeConfig,
 	return loader.LoadRecipe(recipePath, params)
 }
 
-func LoadConfigFromRecipe(recipePath string, params map[string]any) ([]*Want, error) {
-	loader := NewGenericRecipeLoader("")
-	return loader.LoadConfigFromRecipe(recipePath, params)
-}
-
-func ValidateRecipe(recipePath string) error {
-	loader := NewGenericRecipeLoader("")
-	return loader.ValidateRecipe(recipePath)
-}
-
-func GetRecipeParameters(recipePath string) (map[string]any, error) {
-	loader := NewGenericRecipeLoader("")
-	return loader.GetRecipeParameters(recipePath)
-}
 func (grl *GenericRecipeLoader) GetRecipeResult(recipePath string) (*RecipeResult, error) {
 	data, err := os.ReadFile(recipePath)
 	if err != nil {
@@ -500,11 +486,6 @@ func (grl *GenericRecipeLoader) GetRecipeResult(recipePath string) (*RecipeResul
 
 	return genericRecipe.Recipe.Result, nil
 }
-func GetRecipeResult(recipePath string) (*RecipeResult, error) {
-	loader := NewGenericRecipeLoader("")
-	return loader.GetRecipeResult(recipePath)
-}
-
 func (grl *GenericRecipeLoader) GetRecipeState(recipePath string) ([]StateDef, error) {
 	data, err := os.ReadFile(recipePath)
 	if err != nil {

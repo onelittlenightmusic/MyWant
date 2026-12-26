@@ -161,32 +161,6 @@ type QueueSystemTarget struct {
 	MaxQueueLength    int
 }
 
-// NewQueueSystemTarget creates a new queue system target want
-func NewQueueSystemTarget(metadata Metadata, spec WantSpec) *Target {
-	baseSpec := spec
-
-	// Merge with queue system defaults
-	if baseSpec.Params == nil {
-		baseSpec.Params = make(map[string]any)
-	}
-	setDefaultParam(baseSpec.Params, "max_display", 200)
-	setDefaultParam(baseSpec.Params, "service_time", 0.1)
-	setDefaultParam(baseSpec.Params, "deterministic", false)
-	setDefaultParam(baseSpec.Params, "count", 1000)
-	setDefaultParam(baseSpec.Params, "rate", 10.0)
-	target := NewTarget(metadata, baseSpec)
-	target.Description = "Queue system with wait time analysis"
-
-	return target
-}
-
-// Helper function to set default parameters
-func setDefaultParam(params map[string]any, key string, defaultValue any) {
-	if _, exists := params[key]; !exists {
-		params[key] = defaultValue
-	}
-}
-
 // RegisterCustomTargetType dynamically registers a single custom target type
 func RegisterCustomTargetType(registry *CustomTargetTypeRegistry, typeName, description, recipePath string, defaultParams map[string]any) {
 	registry.Register(CustomTargetTypeConfig{

@@ -25,9 +25,7 @@ package server
 import (
 	"fmt"
 	"log"
-	"os"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -53,13 +51,6 @@ var offerQuestion = decisionQuestion{
 		"accept": "受ける。今それをしてほしい",
 		"skip":   "断る。今は必要ない",
 	},
-}
-
-func offerMin() float64 {
-	if v, err := strconv.ParseFloat(os.Getenv("MYWANT_ROBOT_OFFER_MIN"), 64); err == nil && v > 0 {
-		return v
-	}
-	return 0.5
 }
 
 // offerCandidate is one thing the robot could offer to do.

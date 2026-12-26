@@ -210,17 +210,6 @@ func expandTilde(p string) string {
 	return filepath.Join(home, p[2:])
 }
 
-// runMRSSkillWithArgs executes the skill script with optional CLI args and returns
-// the parsed JSON output. Pass nil or empty slice for no args.
-//
-// Progress protocol: the script may write {"_progress": <0-100>, "_message": "<text>"}
-// lines to stdout at any time during execution. These lines are forwarded to onProgress
-// (if non-nil) and are NOT included in the returned result. The last non-progress JSON
-// line is returned as the final result.
-func runMRSSkillWithArgs(ctx context.Context, scriptPath string, args []string, onProgress func(int, string)) (map[string]any, error) {
-	return RunMRSScript(ctx, scriptPath, MRSRunOptions{Args: args, OnProgress: onProgress})
-}
-
 // runMRSSkillForWant is runMRSSkillWithArgs plus the residency options a
 // skill_path-style want can ask for. agent.yaml plugins declare these under
 // `script:`; these wants carry them as state fields instead, so a want type

@@ -131,13 +131,6 @@ func photoFieldAnswer(question string, p AnswerPhoto) (string, bool) {
 	return v, v != ""
 }
 
-// AnswerFromPhotoFields is the answer to a question from the first photo
-// whose fields have it, newest answer first, saying which answer's photo.
-func AnswerFromPhotoFields(question string, photos []AnswerPhoto) (string, bool) {
-	v, _, ok := AnswerFromPhotoFieldsOf(question, photos)
-	return v, ok
-}
-
 // AnswerFromPhotoFieldsOf is AnswerFromPhotoFields and the photo (its thing
 // id) the answer was read off — the evidence, which the robot goes to.
 func AnswerFromPhotoFieldsOf(question string, photos []AnswerPhoto) (string, string, bool) {

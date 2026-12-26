@@ -234,10 +234,6 @@ func (s *Server) appendToCharacterChat(characterID, text string) {
 // "saved", "✗ failed" — rather than an answer its agent gave.
 const robotNoticeSubtype = "notice"
 
-// robotResponsesMax is how many of the robot's own lines its chat keeps, the
-// same as the agent's answers (see recordRobotAnswer).
-const robotResponsesMax = 100
-
 // appendToRobotChat puts what the robot said into its chat window, as one of
 // its own lines.
 //

@@ -76,14 +76,6 @@ func storeWebhookMessage(want *mywant.Want, msg webhookMessage, cfg webhookState
 	log.Printf("%s Received message: %s from %s", cfg.LogPrefix, msg.Text, msg.Sender)
 }
 
-// webhookTypes is the list of want type names whose instances should appear in the
-// webhook endpoint listing. "teams_notify" and "slack_notify" are no longer built-in
-// but are loaded from custom-types; they are still listed here so that the
-// GET /api/v1/webhooks endpoint remains useful even before a want of each type exists.
-// Additional types are detected dynamically: any want that has a non-empty "webhook_url"
-// state is also included.
-var webhookTypes = []string{"webhook_receiver", "claude_code_thread", "coding", "goal"}
-
 // storeRawWebhookPayload stores a raw JSON payload into the FIFO buffer keyed by cfg.
 // Unlike storeWebhookMessage it does not try to extract sender/text fields —
 // platform-specific parsing is left to downstream agents or skills.

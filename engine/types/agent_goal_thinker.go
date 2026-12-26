@@ -8,8 +8,9 @@ import (
 	"os"
 	"os/exec"
 
-	ws "github.com/onelittlenightmusic/want-spec"
 	. "mywant/engine/core"
+
+	ws "github.com/onelittlenightmusic/want-spec"
 )
 
 const goalThinkerAgentName = "goal_thinker"
@@ -405,58 +406,6 @@ func spawnChildWantFromBreakdownItem(parent *Want, item map[string]any) error {
 	}
 
 	return parent.AddChildWant(child)
-}
-
-// buildGoalDirectionMap constructs a DirectionConfig map from the approved breakdown items.
-// Each breakdown item becomes a direction entry with a Sets field that marks completion.
-// Optional fields in breakdown items:
-//   - "using": []map[string]string — dependency selectors passed to DispatchThinker
-//   - "labels": map[string]string — extra labels added to the spawned child want
-func buildGoalDirectionMap(breakdown []any) map[string]DirectionConfig {
-	dm := make(map[string]DirectionConfig)
-	for _, item := range breakdown {
-		m, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		name, _ := m["name"].(string)
-		wantType, _ := m["type"].(string)
-		params, _ := m["params"].(map[string]any)
-		description, _ := m["description"].(string)
-		if name == "" || wantType == "" {
-			continue
-		}
-		if params == nil {
-			params = map[string]any{}
-		}
-		if description != "" {
-			params["want"] = description
-		}
-
-		// Extract optional "using" field: [{direction: "..."}, {role: "..."}, ...]
-		var using []map[string]string
-		if rawUsing, ok := m["using"].([]any); ok {
-			for _, u := range rawUsing {
-				if uMap, ok := u.(map[string]any); ok {
-					entry := make(map[string]string, len(uMap))
-					for k, v := range uMap {
-						if s, ok := v.(string); ok {
-							entry[k] = s
-						}
-					}
-					using = append(using, entry)
-				}
-			}
-		}
-
-		dm[name] = DirectionConfig{
-			Type:   wantType,
-			Params: params,
-			Sets:   map[string]any{name + "_done": true},
-			Using:  using,
-		}
-	}
-	return dm
 }
 
 // callGoalThinkerScript runs tools/goal_thinker.py with the given input and returns the parsed output.

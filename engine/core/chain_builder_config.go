@@ -22,11 +22,6 @@ func LoadConfigFromYAML(filename string) ([]*want_spec.Want, error) {
 	return loadConfigFromYAML(filename)
 }
 
-// LoadConfigFromYAMLBytes loads wants from YAML bytes (bare array format).
-func LoadConfigFromYAMLBytes(data []byte) ([]*want_spec.Want, error) {
-	return loadConfigFromYAMLBytes(data)
-}
-
 // LoadWantsFromMemoryFile loads a state/memory YAML file directly into []*Want,
 // preserving persisted state (State, StateTimestamps, Status, History).
 // Used for server restart persistence; the core *Want UnmarshalYAML handles

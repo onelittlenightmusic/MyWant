@@ -123,14 +123,6 @@ func (l *DataTypeLoader) LoadFromFile(path string) error {
 	return nil
 }
 
-// Has returns true if a schema for typeName is loaded.
-func (l *DataTypeLoader) Has(typeName string) bool {
-	l.mu.RLock()
-	defer l.mu.RUnlock()
-	_, ok := l.schemas[typeName]
-	return ok
-}
-
 // Validate validates raw data against named schema, returns error if invalid.
 func (l *DataTypeLoader) Validate(typeName string, raw any) error {
 	l.mu.RLock()

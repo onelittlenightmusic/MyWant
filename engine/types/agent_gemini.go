@@ -198,13 +198,6 @@ func geminiRequester(ctx context.Context, want *Want) error {
 // Gemini session file utilities
 // ---------------------------------------------------------------------------
 
-// geminiSessionLine is the top-level JSONL structure in Gemini session files.
-type geminiSessionLine struct {
-	Type      string `json:"type"`
-	Timestamp string `json:"timestamp"`
-	Content   any    `json:"content"` // array for user, string for gemini
-}
-
 // readGeminiSessionEntries reads session entries from ~/.gemini/tmp/*/chats/.
 func readGeminiSessionEntries(sessionID string) ([]sessionEntry, error) {
 	geminiTmpDir := filepath.Join(os.Getenv("HOME"), ".gemini", "tmp")

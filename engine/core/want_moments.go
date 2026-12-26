@@ -29,9 +29,6 @@ var momentKeys = map[string]bool{"error": true, ImpactField: true, "say": true}
 // page reads it again for (OnWantChanged). The state still holds them.
 var momentOnlyKeys = map[string]bool{ImpactField: true, "say": true}
 
-// IsMomentOnlyKey: key is written only to be shown for a moment.
-func IsMomentOnlyKey(key string) bool { return momentOnlyKeys[key] }
-
 // wantMoment tells OnWantMoment, for the keys it listens to.
 func (n *Want) wantMoment(key string, value, previous any) {
 	f := OnWantMoment

@@ -11,8 +11,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	mywant "mywant/engine/core"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func init() {
@@ -102,15 +103,6 @@ func isSessionClosed(err error) bool {
 		strings.Contains(msg, "EOF") ||
 		strings.Contains(msg, "broken pipe") ||
 		strings.Contains(msg, "file already closed")
-}
-
-func (m *NativeMCPManager) CloseAllSessions() {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, session := range m.sessions {
-		session.Close()
-	}
-	m.sessions = make(map[string]*mcp.ClientSession)
 }
 
 // ============ GooseManager ============

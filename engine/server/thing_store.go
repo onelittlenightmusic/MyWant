@@ -343,18 +343,6 @@ func (m *ThingStore) save(data thingData) error {
 	return m.saveEntries(out)
 }
 
-func (m *ThingStore) saveLegacy(data thingData) error {
-	if err := os.MkdirAll(filepath.Dir(m.path), 0o755); err != nil {
-		return err
-	}
-	bytes, err := yaml.Marshal(data)
-	if err != nil {
-		return err
-	}
-	m.stamp = fileStamp{}
-	return safefile.Write(m.path, bytes, 0o644)
-}
-
 // ── entries ↔ catalogs ───────────────────────────────────────────────────────
 
 func newThingID() string {

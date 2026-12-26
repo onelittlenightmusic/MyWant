@@ -255,12 +255,6 @@ func (s *Server) magicSentenceDoAs(b robotBody, question, turn, locale, who stri
 	return s.magicCarryOutAs(b, question, turn, locale, who, chosen)
 }
 
-// magicCarryOut does a sentence settled on, its parameters read: a robot
-// tool's runs the tool, a type's makes the want.
-func (s *Server) magicCarryOut(question, turn, locale, who string, mm magicMatch) (string, *robotCard, magicMatch, bool) {
-	return s.magicCarryOutAs(theRobot, question, turn, locale, who, mm)
-}
-
 // magicCarryOutAs is magicCarryOut done by a body.
 func (s *Server) magicCarryOutAs(b robotBody, question, turn, locale, who string, mm magicMatch) (string, *robotCard, magicMatch, bool) {
 	// What a want on the board says, answered (magic_plan.go) — whether
@@ -314,21 +308,6 @@ func (s *Server) magicCarryOutAs(b robotBody, question, turn, locale, who string
 		name = mm.wantType
 	}
 	return fmt.Sprintf("「%s」を作りました。", name), made.Card, mm, true
-}
-
-// magicSentenceToRobot: a message to the robot want (its chat — the GUI's, a
-// webhook) that is a magic sentence is done here, as the app's question is in
-// its brief: the question and the answer in the robot's chat, with the want's
-// card, and nothing handed to its model — which, given the sentence, made the
-// same route by its own tools and then said something of its own about it.
-// False: not one; the message goes to the robot as it is.
-//
-// Doing it takes the models a while (Laya, then Apple's), so it is done after
-// the message is taken; one that turns out not to be a sentence done here —
-// what a want says (look), a place not on the board, a value the model could
-// not read — goes to the robot then, by notDone, as it would have at once.
-func (s *Server) magicSentenceToRobot(text, character string, notDone func()) bool {
-	return s.magicSentenceToBody(theRobot, text, character, notDone)
 }
 
 // magicSentenceToBody is magicSentenceToRobot said to a body — a character
@@ -564,15 +543,6 @@ func (s *Server) magicSources() ([]magicSource, map[string]bool) {
 		}
 	}
 	return sources, readsTime
-}
-
-// magicToolDo is a robot tool's sentence done: where a thing is (point) —
-// the robot walks there, and says so. Anything else the tool's sentence was
-// (look: what a want says, which takes words of the robot's own to answer
-// with), or a point that found nothing to walk to, is the robot's to
-// answer, as it would have been: not a match.
-func (s *Server) magicToolDo(mm magicMatch) (string, *robotCard, magicMatch, bool) {
-	return s.magicToolDoAs(theRobot, mm)
 }
 
 // magicToolDoAs is magicToolDo by a body.

@@ -66,7 +66,6 @@ const (
 	// want-runtime state. API-driven changes are unaffected — they persist
 	// through TriggerSave/debouncedSaveLoop, which has its own 3s debounce.
 	GlobalStatsInterval = 5 * time.Second
-
 )
 
 // ChangeEvent represents a configuration change
@@ -2018,13 +2017,6 @@ func SetGlobalServerConfig(cfg any) {
 	if globalChainBuilder != nil {
 		globalChainBuilder.SetServerConfig(cfg)
 	}
-}
-
-func GetGlobalServerConfig() any {
-	if globalChainBuilder != nil {
-		return globalChainBuilder.GetServerConfig()
-	}
-	return nil
 }
 
 func (cb *ChainBuilder) SetServerConfig(cfg any) {

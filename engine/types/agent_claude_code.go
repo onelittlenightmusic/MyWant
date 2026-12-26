@@ -640,13 +640,6 @@ type rawSessionLine struct {
 	Message   json.RawMessage `json:"message"`
 }
 
-// rawMessage is the nested message inside a session line.
-type rawMessage struct {
-	Role       string `json:"role"`
-	Content    any    `json:"content"` // string or []contentBlock
-	StopReason string `json:"stop_reason"`
-}
-
 // contentBlock is one element in a Claude content array.
 type contentBlock struct {
 	Type string `json:"type"`

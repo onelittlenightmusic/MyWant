@@ -78,9 +78,6 @@ var systemVolatileState = map[string]bool{
 	StateFieldActionByAgent: true,
 }
 
-// IsSystemVolatileState: a field the engine keeps volatile for every type.
-func IsSystemVolatileState(key string) bool { return systemVolatileState[key] }
-
 // isVolatileState: the type declares this field volatile (or it is one the
 // engine keeps volatile for every type).
 func (n *Want) isVolatileState(key string) bool {

@@ -2300,14 +2300,6 @@ func robotLookSkip(key string) bool {
 	return robotLookSecret(lower)
 }
 
-// robotSay puts words in the robot's speech bubble on the board — said in
-// the room, as every character's words are (recordSpeech): the bubble over
-// its head and a line in the conversation the board's column keeps. Written
-// only to the robot want's `say`, they reached neither.
-func (s *Server) robotSay(words string) error {
-	return s.robotSayAs(words, "")
-}
-
 // robotSayAs is robotSay with what kind of line it is (SpeechEntry.Kind).
 func (s *Server) robotSayAs(words, kind string) error {
 	return s.sayBody(theRobot, words, kind)

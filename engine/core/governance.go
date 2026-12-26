@@ -39,12 +39,3 @@ func (g *GovernanceEngine) CanWriteParentState(role ChildRole, label StateLabel)
 		return false
 	}
 }
-
-// CanReadParentState determines if a child is authorized to read a parent's state field.
-func (g *GovernanceEngine) CanReadParentState(role ChildRole, label StateLabel) bool {
-	if role == RoleAdmin {
-		return true
-	}
-	// Generally, most state (except internal) is readable for coordination.
-	return label != LabelInternal
-}

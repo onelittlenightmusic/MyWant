@@ -42,20 +42,6 @@ func TestChanCreation(t *testing.T) {
 	}
 }
 
-func TestChainCreation(t *testing.T) {
-	chain := C_chain{
-		In:       make(chan Tuple, 1),
-		Ch_start: make(chan Tuple, 1),
-	}
-
-	if chain.In == nil {
-		t.Error("Expected In channel to be initialized")
-	}
-	if chain.Ch_start == nil {
-		t.Error("Expected Ch_start channel to be initialized")
-	}
-}
-
 func TestChannelBuffering(t *testing.T) {
 	ch := make(Chan, 3)
 
@@ -145,24 +131,5 @@ func TestTupleStringConversion(t *testing.T) {
 	}
 	if tupleMap["value"] != "value" {
 		t.Error("Value not preserved")
-	}
-}
-
-func TestChainComponentIntegration(t *testing.T) {
-	// Test that all chain components work together
-	chain := C_chain{
-		In:       make(chan Tuple, 1),
-		Ch_start: make(chan Tuple, 1),
-	}
-
-	// Test that we can send data through the chain
-	testData := map[string]any{"test": "data"}
-	chain.In <- testData
-
-	// Verify data can be received
-	received := <-chain.In
-	receivedMap := received.(map[string]any)
-	if receivedMap["test"] != "data" {
-		t.Error("Chain data flow failed")
 	}
 }

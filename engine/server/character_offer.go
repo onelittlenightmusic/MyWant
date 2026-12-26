@@ -52,8 +52,6 @@ const (
 	// characterOfferTick: how often who is beside whom is looked at — the
 	// positions in memory, no I/O.
 	characterOfferTick = 2 * time.Second
-	// characterOffersMax: how many offers a model reads.
-	characterOffersMax = 4
 	// cursorLive: a character not moved for this long is not anybody there.
 	cursorLive = 2 * time.Minute
 )

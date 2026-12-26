@@ -256,45 +256,6 @@ func (e *WebhookExecutor) executeSyncWebhook(ctx context.Context, agent Agent, w
 	return nil
 }
 
-func (e *WebhookExecutor) executeAsyncWebhook(ctx context.Context, agent Agent, want *Want) error {
-	request := MonitorRequest{
-		WantID:      want.Metadata.Name,
-		AgentName:   agent.GetName(),
-		CallbackURL: e.config.CallbackURL,
-		WantState:   want.GetAllState(),
-	}
-	body, err := json.Marshal(request)
-	if err != nil {
-		return fmt.Errorf("failed to marshal request: %w", err)
-	}
-	url := e.config.ServiceURL + "/monitor/start"
-	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
-	if err != nil {
-		return fmt.Errorf("failed to create request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if e.config.AuthToken != "" {
-		req.Header.Set("Authorization", "Bearer "+e.config.AuthToken)
-	}
-	log.Printf("[WEBHOOK] Starting MonitorAgent %s at %s", agent.GetName(), url)
-	resp, err := e.httpClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("webhook request failed: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusAccepted {
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("webhook returned status %d: %s", resp.StatusCode, string(bodyBytes))
-	}
-	var response MonitorResponse
-	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
-		log.Printf("[WEBHOOK] Warning: failed to decode response: %v", err)
-	} else {
-		log.Printf("[WEBHOOK] MonitorAgent %s started with monitor_id: %s", agent.GetName(), response.MonitorID)
-	}
-	return nil
-}
-
 func (e *WebhookExecutor) executeMonitorWithSync(ctx context.Context, agent Agent, want *Want) error {
 	latestState, err := e.fetchLatestWantState(want.Metadata.Name)
 	if err != nil {

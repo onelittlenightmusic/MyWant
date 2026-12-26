@@ -323,13 +323,6 @@ func googlePostToken(ctx context.Context, form url.Values) (*googleTokenResp, er
 
 // ── Google Drive ───────────────────────────────────────────────────────────
 
-// driveUpsertJSON overwrites the file at fileID with body (uploadType=media,
-// PATCH). With no fileID it creates one (multipart: metadata + media) and
-// returns the new id.
-func driveUpsertJSON(ctx context.Context, accessToken, fileID, fileName, folderID string, body []byte) (string, error) {
-	return driveUpsert(ctx, accessToken, fileID, fileName, folderID, body, "application/json")
-}
-
 // driveUpsert writes body (of kind contentType) to the Drive file fileID, or
 // a new one named fileName in folderID; the file's id.
 func driveUpsert(ctx context.Context, accessToken, fileID, fileName, folderID string, body []byte, contentType string) (string, error) {
@@ -416,20 +409,6 @@ func driveCreateFolder(ctx context.Context, accessToken, name, parent string) (s
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Content-Type", "application/json")
 	return driveDo(req, "")
-}
-
-// driveRenameFile changes just the name metadata on an existing Drive file.
-func driveRenameFile(ctx context.Context, accessToken, fileID, name string) error {
-	body, _ := json.Marshal(map[string]any{"name": name})
-	u := fmt.Sprintf("%s/%s?fields=id", driveFilesURL, url.PathEscape(fileID))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, u, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+accessToken)
-	req.Header.Set("Content-Type", "application/json")
-	_, err = driveDo(req, fileID)
-	return err
 }
 
 func driveDo(req *http.Request, fallbackID string) (string, error) {

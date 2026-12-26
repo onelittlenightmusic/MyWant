@@ -208,12 +208,6 @@ const (
 	targetsThings     = "things"
 )
 
-// containsCharacter reports whether characterID is in a want's `characters`
-// current-state array.
-func containsCharacter(want *mywant.Want, characterID string) bool {
-	return wantTargets(want, targetsCharacters, characterID)
-}
-
 // wantTargets reports whether id is in the want's `field` current-state array.
 func wantTargets(want *mywant.Want, field, id string) bool {
 	for _, got := range targetIDsOf(want, field) {

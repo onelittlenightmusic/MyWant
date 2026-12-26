@@ -616,11 +616,6 @@ func GetNotificationHistory(limit int) []StateNotification {
 	return notificationRing.Snapshot(limit)
 }
 
-// ClearNotificationHistory clears the notification history.
-func ClearNotificationHistory() {
-	notificationRing.Clear()
-}
-
 // GetRegisteredListeners returns the list of subscriber names currently registered
 // in the global unified subscription system. This is useful for debugging and
 // for demo code to introspect active listeners.

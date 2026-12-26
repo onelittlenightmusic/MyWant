@@ -172,14 +172,6 @@ func RegisterOnAchievementAdded(fn OnAchievementAddedFunc) {
 	m.hooks = append(m.hooks, fn)
 }
 
-// RegisterOnAchievementDeleted registers a hook called after an achievement is deleted.
-func RegisterOnAchievementDeleted(fn OnAchievementDeletedFunc) {
-	m := GetAchievementManager()
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.deleteHooks = append(m.deleteHooks, fn)
-}
-
 func (m *achievementManager) load() {
 	data, err := os.ReadFile(m.path)
 	if err != nil {
@@ -387,30 +379,6 @@ func (m *achievementManager) Unlock(id string) (*Achievement, bool) {
 	return nil, false
 }
 
-func (m *achievementManager) ListByAgent(agentName string) []Achievement {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	var out []Achievement
-	for _, a := range m.store.Achievements {
-		if a.AgentName == agentName {
-			out = append(out, a)
-		}
-	}
-	return out
-}
-
-// HasAchievement returns true if the agent already has an achievement with the given title.
-func (m *achievementManager) HasAchievement(agentName, title string) bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	for _, a := range m.store.Achievements {
-		if a.AgentName == agentName && a.Title == title {
-			return true
-		}
-	}
-	return false
-}
-
 // FindByAgentAndTitle returns the achievement matching agentName+title, regardless of lock state.
 func (m *achievementManager) FindByAgentAndTitle(agentName, title string) (*Achievement, bool) {
 	m.mu.RLock()
@@ -494,38 +462,8 @@ func DeleteAchievement(id string) bool                 { return GetAchievementMa
 func UpdateAchievement(id string, u Achievement) bool  { return GetAchievementManager().Update(id, u) }
 func LockAchievement(id string) (*Achievement, bool)   { return GetAchievementManager().Lock(id) }
 func UnlockAchievement(id string) (*Achievement, bool) { return GetAchievementManager().Unlock(id) }
-func ListAchievementsByAgent(n string) []Achievement   { return GetAchievementManager().ListByAgent(n) }
-func HasAchievement(agentName, title string) bool {
-	return GetAchievementManager().HasAchievement(agentName, title)
-}
 func FindAchievementByAgentAndTitle(agentName, title string) (*Achievement, bool) {
 	return GetAchievementManager().FindByAgentAndTitle(agentName, title)
-}
-
-// ReplayUnlockedAchievements calls OnAchievementAdded hooks for all currently-unlocked
-// achievements. Call this after all hooks are registered to restore runtime state
-// (e.g. available_capabilities) from persisted data after a server restart.
-func ReplayUnlockedAchievements() {
-	m := GetAchievementManager()
-	m.mu.RLock()
-	var unlocked []Achievement
-	for _, a := range m.store.Achievements {
-		if a.Unlocked {
-			unlocked = append(unlocked, a)
-		}
-	}
-	hooks := make([]OnAchievementAddedFunc, len(m.hooks))
-	copy(hooks, m.hooks)
-	m.mu.RUnlock()
-
-	for _, a := range unlocked {
-		for _, fn := range hooks {
-			fn(a)
-		}
-	}
-	if len(unlocked) > 0 {
-		log.Printf("[AchievementStore] Replayed %d unlocked achievements", len(unlocked))
-	}
 }
 
 func AddAchievementRule(r AchievementRule) AchievementRule { return GetAchievementManager().AddRule(r) }

@@ -434,10 +434,6 @@ type Want struct {
 	// ChainBuilder sets this via SetGoroutineActive() to inform Want when goroutine starts/stops
 	goroutineActive atomic.Bool `json:"-" yaml:"-"`
 
-	// Cached parent want pointer (resolved from OwnerReferences)
-	cachedParentWant   *Want  `json:"-" yaml:"-"`
-	cachedParentWantID string `json:"-" yaml:"-"`
-
 	// Packet cache for non-consuming checks
 	cachedPacket *CachedPacket `json:"-" yaml:"-"`
 	cacheMutex   sync.Mutex    `json:"-" yaml:"-"`
@@ -1208,61 +1204,6 @@ func (n *Want) valuesEqual(val1, val2 any) bool {
 	return fmt.Sprintf("%v", val1) == fmt.Sprintf("%v", val2)
 }
 
-// stateSnapshotsEqual compares two state snapshots (maps) for deep equality Returns true if both maps have identical keys and values
-func (n *Want) stateSnapshotsEqual(snapshot1, snapshot2 map[string]any) bool {
-	if len(snapshot1) != len(snapshot2) {
-		return false
-	}
-	for key, val1 := range snapshot1 {
-		val2, exists := snapshot2[key]
-		if !exists {
-			return false
-		}
-
-		// Use valuesEqual for comparison (handles different types)
-		if !n.valuesEqual(val1, val2) {
-			return false
-		}
-	}
-
-	return true
-}
-
-// isSignificantStateFields checks if only minor/metadata fields have changed Returns true if ONLY status-like fields have changed (fields ending with "_status") Returns false if significant functional fields have changed
-func (n *Want) isOnlyStatusChange(oldState, newState map[string]any) bool {
-	changedKeys := make(map[string]bool)
-	for key, oldVal := range oldState {
-		newVal, exists := newState[key]
-		if !exists || !n.valuesEqual(oldVal, newVal) {
-			changedKeys[key] = true
-		}
-	}
-	for key := range newState {
-		if _, exists := oldState[key]; !exists {
-			changedKeys[key] = true
-		}
-	}
-
-	// If no changes, return true (only status, trivially)
-	if len(changedKeys) == 0 {
-		return true
-	}
-	for changedKey := range changedKeys {
-		// Status-like fields: end with "_status" or are known metadata fields
-		isStatusField := len(changedKey) >= 7 && changedKey[len(changedKey)-7:] == "_status"
-		isMetadataField := changedKey == "updated_at" || changedKey == "last_poll_time" ||
-			changedKey == "status_changed_at" || changedKey == "status_changed" ||
-			changedKey == "status_change_history_count"
-
-		if !isStatusField && !isMetadataField {
-			// A significant (non-status) field changed
-			return false
-		}
-	}
-
-	// All changed fields are status-like
-	return true
-}
 func (n *Want) GetStatus() WantStatus {
 	return n.Status
 }
@@ -2310,11 +2251,6 @@ func (n *Want) UpdateAnnotations(fn func(m map[string]string)) { n.annotationSet
 // MatchesLabels reports whether the want carries every key=value in selector.
 func (n *Want) MatchesLabels(selector map[string]string) bool {
 	return n.labelSet().Matches(selector)
-}
-
-// matchesSelector checks if want labels match the selector criteria
-func (n *Want) matchesSelector(wantLabels map[string]string, selector map[string]string) bool {
-	return labels.Matches(wantLabels, selector)
 }
 
 // emitOwnerCompletionEventIfOwned emits an OwnerCompletionEvent if this want has an owner

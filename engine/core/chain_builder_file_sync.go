@@ -10,8 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"time"
-
-	"gopkg.in/yaml.v3"
 )
 
 // copyConfigToMemory copies the current config to memory file for watching
@@ -356,98 +354,5 @@ func (cb *ChainBuilder) GetAllWantStates() map[string]*Want {
 
 // dumpWantMemoryToYAML is disabled — memory-*.yaml dumps are no longer written.
 func (cb *ChainBuilder) dumpWantMemoryToYAML() error {
-	return nil
-}
-
-func (cb *ChainBuilder) dumpWantMemoryToYAML_disabled() error {
-	timestamp := time.Now().Format("20060102-150405")
-
-	// Use memory directory if available
-	var filename string
-	if cb.memoryPath != "" {
-		memoryDir := filepath.Dir(cb.memoryPath)
-		filename = filepath.Join(memoryDir, fmt.Sprintf("memory-%s.yaml", timestamp))
-	} else {
-		// Fallback to current directory with memory subdirectory Try to find the memory directory - check both "memory" and "../memory"
-		memoryDir := "memory"
-		if _, err := os.Stat(memoryDir); os.IsNotExist(err) {
-			memoryDir = "../memory"
-		}
-		if err := os.MkdirAll(memoryDir, 0755); err != nil {
-			return fmt.Errorf("failed to create memory directory: %w", err)
-		}
-		filename = filepath.Join(memoryDir, fmt.Sprintf("memory-%s.yaml", timestamp))
-	}
-
-	// Note: Caller must hold reconcileMutex lock for safe concurrent access Convert want map to slice to match config format, preserving runtime spec
-	wants := make([]*Want, 0, len(cb.wants))
-	for _, runtimeWant := range cb.wants {
-		// Use GetAllState() which safely handles mutex locking internally
-		stateCopy := runtimeWant.want.GetAllState()
-
-		// Use runtime spec to preserve using, but want state for stats/status
-		want := &Want{
-			Metadata: runtimeWant.GetMetadata(),
-			Spec:     *runtimeWant.GetSpec(), // This preserves using
-			// Stats field removed - data now in State
-			Status:  runtimeWant.want.Status,
-			History: runtimeWant.want.BuildHistory(), // Include history in memory dump
-		}
-		want.storeStateMulti(stateCopy)
-
-		wants = append(wants, want)
-	}
-
-	// Prepare memory dump structure
-	memoryDump := WantMemoryDump{
-		Timestamp:   time.Now().Format(time.RFC3339),
-		ExecutionID: fmt.Sprintf("exec-%s", timestamp),
-		Wants:       wants,
-	}
-
-	// Marshal to YAML
-	data, err := yaml.Marshal(memoryDump)
-	if err != nil {
-		return fmt.Errorf("failed to marshal want memory to YAML: %w", err)
-	}
-
-	// Write to file with explicit sync
-	err = os.WriteFile(filename, data, 0644)
-	if err != nil {
-		return fmt.Errorf("failed to write memory dump to file %s: %w", filename, err)
-	}
-
-	// Ensure file is written to disk by opening and syncing
-	file, err := os.OpenFile(filename, os.O_WRONLY, 0644)
-	if err == nil {
-		file.Sync()
-		file.Close()
-	}
-
-	// Also create a copy as memory-0000-latest.yaml for easy access
-	var latestFilename string
-	if cb.memoryPath != "" {
-		memoryDir := filepath.Dir(cb.memoryPath)
-		latestFilename = filepath.Join(memoryDir, "memory-0000-latest.yaml")
-	} else {
-		// Use the same memoryDir logic as above
-		memoryDir := "memory"
-		if _, err := os.Stat(memoryDir); os.IsNotExist(err) {
-			memoryDir = "../memory"
-		}
-		latestFilename = filepath.Join(memoryDir, "memory-0000-latest.yaml")
-	}
-
-	// Copy the data to the latest file
-	err = os.WriteFile(latestFilename, data, 0644)
-	if err == nil {
-		// Sync the latest file too
-		latestFile, err := os.OpenFile(latestFilename, os.O_WRONLY, 0644)
-		if err == nil {
-			latestFile.Sync()
-			latestFile.Close()
-		}
-	}
-
 	return nil
 }

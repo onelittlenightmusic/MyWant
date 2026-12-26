@@ -763,18 +763,6 @@ func (s *Server) handleOptions(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-// InfoLog prints logs if debug is enabled
-func InfoLog(format string, v ...any) {
-	if GlobalDebugEnabled {
-		log.Printf(format, v...)
-	}
-}
-
-// ErrorLog always prints logs
-func ErrorLog(format string, v ...any) {
-	log.Printf(format, v...)
-}
-
 // saveFrontendConfig saves the UI settings to the CLI config file
 func (s *Server) saveFrontendConfig() {
 	if s.config.ConfigPath == "" {
