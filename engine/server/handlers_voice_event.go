@@ -4,8 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/gorilla/mux"
 	mywant "mywant/engine/core"
+
+	"github.com/gorilla/mux"
 )
 
 // voiceEventKinds are the events the board may tell a want of — what happened
@@ -22,17 +23,12 @@ var voiceEventKinds = map[string]bool{
 // {kind, from_id, to_id}: the want says, out loud over its tile, what it makes
 // of the event (a moment of kind speech, aloud). Answers {say}.
 func (s *Server) wantVoiceEvent(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	var body struct {
 		Kind   string `json:"kind"`
 		FromID string `json:"from_id"`
 		ToID   string `json:"to_id"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	if !voiceEventKinds[body.Kind] {

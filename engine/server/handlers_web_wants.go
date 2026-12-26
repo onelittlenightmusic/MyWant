@@ -15,9 +15,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gorilla/mux"
 	mywant "mywant/engine/core"
 	"mywant/engine/types"
+
+	"github.com/gorilla/mux"
 )
 
 // WebWantElement describes a single interactive element captured by the inspector.
@@ -994,8 +995,7 @@ func (s *Server) openInBrowser(w http.ResponseWriter, r *http.Request) {
 		// Title: what the way is for, at the head of its progress.
 		Title string `json:"title,omitempty"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	// http(s) only: this hands a URL straight to chrome.tabs.create, and the

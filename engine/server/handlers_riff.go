@@ -61,8 +61,7 @@ func (s *Server) getRiffs(w http.ResponseWriter, r *http.Request) {
 // as a label, not lost. POST /api/v1/riff/deploy with a RiffProposal body.
 func (s *Server) deployRiff(w http.ResponseWriter, r *http.Request) {
 	var p mywant.RiffProposal
-	if err := DecodeRequest(r, &p); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &p) {
 		return
 	}
 	if p.ReactionType == "" {

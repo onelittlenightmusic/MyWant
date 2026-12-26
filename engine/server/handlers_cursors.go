@@ -414,8 +414,7 @@ func (s *Server) updateCursor(w http.ResponseWriter, r *http.Request) {
 		// never treated as stale.
 		Seq int64 `json:"seq,omitempty"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 

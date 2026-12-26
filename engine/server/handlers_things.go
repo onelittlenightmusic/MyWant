@@ -2,11 +2,12 @@ package server
 
 import (
 	"errors"
-	ws "github.com/onelittlenightmusic/want-spec"
 	"net/http"
 	"os"
 	"sort"
 	"strconv"
+
+	ws "github.com/onelittlenightmusic/want-spec"
 
 	"github.com/gorilla/mux"
 
@@ -353,8 +354,7 @@ func (s *Server) patchThing(w http.ResponseWriter, r *http.Request) {
 		Catalog string `json:"catalog"`
 		Value   string `json:"value"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	// Callers say either the catalog key ("landmarks", what the GUI has in
@@ -401,8 +401,7 @@ func (s *Server) deleteThing(w http.ResponseWriter, r *http.Request) {
 // a fresh one. Prefer POST/PATCH/DELETE above.
 func (s *Server) putThings(w http.ResponseWriter, r *http.Request) {
 	var data map[string][]string
-	if err := DecodeRequest(r, &data); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &data) {
 		return
 	}
 	if err := s.thingStore.Replace(data); err != nil {
@@ -454,8 +453,7 @@ var sharedContentClient = &http.Client{Timeout: peekTimeout}
 // as a thing of the subtype it is (thing_classify.go).
 func (s *Server) classifySharedContent(w http.ResponseWriter, r *http.Request) {
 	var body sharedContentRequest
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	types := DataTypeDefinitions()
@@ -484,8 +482,7 @@ func (s *Server) classifySharedContent(w http.ResponseWriter, r *http.Request) {
 // else the board asks.
 func (s *Server) shareContent(w http.ResponseWriter, r *http.Request) {
 	var body sharedContentRequest
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	pin := body.Pin == nil || *body.Pin
@@ -646,8 +643,7 @@ func (s *Server) patchThingLabels(w http.ResponseWriter, r *http.Request) {
 		Set    map[string]string `json:"set"`
 		Remove []string          `json:"remove"`
 	}
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 	if !s.thingKnown(id) {

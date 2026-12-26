@@ -98,8 +98,7 @@ func (s *Server) putCaptureTarget(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Target *CaptureTarget `json:"target"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	t := body.Target

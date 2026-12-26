@@ -2,12 +2,13 @@ package server
 
 import (
 	"encoding/json"
-	ws "github.com/onelittlenightmusic/want-spec"
 	"math"
 	"net/http"
 	"reflect"
 	"strconv"
 	"strings"
+
+	ws "github.com/onelittlenightmusic/want-spec"
 
 	mywant "mywant/engine/core"
 
@@ -54,8 +55,7 @@ func (s *Server) getCharacter(w http.ResponseWriter, r *http.Request) {
 // createCharacter adds a new character.
 func (s *Server) createCharacter(w http.ResponseWriter, r *http.Request) {
 	var c mywant.Character
-	if err := DecodeRequest(r, &c); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &c) {
 		return
 	}
 	if c.Name == "" {
@@ -81,8 +81,7 @@ func (s *Server) createCharacter(w http.ResponseWriter, r *http.Request) {
 func (s *Server) updateCharacter(w http.ResponseWriter, r *http.Request) {
 	id := mux.Vars(r)["id"]
 	var updated mywant.Character
-	if err := DecodeRequest(r, &updated); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &updated) {
 		return
 	}
 	if !mywant.UpdateCharacter(id, updated) {
@@ -118,8 +117,7 @@ func (s *Server) assignDevicesToCharacter(w http.ResponseWriter, r *http.Request
 	var req struct {
 		DeviceIDs []string `json:"deviceIds"`
 	}
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 	if req.DeviceIDs == nil {
@@ -161,8 +159,7 @@ func (s *Server) setCharacterAuraDefault(w http.ResponseWriter, r *http.Request)
 		// value: scalar for a binding, object for a definition
 		Value any `json:"value"`
 	}
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 
@@ -266,8 +263,7 @@ func (s *Server) setCharacterAuraCardWant(w http.ResponseWriter, r *http.Request
 	var req struct {
 		WantID string `json:"wantId"`
 	}
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 	c, ok := mywant.SetCharacterAuraCardWant(id, req.WantID)
@@ -341,8 +337,7 @@ func (s *Server) cardAuraName(w http.ResponseWriter, r *http.Request) {
 		WantID string `json:"wantId"`
 		Name   string `json:"name"`
 	}
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 	kind, value, ok := s.cardNameKindValue(req.WantID)
@@ -530,8 +525,7 @@ func (s *Server) setCharacterDesign(w http.ResponseWriter, r *http.Request) {
 		MoveSpeed  int     `json:"move_speed"`
 		Speed      float64 `json:"speed"`
 	}
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 	c, ok := mywant.SetCharacterDesign(id, req.TileDesign, req.AuraDesign, req.MoveSpeed, req.Speed)
@@ -551,8 +545,7 @@ func (s *Server) setCharacterDesign(w http.ResponseWriter, r *http.Request) {
 func (s *Server) setCharacterDisplay(w http.ResponseWriter, r *http.Request) {
 	id := mux.Vars(r)["id"]
 	var req mywant.CharacterDisplay
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 	c, ok := mywant.SetCharacterDisplay(id, req)
@@ -577,8 +570,7 @@ func (s *Server) setCharacterAvatarImage(w http.ResponseWriter, r *http.Request)
 	var req struct {
 		Image string `json:"image"`
 	}
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 	if req.Image != "" {
@@ -614,8 +606,7 @@ func (s *Server) pruneCharacterDevices(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		DeviceIDs []string `json:"deviceIds"`
 	}
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 	mywant.PruneCharacterDevices(req.DeviceIDs)
@@ -755,10 +746,6 @@ func (s *Server) isMindAgent(name string) bool {
 // contexts are the character's, and go on (want_context_contexts.go). An
 // empty agent: none.
 func (s *Server) setCharacterMind(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id := mux.Vars(r)["id"]
 	if _, ok := mywant.GetCharacter(id); !ok {
 		s.JSONError(w, r, http.StatusNotFound, "Character not found", id)
@@ -819,10 +806,6 @@ const robotBodyMind = "robot_body"
 // answers for it now — the robot's default too (Apple FM, unless its label
 // names another) — and whether it is that default.
 func (s *Server) getCharacterMind(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id := mux.Vars(r)["id"]
 	c, ok := mywant.GetCharacter(id)
 	if !ok {

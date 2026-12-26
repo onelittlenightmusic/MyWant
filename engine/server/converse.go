@@ -102,10 +102,6 @@ func stillTalking(c wantConverse, speaker, hearer *mywant.Want, now time.Time) b
 // listConverses handles GET /api/v1/converse: every pair that is talking
 // still (stillTalking), both of them there, oldest first.
 func (s *Server) listConverses(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	present := map[string]*mywant.Want{}
 	if s.globalBuilder != nil {
 		for _, want := range s.globalBuilder.GetWants() {

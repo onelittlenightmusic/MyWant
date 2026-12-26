@@ -14,8 +14,9 @@ import (
 	"sync"
 	"time"
 
-	ws "github.com/onelittlenightmusic/want-spec"
 	mywant "mywant/engine/core"
+
+	ws "github.com/onelittlenightmusic/want-spec"
 
 	"github.com/gorilla/mux"
 )
@@ -483,10 +484,6 @@ var placeKey = regexp.MustCompile(`(?i)^(place|location|store|station|city|at|to
 // (core Interpret: its labels first, else Laya). A plugin script's
 // current().hear(*asks).
 func (s *Server) hearWant(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id := mux.Vars(r)["id"]
 	var body struct {
 		Asks []string `json:"asks"`

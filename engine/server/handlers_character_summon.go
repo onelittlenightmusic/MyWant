@@ -6,8 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gorilla/mux"
 	mywant "mywant/engine/core"
+
+	"github.com/gorilla/mux"
 )
 
 // Moving somebody, as one thing the server knows how to do.
@@ -72,8 +73,7 @@ func (s *Server) summonCharacter(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req summonRequest
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 
@@ -272,8 +272,7 @@ func (s *Server) respondToSummon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req respondRequest
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 

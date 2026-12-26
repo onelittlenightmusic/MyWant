@@ -3,10 +3,11 @@ package server
 import (
 	"fmt"
 
-	ws "github.com/onelittlenightmusic/want-spec"
 	"net/http"
 	"sort"
 	"strings"
+
+	ws "github.com/onelittlenightmusic/want-spec"
 
 	"github.com/gorilla/mux"
 )
@@ -481,8 +482,7 @@ func (s *Server) createConstellation(w http.ResponseWriter, r *http.Request) {
 		// Its own labels (constellation_labels.go).
 		Labels map[string]string `json:"labels"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	if err := validateConstellationName(body.Name); err != nil {
@@ -561,8 +561,7 @@ func (s *Server) updateConstellation(w http.ResponseWriter, r *http.Request) {
 		// Its own labels, replaced when given; {} clears them.
 		Labels *map[string]string `json:"labels"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	// As on create, `kind` no longer decides anything — each member is written

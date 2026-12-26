@@ -60,10 +60,6 @@ type outsideHearer struct {
 
 // listOutsideHearers handles GET /api/v1/hear/outside.
 func (s *Server) listOutsideHearers(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	out := []outsideHearer{}
 	if s.globalBuilder != nil {
 		var colors map[string]string
@@ -133,10 +129,6 @@ func (msg outsideMessage) murmur(wantID string) ws.Murmur {
 // want from off the board — POST /murmurs, as it was first written. Answers
 // the murmur kept, with its id and the want's beside it as before.
 func (s *Server) hearFromOutside(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id := mux.Vars(r)["id"]
 	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
 	var msg outsideMessage

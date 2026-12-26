@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	ws "github.com/onelittlenightmusic/want-spec"
 	"io"
 	"log"
 	"net/http"
 	"strings"
+
+	ws "github.com/onelittlenightmusic/want-spec"
 
 	"gopkg.in/yaml.v3"
 )
@@ -137,6 +138,17 @@ func DecodeRequest(r *http.Request, target any) error {
 		return yaml.Unmarshal(data, target)
 	}
 	return json.Unmarshal(data, target)
+}
+
+// decodeBody reads the request's body (JSON or YAML) into target; false when
+// it does not read, which has then been answered (400). Every handler that
+// takes a body starts with it.
+func (s *Server) decodeBody(w http.ResponseWriter, r *http.Request, target any) bool {
+	if err := DecodeRequest(r, target); err != nil {
+		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+		return false
+	}
+	return true
 }
 
 // splitList is a comma-separated query value's parts, empty ones dropped.

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	want_spec "github.com/onelittlenightmusic/want-spec"
 	"io"
 	"log"
 	"net"
@@ -17,6 +16,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	want_spec "github.com/onelittlenightmusic/want-spec"
 
 	mywant "mywant/engine/core"
 	"mywant/engine/ext"
@@ -89,8 +90,7 @@ func (s *Server) applyFrontendConfig(newConfig Config) {
 // Prefer PATCH unless you genuinely intend to overwrite the whole set.
 func (s *Server) updateConfig(w http.ResponseWriter, r *http.Request) {
 	var newConfig Config
-	if err := DecodeRequest(r, &newConfig); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &newConfig) {
 		return
 	}
 
@@ -116,8 +116,7 @@ func extOf(configJSON []byte) map[string]any {
 // adding a field to Config makes it patchable with no change here.
 func (s *Server) patchConfig(w http.ResponseWriter, r *http.Request) {
 	var patch map[string]any
-	if err := DecodeRequest(r, &patch); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &patch) {
 		return
 	}
 
@@ -527,8 +526,7 @@ func (s *Server) analyzeWantForRecipe(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) saveRecipeFromWant(w http.ResponseWriter, r *http.Request) {
 	var req SaveRecipeFromWantRequest
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 
@@ -1069,8 +1067,7 @@ func (s *Server) addLabel(w http.ResponseWriter, r *http.Request) {
 		Key   string `json:"key"`
 		Value string `json:"value"`
 	}
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 
@@ -1152,8 +1149,7 @@ func (s *Server) clearLogs(w http.ResponseWriter, r *http.Request) {
 // LLM
 func (s *Server) queryLLM(w http.ResponseWriter, r *http.Request) {
 	var req LLMRequest
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 
@@ -1214,8 +1210,7 @@ func (s *Server) getReactionQueue(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) addReactionToQueue(w http.ResponseWriter, r *http.Request) {
 	var req ReactionRequest
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 	queueID := mux.Vars(r)["id"]
@@ -1338,8 +1333,7 @@ func (s *Server) updateGlobalParameters(w http.ResponseWriter, r *http.Request) 
 		Parameters  map[string]any        `json:"parameters"`
 		Definitions []mywant.ParameterDef `json:"definitions"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	if body.Parameters == nil {
@@ -1471,8 +1465,7 @@ func (s *Server) updateGUIState(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var updates map[string]any
-	if err := DecodeRequest(r, &updates); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &updates) {
 		return
 	}
 	// What a character opened or switched to, into their story (story.go).
@@ -1634,8 +1627,7 @@ func (s *Server) appendPendingDeviceAction(w http.ResponseWriter, r *http.Reques
 	}
 
 	var action map[string]any
-	if err := DecodeRequest(r, &action); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &action) {
 		return
 	}
 

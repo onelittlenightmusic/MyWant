@@ -147,10 +147,6 @@ func noticesRead(wantID string, ids []string) {
 // on the board too (its "♪" gone) and on the other devices. Only opened
 // counts as it having been news (robot_initiative_learn.go).
 func (s *Server) readNotice(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id := mux.Vars(r)["id"]
 	var body struct {
 		How string `json:"how"`

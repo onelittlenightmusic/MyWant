@@ -68,10 +68,6 @@ func characterSpeaker(c mywant.Character) string {
 
 // getCharacterOffers handles GET /api/v1/characters/{id}/offers.
 func (s *Server) getCharacterOffers(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id := mux.Vars(r)["id"]
 	if _, ok := mywant.GetCharacter(id); !ok {
 		s.JSONError(w, r, http.StatusNotFound, "Character not found", id)

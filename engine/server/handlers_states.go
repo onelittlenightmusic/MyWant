@@ -3,8 +3,9 @@ package server
 import (
 	"net/http"
 
-	"github.com/gorilla/mux"
 	mywant "mywant/engine/core"
+
+	"github.com/gorilla/mux"
 )
 
 // getAllWants returns all runtime Want instances from the globalBuilder.
@@ -237,8 +238,7 @@ func (s *Server) updateWantState(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var updates map[string]any
-	if err := DecodeRequest(r, &updates); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &updates) {
 		return
 	}
 
@@ -273,8 +273,7 @@ func (s *Server) setWantStateKey(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var value any
-	if err := DecodeRequest(r, &value); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &value) {
 		return
 	}
 
@@ -319,8 +318,7 @@ func (s *Server) setGlobalStateKey(w http.ResponseWriter, r *http.Request) {
 	key := mux.Vars(r)["key"]
 
 	var value any
-	if err := DecodeRequest(r, &value); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &value) {
 		return
 	}
 

@@ -7,8 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gorilla/mux"
 	mywant "mywant/engine/core"
+
+	"github.com/gorilla/mux"
 )
 
 // What just happened on the board, shown for a moment: one event, `moment`,
@@ -314,8 +315,7 @@ func (s *Server) postMoments(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Moments []moment `json:"moments"`
 	}
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 	var ok []moment

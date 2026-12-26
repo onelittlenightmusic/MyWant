@@ -29,8 +29,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gorilla/mux"
 	mywant "mywant/engine/core"
+
+	"github.com/gorilla/mux"
 )
 
 // noticeRecord is a notice as it was told, kept to be rated.
@@ -142,10 +143,6 @@ func timingReasonLabels(w *mywant.Want, out mywant.ResultHistoryEntry, tell mywa
 
 // rateNotice handles POST /api/v1/notices/{id}/rate.
 func (s *Server) rateNotice(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id := mux.Vars(r)["id"]
 	var body struct {
 		Rating    string `json:"rating"`
@@ -315,10 +312,6 @@ func sharesTiming(a, b []string) bool {
 // muteNotice handles POST /api/v1/notices/{id}/mute: the want stops notifying
 // at the notice's timings (spec.voice.notify without them). Its murmurs stay.
 func (s *Server) muteNotice(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id := mux.Vars(r)["id"]
 	n, ok := findNotice(id)
 	if !ok || len(n.Timings) == 0 {
@@ -363,10 +356,6 @@ type noticeListItem struct {
 // listNotices handles GET /api/v1/notices: the notices told, newest first,
 // each with its rating now (the last given).
 func (s *Server) listNotices(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	limit := 100
 	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 && v <= 1000 {
 		limit = v

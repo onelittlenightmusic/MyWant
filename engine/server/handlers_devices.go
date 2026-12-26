@@ -171,8 +171,7 @@ func (s *Server) putDeviceSettings(w http.ResponseWriter, r *http.Request) {
 		NoticesOff *[]string `json:"noticesOff"`
 		Browsers   *[]string `json:"browserDevices"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	updates := map[string]any{}

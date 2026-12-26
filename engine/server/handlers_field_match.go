@@ -280,8 +280,7 @@ func (s *Server) applyFieldMatchRecommendation(w http.ResponseWriter, r *http.Re
 		// them too (moments.go).
 		CharacterID string `json:"character_id"`
 	}
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 	// target_id may be empty: the Add Want form applies a recommendation to a

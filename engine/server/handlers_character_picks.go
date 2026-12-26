@@ -29,8 +29,7 @@ func (s *Server) addCharacterPicks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req addPicksRequest
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 	var picks []mywant.Pick

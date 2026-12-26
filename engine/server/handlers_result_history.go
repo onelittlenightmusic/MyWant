@@ -69,8 +69,7 @@ func (s *Server) addResultHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body resultHistoryBody
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	if body.Result == nil {
@@ -93,8 +92,7 @@ func (s *Server) updateResultHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body resultHistoryBody
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	key := mux.Vars(r)["key"]

@@ -423,10 +423,6 @@ func (s *Server) contextNamed(w http.ResponseWriter, r *http.Request, id string,
 
 // listCharacterContexts handles GET /api/v1/characters/{id}/contexts.
 func (s *Server) listCharacterContexts(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id, ok := s.contextCharacter(w, r)
 	if !ok {
 		return
@@ -512,10 +508,6 @@ func (s *Server) useCharacterContext(w http.ResponseWriter, r *http.Request) {
 // getCharacterContext handles GET /api/v1/characters/{id}/contexts/{name}:
 // the latest n entries (default 20), or with q those a turn on q is given.
 func (s *Server) getCharacterContext(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id, ok := s.contextCharacter(w, r)
 	if !ok {
 		return
@@ -573,10 +565,6 @@ func (s *Server) importCharacterContext(w http.ResponseWriter, r *http.Request) 
 // deleteCharacterContext handles DELETE /api/v1/characters/{id}/contexts/{name};
 // the one in use goes back to default.
 func (s *Server) deleteCharacterContext(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id, ok := s.contextCharacter(w, r)
 	if !ok {
 		return

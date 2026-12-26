@@ -329,10 +329,6 @@ func (s *Server) writeMurmurList(w http.ResponseWriter, r *http.Request, items [
 // (RFC3339), ?limit= (100). ?watch=true streams each new one instead (SSE,
 // event murmur).
 func (s *Server) listMurmurs(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	f := murmurFilterOf(r)
 	if r.URL.Query().Get("watch") == "true" {
 		s.watchMurmurs(w, r, f)
@@ -384,10 +380,6 @@ func (s *Server) watchMurmurs(w http.ResponseWriter, r *http.Request, f murmurFi
 
 // getMurmur handles GET /api/v1/murmurs/{id}.
 func (s *Server) getMurmur(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id := mux.Vars(r)["id"]
 	murmursMu.Lock()
 	loadMurmursLocked()
@@ -410,10 +402,6 @@ func (s *Server) getMurmur(w http.ResponseWriter, r *http.Request) {
 // listWantMurmurs handles GET /api/v1/wants/{id}/murmurs?as=speaker|hearer:
 // what the want said, what it heard, or (neither asked) both.
 func (s *Server) listWantMurmurs(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id := mux.Vars(r)["id"]
 	f := murmurFilterOf(r)
 	limit := limitOf(r, 100)
@@ -445,10 +433,6 @@ func (s *Server) listWantMurmurs(w http.ResponseWriter, r *http.Request) {
 // hears it (spec.hear any-outside, at its timings), or with no to, to every
 // want that does. Only Outside may be its speaker: a want says its own.
 func (s *Server) postMurmur(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 256<<10))
 	if err != nil {
 		s.JSONError(w, r, http.StatusBadRequest, "invalid body", err.Error())
@@ -675,10 +659,6 @@ func readingSpecOf(want *mywant.Want, from string) photoTypeSpec {
 // such a thing. The device runs its model on it and sends the answer with
 // the words (a murmur's reading); the values are checked here.
 func (s *Server) readingPrompt(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	want := s.findWantByIDInAll(mux.Vars(r)["id"])
 	if want == nil {
 		s.JSONError(w, r, http.StatusNotFound, "want not found", mux.Vars(r)["id"])

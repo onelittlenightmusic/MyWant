@@ -316,8 +316,7 @@ func (s *Server) postSpeech(w http.ResponseWriter, r *http.Request) {
 		CharacterID string `json:"characterId"`
 		Text        string `json:"text"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	text := strings.TrimSpace(body.Text)

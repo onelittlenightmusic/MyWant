@@ -273,9 +273,6 @@ func routesOf(e ast.Expr, prefix map[string]string) []Route {
 		path = strings.TrimRight(path, "/")
 	}
 	handler := handlerName(call.Args[1])
-	if handler == "handleOptions" {
-		return nil
-	}
 	if len(methods) == 0 {
 		if len(call.Args) == 2 && handler != "" && len(methods) == 0 {
 			methods = []string{"GET"}

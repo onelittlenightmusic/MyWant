@@ -495,8 +495,7 @@ func (s *Server) answerCaptureProposal(w http.ResponseWriter, r *http.Request) {
 		Accept        bool   `json:"accept"`
 		Constellation string `json:"constellation"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	var p captureProposal

@@ -61,8 +61,7 @@ func (s *Server) setCharacterAbout(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		About string `json:"about"`
 	}
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 	about := strings.TrimSpace(req.About)

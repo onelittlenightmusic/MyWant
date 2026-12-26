@@ -4,8 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/gorilla/mux"
 	mywant "mywant/engine/core"
+
+	"github.com/gorilla/mux"
 )
 
 // What a want set down near others could hear of them, and they of it — the
@@ -35,10 +36,6 @@ type hearCandidate struct {
 
 // hearCandidates handles GET /api/v1/wants/{id}/hear-candidates?peers=a,b.
 func (s *Server) hearCandidates(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	self := s.findWantByIDInAll(mux.Vars(r)["id"])
 	if self == nil {
 		s.JSONError(w, r, http.StatusNotFound, "want not found", mux.Vars(r)["id"])

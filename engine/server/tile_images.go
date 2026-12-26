@@ -40,10 +40,6 @@ func tileImagePath(id string) (string, bool) {
 
 // putTileImage handles PUT /api/v1/wants/{id}/tile.png.
 func (s *Server) putTileImage(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	id := mux.Vars(r)["id"]
 	path, ok := tileImagePath(id)
 	if !ok || s.findWantByIDInAll(id) == nil {
@@ -72,10 +68,6 @@ func (s *Server) putTileImage(w http.ResponseWriter, r *http.Request) {
 
 // getTileImage handles GET /api/v1/wants/{id}/tile.png.
 func (s *Server) getTileImage(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		s.handleOptions(w, r)
-		return
-	}
 	path, ok := tileImagePath(mux.Vars(r)["id"])
 	if !ok {
 		http.NotFound(w, r)

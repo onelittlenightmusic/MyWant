@@ -22,9 +22,10 @@ import (
 	"strings"
 	"time"
 
+	mywant "mywant/engine/core"
+
 	"github.com/gorilla/mux"
 	ws "github.com/onelittlenightmusic/want-spec"
-	mywant "mywant/engine/core"
 )
 
 const (
@@ -202,8 +203,7 @@ func (s *Server) addCharacterStoryNote(w http.ResponseWriter, r *http.Request) {
 		Text   string `json:"text"`
 		Device string `json:"device"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	text := strings.TrimSpace(body.Text)

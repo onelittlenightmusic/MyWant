@@ -34,8 +34,7 @@ func (s *Server) getAchievement(w http.ResponseWriter, r *http.Request) {
 // createAchievement adds a new achievement (manual / human-awarded).
 func (s *Server) createAchievement(w http.ResponseWriter, r *http.Request) {
 	var a mywant.Achievement
-	if err := DecodeRequest(r, &a); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &a) {
 		return
 	}
 	if a.AgentName == "" || a.Title == "" {
@@ -53,8 +52,7 @@ func (s *Server) createAchievement(w http.ResponseWriter, r *http.Request) {
 func (s *Server) updateAchievement(w http.ResponseWriter, r *http.Request) {
 	id := mux.Vars(r)["id"]
 	var updated mywant.Achievement
-	if err := DecodeRequest(r, &updated); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &updated) {
 		return
 	}
 	if !mywant.UpdateAchievement(id, updated) {
@@ -119,8 +117,7 @@ func (s *Server) getAchievementRule(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createAchievementRule(w http.ResponseWriter, r *http.Request) {
 	var rule mywant.AchievementRule
-	if err := DecodeRequest(r, &rule); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &rule) {
 		return
 	}
 	if rule.Award.Title == "" {
@@ -134,8 +131,7 @@ func (s *Server) createAchievementRule(w http.ResponseWriter, r *http.Request) {
 func (s *Server) updateAchievementRule(w http.ResponseWriter, r *http.Request) {
 	id := mux.Vars(r)["id"]
 	var updated mywant.AchievementRule
-	if err := DecodeRequest(r, &updated); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &updated) {
 		return
 	}
 	if !mywant.UpdateAchievementRule(id, updated) {

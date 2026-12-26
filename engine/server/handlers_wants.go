@@ -14,8 +14,9 @@ import (
 	"strings"
 	"time"
 
-	want_spec "github.com/onelittlenightmusic/want-spec"
 	mywant "mywant/engine/core"
+
+	want_spec "github.com/onelittlenightmusic/want-spec"
 
 	"github.com/gorilla/mux"
 	"gopkg.in/yaml.v3"
@@ -868,8 +869,7 @@ func (s *Server) getWantGuideVoice(w http.ResponseWriter, r *http.Request) {
 		Guide any    `json:"guide"`
 		Lang  string `json:"lang"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid request body", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 	if s.globalBuilder == nil {
@@ -1282,8 +1282,7 @@ func (s *Server) handleBatchOperation(w http.ResponseWriter, r *http.Request, op
 	var body struct {
 		IDs []string `json:"ids"`
 	}
-	if err := DecodeRequest(r, &body); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request", err.Error())
+	if !s.decodeBody(w, r, &body) {
 		return
 	}
 
@@ -1335,15 +1334,6 @@ func (s *Server) getWantStatus(w http.ResponseWriter, r *http.Request) {
 	s.JSONError(w, r, http.StatusNotFound, "Want not found", "")
 }
 
-func (s *Server) getWantResults(w http.ResponseWriter, r *http.Request) {
-	wantID := mux.Vars(r)["id"]
-	if want, _, found := s.globalBuilder.FindWantByID(wantID); found {
-		s.JSONResponse(w, http.StatusOK, map[string]any{"data": want.GetAllState()})
-		return
-	}
-	s.JSONError(w, r, http.StatusNotFound, "Want not found", "")
-}
-
 // updateWantOrder handles PUT /api/v1/wants/{id}/order
 func (s *Server) updateWantOrder(w http.ResponseWriter, r *http.Request) {
 	wantID := mux.Vars(r)["id"]
@@ -1352,8 +1342,7 @@ func (s *Server) updateWantOrder(w http.ResponseWriter, r *http.Request) {
 		NextWantID     string `json:"nextWantId"`
 	}
 
-	if err := DecodeRequest(r, &req); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+	if !s.decodeBody(w, r, &req) {
 		return
 	}
 

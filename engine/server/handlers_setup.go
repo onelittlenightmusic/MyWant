@@ -8,10 +8,11 @@ import (
 	"os"
 	"path/filepath"
 
+	mywant "mywant/engine/core"
+
 	"github.com/google/uuid"
 	want_spec "github.com/onelittlenightmusic/want-spec"
 	"gopkg.in/yaml.v3"
-	mywant "mywant/engine/core"
 )
 
 func (s *Server) setupRoutes() {
@@ -25,14 +26,11 @@ func (s *Server) setupRoutes() {
 
 	// Wants CRUD
 	wants := api.PathPrefix("/wants").Subrouter()
-	wants.HandleFunc("", s.createWant).Methods("POST")
+	wants.HandleFunc("", s.createWant).Methods("POST", "OPTIONS")
 	wants.HandleFunc("", s.listWants).Methods("GET")
 	wants.HandleFunc("", s.deleteWants).Methods("DELETE")
-	wants.HandleFunc("", s.handleOptions).Methods("OPTIONS")
-	wants.HandleFunc("/hashes", s.listWantHashes).Methods("GET")
-	wants.HandleFunc("/hashes", s.handleOptions).Methods("OPTIONS")
-	wants.HandleFunc("/validate", s.validateWant).Methods("POST")
-	wants.HandleFunc("/validate", s.handleOptions).Methods("OPTIONS")
+	wants.HandleFunc("/hashes", s.listWantHashes).Methods("GET", "OPTIONS")
+	wants.HandleFunc("/validate", s.validateWant).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/export", s.exportWants).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/import", s.importWants).Methods("POST", "OPTIONS")
 	// Static sub-paths must be registered before /{id} to avoid being swallowed as id values
@@ -59,22 +57,18 @@ func (s *Server) setupRoutes() {
 	wants.HandleFunc("/{id}/tile.png", s.getTileImage).Methods("GET", "HEAD", "OPTIONS")
 	wants.HandleFunc("/{id}/tile.png", s.putTileImage).Methods("PUT")
 	// Its answers, read and edited by hand (handlers_result_history.go).
-	wants.HandleFunc("/{id}/results", s.listResultHistory).Methods("GET")
+	wants.HandleFunc("/{id}/results", s.listResultHistory).Methods("GET", "OPTIONS")
 	wants.HandleFunc("/{id}/results", s.addResultHistory).Methods("POST")
-	wants.HandleFunc("/{id}/results", s.handleOptions).Methods("OPTIONS")
-	wants.HandleFunc("/{id}/results/{key}", s.getResultHistory).Methods("GET")
+	wants.HandleFunc("/{id}/results/{key}", s.getResultHistory).Methods("GET", "OPTIONS")
 	wants.HandleFunc("/{id}/results/{key}", s.updateResultHistory).Methods("PUT")
 	wants.HandleFunc("/{id}/results/{key}", s.deleteResultHistory).Methods("DELETE")
-	wants.HandleFunc("/{id}/results/{key}", s.handleOptions).Methods("OPTIONS")
 	wants.HandleFunc("/{id}/notifications", s.getWantNotifications).Methods("GET", "OPTIONS")
 	wants.HandleFunc("/{id}/notifications/read", s.markWantNotificationsRead).Methods("POST", "OPTIONS")
-	wants.HandleFunc("/{id}", s.getWant).Methods("GET")
+	wants.HandleFunc("/{id}", s.getWant).Methods("GET", "OPTIONS")
 	wants.HandleFunc("/{id}", s.updateWant).Methods("PUT")
 	wants.HandleFunc("/{id}", s.patchWant).Methods("PATCH")
 	wants.HandleFunc("/{id}", s.deleteWant).Methods("DELETE")
-	wants.HandleFunc("/{id}", s.handleOptions).Methods("OPTIONS")
 	wants.HandleFunc("/{id}/status", s.getWantStatus).Methods("GET")
-	wants.HandleFunc("/{id}/results", s.getWantResults).Methods("GET")
 	// Stopping the robot mid-thought, and forgetting what it was told. Not
 	// "/{id}/stop", which stops the want itself — these two are about the
 	// conversation inside it (see handlers_chat_control.go).
@@ -91,27 +85,20 @@ func (s *Server) setupRoutes() {
 	wants.HandleFunc("/stop", s.stopWants).Methods("POST")
 	wants.HandleFunc("/start", s.startWants).Methods("POST")
 	wants.HandleFunc("/restart", s.restartWants).Methods("POST")
-	wants.HandleFunc("/{id}/recipe-analysis", s.analyzeWantForRecipe).Methods("GET")
-	wants.HandleFunc("/{id}/recipe-analysis", s.handleOptions).Methods("OPTIONS")
+	wants.HandleFunc("/{id}/recipe-analysis", s.analyzeWantForRecipe).Methods("GET", "OPTIONS")
 	wants.HandleFunc("/{id}/voice", s.getWantVoice).Methods("GET")
 	wants.HandleFunc("/{id}/context", s.getWantContext).Methods("GET")
 	wants.HandleFunc("/{id}/suggestions/{sid}/take", s.takeWantSuggestion).Methods("POST")
 	wants.HandleFunc("/{id}/voice/guide", s.getWantGuideVoice).Methods("POST", "OPTIONS")
-	wants.HandleFunc("/{id}/labels", s.addLabelToWant).Methods("POST")
-	wants.HandleFunc("/{id}/labels/{key}", s.removeLabelFromWant).Methods("DELETE")
-	wants.HandleFunc("/{id}/labels", s.handleOptions).Methods("OPTIONS")
+	wants.HandleFunc("/{id}/labels", s.addLabelToWant).Methods("POST", "OPTIONS")
+	wants.HandleFunc("/{id}/labels/{key}", s.removeLabelFromWant).Methods("DELETE", "OPTIONS")
 	wants.HandleFunc("/{id}/order", s.updateWantOrder).Methods("PUT", "OPTIONS")
-	wants.HandleFunc("/{id}/using", s.addUsingDependency).Methods("POST")
-	wants.HandleFunc("/{id}/using/{key}", s.removeUsingDependency).Methods("DELETE")
-	wants.HandleFunc("/{id}/using", s.handleOptions).Methods("OPTIONS")
-	wants.HandleFunc("/{id}/using/{key}", s.handleOptions).Methods("OPTIONS")
-	wants.HandleFunc("/{id}/relations", s.addRelation).Methods("POST")
+	wants.HandleFunc("/{id}/using", s.addUsingDependency).Methods("POST", "OPTIONS")
+	wants.HandleFunc("/{id}/using/{key}", s.removeUsingDependency).Methods("DELETE", "OPTIONS")
+	wants.HandleFunc("/{id}/relations", s.addRelation).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/{id}/relations", s.removeRelation).Methods("DELETE")
 	wants.HandleFunc("/{id}/relations", s.listWantRelations).Methods("GET")
-	wants.HandleFunc("/{id}/relations", s.handleOptions).Methods("OPTIONS")
-	wants.HandleFunc("/{id}/cluster", s.getWantCluster).Methods("GET")
-	wants.HandleFunc("/{id}/cluster", s.handleOptions).Methods("OPTIONS")
-	wants.HandleFunc("/{id}/labels/{key}", s.handleOptions).Methods("OPTIONS")
+	wants.HandleFunc("/{id}/cluster", s.getWantCluster).Methods("GET", "OPTIONS")
 
 	// Agents CRUD
 	agents := api.PathPrefix("/agents").Subrouter()
@@ -137,8 +124,7 @@ func (s *Server) setupRoutes() {
 	recipes.HandleFunc("/{id}", s.getRecipe).Methods("GET")
 	recipes.HandleFunc("/{id}", s.updateRecipe).Methods("PUT")
 	recipes.HandleFunc("/{id}", s.deleteRecipe).Methods("DELETE")
-	recipes.HandleFunc("/{id}/examples", s.getRecipeExamples).Methods("GET")
-	recipes.HandleFunc("/{id}/examples", s.handleOptions).Methods("OPTIONS")
+	recipes.HandleFunc("/{id}/examples", s.getRecipeExamples).Methods("GET", "OPTIONS")
 
 	// Worlds — named snapshots of the current want set (~/.mywant/worlds/<name>.yaml)
 	worlds := api.PathPrefix("/worlds").Subrouter()
@@ -152,39 +138,30 @@ func (s *Server) setupRoutes() {
 
 	// Want Type endpoints
 	wantTypes := api.PathPrefix("/want-types").Subrouter()
-	wantTypes.HandleFunc("", s.listWantTypes).Methods("GET")
+	wantTypes.HandleFunc("", s.listWantTypes).Methods("GET", "OPTIONS")
 	wantTypes.HandleFunc("", s.registerWantType).Methods("POST")
-	wantTypes.HandleFunc("", s.handleOptions).Methods("OPTIONS")
 	// /reload must be registered before /{name} to avoid being captured as a name value
-	wantTypes.HandleFunc("/reload", s.reloadWantTypes).Methods("POST")
-	wantTypes.HandleFunc("/reload", s.handleOptions).Methods("OPTIONS")
-	wantTypes.HandleFunc("/{name}", s.getWantType).Methods("GET")
+	wantTypes.HandleFunc("/reload", s.reloadWantTypes).Methods("POST", "OPTIONS")
+	wantTypes.HandleFunc("/{name}", s.getWantType).Methods("GET", "OPTIONS")
 	wantTypes.HandleFunc("/{name}", s.updateWantType).Methods("PUT")
 	wantTypes.HandleFunc("/{name}", s.deleteWantType).Methods("DELETE")
-	wantTypes.HandleFunc("/{name}", s.handleOptions).Methods("OPTIONS")
-	wantTypes.HandleFunc("/{name}/examples", s.getWantTypeExamples).Methods("GET")
-	wantTypes.HandleFunc("/{name}/examples", s.handleOptions).Methods("OPTIONS")
+	wantTypes.HandleFunc("/{name}/examples", s.getWantTypeExamples).Methods("GET", "OPTIONS")
 
 	// Custom (addon) endpoints - install packages onto the server's own filesystem
 	customs := api.PathPrefix("/customs").Subrouter()
-	customs.HandleFunc("", s.listCustoms).Methods("GET")
+	customs.HandleFunc("", s.listCustoms).Methods("GET", "OPTIONS")
 	customs.HandleFunc("", s.installCustom).Methods("POST")
-	customs.HandleFunc("", s.handleOptions).Methods("OPTIONS")
-	customs.HandleFunc("/{name}", s.uninstallCustom).Methods("DELETE")
-	customs.HandleFunc("/{name}", s.handleOptions).Methods("OPTIONS")
+	customs.HandleFunc("/{name}", s.uninstallCustom).Methods("DELETE", "OPTIONS")
 
 	// Relations endpoints
 	relations := api.PathPrefix("/relations").Subrouter()
-	relations.HandleFunc("", s.listRelations).Methods("GET")
-	relations.HandleFunc("", s.handleOptions).Methods("OPTIONS")
-	relations.HandleFunc("/{id}", s.deleteRelationByID).Methods("DELETE")
-	relations.HandleFunc("/{id}", s.handleOptions).Methods("OPTIONS")
+	relations.HandleFunc("", s.listRelations).Methods("GET", "OPTIONS")
+	relations.HandleFunc("/{id}", s.deleteRelationByID).Methods("DELETE", "OPTIONS")
 
 	// Labels endpoints
 	labels := api.PathPrefix("/labels").Subrouter()
-	labels.HandleFunc("", s.getLabels).Methods("GET")
+	labels.HandleFunc("", s.getLabels).Methods("GET", "OPTIONS")
 	labels.HandleFunc("", s.addLabel).Methods("POST")
-	labels.HandleFunc("", s.handleOptions).Methods("OPTIONS")
 
 	// Utilities
 	errors := api.PathPrefix("/errors").Subrouter()
@@ -194,16 +171,14 @@ func (s *Server) setupRoutes() {
 	errors.HandleFunc("/{id}", s.deleteErrorHistoryEntry).Methods("DELETE")
 
 	logs := api.PathPrefix("/logs").Subrouter()
-	logs.HandleFunc("", s.getLogs).Methods("GET")
+	logs.HandleFunc("", s.getLogs).Methods("GET", "OPTIONS")
 	logs.HandleFunc("", s.clearLogs).Methods("DELETE")
-	logs.HandleFunc("", s.handleOptions).Methods("OPTIONS")
 
 	notifications := api.PathPrefix("/notifications").Subrouter()
 	notifications.HandleFunc("/unread-counts", s.getUnreadWantCounts).Methods("GET", "OPTIONS")
-	notifications.HandleFunc("", s.recordNotification).Methods("POST")
+	notifications.HandleFunc("", s.recordNotification).Methods("POST", "OPTIONS")
 	notifications.HandleFunc("", s.getNotifications).Methods("GET")
 	notifications.HandleFunc("", s.clearNotifications).Methods("DELETE")
-	notifications.HandleFunc("", s.handleOptions).Methods("OPTIONS")
 
 	// Web Push for per-want alerts (see handlers_push.go).
 	push := api.PathPrefix("/push").Subrouter()
@@ -212,28 +187,22 @@ func (s *Server) setupRoutes() {
 	push.HandleFunc("/unsubscribe", s.pushUnsubscribe).Methods("POST", "OPTIONS")
 
 	robotLogs := api.PathPrefix("/robot/logs").Subrouter()
-	robotLogs.HandleFunc("", s.getRobotLogs).Methods("GET")
+	robotLogs.HandleFunc("", s.getRobotLogs).Methods("GET", "OPTIONS")
 	robotLogs.HandleFunc("", s.clearRobotLogs).Methods("DELETE")
-	robotLogs.HandleFunc("", s.handleOptions).Methods("OPTIONS")
-	robotLogs.HandleFunc("/{id}/replay", s.replayRobotLog).Methods("POST")
-	robotLogs.HandleFunc("/{id}/replay", s.handleOptions).Methods("OPTIONS")
+	robotLogs.HandleFunc("/{id}/replay", s.replayRobotLog).Methods("POST", "OPTIONS")
 
 	llm := api.PathPrefix("/llm").Subrouter()
-	llm.HandleFunc("/query", s.queryLLM).Methods("POST")
-	llm.HandleFunc("/query", s.handleOptions).Methods("OPTIONS")
+	llm.HandleFunc("/query", s.queryLLM).Methods("POST", "OPTIONS")
 
 	// Interactive want creation endpoints
 	interact := api.PathPrefix("/interact").Subrouter()
 	// Session management
-	interact.HandleFunc("", s.interactCreate).Methods("POST")
-	interact.HandleFunc("", s.handleOptions).Methods("OPTIONS")
+	interact.HandleFunc("", s.interactCreate).Methods("POST", "OPTIONS")
 	// Session operations
-	interact.HandleFunc("/{id}", s.interactMessage).Methods("POST")
+	interact.HandleFunc("/{id}", s.interactMessage).Methods("POST", "OPTIONS")
 	interact.HandleFunc("/{id}", s.interactDelete).Methods("DELETE")
-	interact.HandleFunc("/{id}", s.handleOptions).Methods("OPTIONS")
 	// Deployment
-	interact.HandleFunc("/{id}/deploy", s.interactDeploy).Methods("POST")
-	interact.HandleFunc("/{id}/deploy", s.handleOptions).Methods("OPTIONS")
+	interact.HandleFunc("/{id}/deploy", s.interactDeploy).Methods("POST", "OPTIONS")
 
 	// Planner — recipe achieve/isSatisfied → derived wants
 	plannerR := api.PathPrefix("/planner").Subrouter()
@@ -286,17 +255,13 @@ func (s *Server) setupRoutes() {
 
 	// State API CRUD (cross-want state access)
 	states := api.PathPrefix("/states").Subrouter()
-	states.HandleFunc("", s.listStates).Methods("GET")
-	states.HandleFunc("", s.handleOptions).Methods("OPTIONS")
-	states.HandleFunc("/search", s.searchStates).Methods("GET")
-	states.HandleFunc("/search", s.handleOptions).Methods("OPTIONS")
-	states.HandleFunc("/{id}", s.getWantState).Methods("GET")
+	states.HandleFunc("", s.listStates).Methods("GET", "OPTIONS")
+	states.HandleFunc("/search", s.searchStates).Methods("GET", "OPTIONS")
+	states.HandleFunc("/{id}", s.getWantState).Methods("GET", "OPTIONS")
 	states.HandleFunc("/{id}", s.updateWantState).Methods("PUT")
 	states.HandleFunc("/{id}", s.clearWantState).Methods("DELETE")
-	states.HandleFunc("/{id}", s.handleOptions).Methods("OPTIONS")
-	states.HandleFunc("/{id}/{key}", s.setWantStateKey).Methods("PUT")
+	states.HandleFunc("/{id}/{key}", s.setWantStateKey).Methods("PUT", "OPTIONS")
 	states.HandleFunc("/{id}/{key}", s.deleteWantStateKey).Methods("DELETE")
-	states.HandleFunc("/{id}/{key}", s.handleOptions).Methods("OPTIONS")
 
 	// Things API (the values a user has named, per subtype). /memo stays
 	// registered as the pre-rename alias so an older client keeps working.
@@ -388,26 +353,21 @@ func (s *Server) setupRoutes() {
 
 	// Reactions endpoints
 	reactions := api.PathPrefix("/reactions").Subrouter()
-	reactions.HandleFunc("/", s.createReactionQueue).Methods("POST")
+	reactions.HandleFunc("/", s.createReactionQueue).Methods("POST", "OPTIONS")
 	reactions.HandleFunc("/", s.listReactionQueues).Methods("GET")
-	reactions.HandleFunc("/", s.handleOptions).Methods("OPTIONS")
-	reactions.HandleFunc("/{id}", s.getReactionQueue).Methods("GET")
+	reactions.HandleFunc("/{id}", s.getReactionQueue).Methods("GET", "OPTIONS")
 	reactions.HandleFunc("/{id}", s.addReactionToQueue).Methods("PUT")
 	reactions.HandleFunc("/{id}", s.deleteReactionQueue).Methods("DELETE")
-	reactions.HandleFunc("/{id}", s.handleOptions).Methods("OPTIONS")
 
 	// OAuth 2.0 callback — generic Authorization Code redirect endpoint.
 	// Providers set redirect_uri=http://localhost:8080/api/v1/oauth/callback and
 	// state=<want-name>. The handler stores query params as webhook_payload on that want.
-	api.HandleFunc("/oauth/callback", s.receiveOAuthCallback).Methods("GET")
-	api.HandleFunc("/oauth/callback", s.handleOptions).Methods("OPTIONS")
+	api.HandleFunc("/oauth/callback", s.receiveOAuthCallback).Methods("GET", "OPTIONS")
 
 	// Webhooks
 	webhooks := api.PathPrefix("/webhooks").Subrouter()
-	webhooks.HandleFunc("/{id}", s.receiveWebhook).Methods("POST")
-	webhooks.HandleFunc("/{id}", s.handleOptions).Methods("OPTIONS")
-	webhooks.HandleFunc("", s.listWebhookEndpoints).Methods("GET")
-	webhooks.HandleFunc("", s.handleOptions).Methods("OPTIONS")
+	webhooks.HandleFunc("/{id}", s.receiveWebhook).Methods("POST", "OPTIONS")
+	webhooks.HandleFunc("", s.listWebhookEndpoints).Methods("GET", "OPTIONS")
 
 	// Screenshots (replay)
 	api.HandleFunc("/screenshots/{filename}", s.serveReplayScreenshot).Methods("GET")
