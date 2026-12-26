@@ -180,7 +180,7 @@ func runnerDockerArgs(home, image string, port, apiPort int, mounts []string) []
 		"--security-opt", "seccomp=unconfined",
 		"--security-opt", "apparmor=unconfined",
 	}
-	if tz := os.Getenv("TZ"); tz != "" {
+	if tz := hostTimeZone(); tz != "" {
 		args = append(args, "-e", "TZ="+tz)
 	}
 	for _, m := range mounts {
@@ -228,4 +228,22 @@ func init() {
 	runnerStartCmd.Flags().StringArray("expose", nil, "Another directory plugin scripts may read (repeatable)")
 
 	RunnerCmd.AddCommand(runnerServeCmd, runnerStartCmd, runnerStopCmd, runnerStatusCmd)
+}
+
+// hostTimeZone is this machine's time zone for the runner's container, so a
+// script there reads the clock as the person does (Gmail's 「今日／昨日」):
+// TZ when set, else the zone /etc/localtime names — macOS sets no TZ, and
+// the container left without one runs in UTC.
+func hostTimeZone() string {
+	if tz := os.Getenv("TZ"); tz != "" {
+		return tz
+	}
+	link, err := os.Readlink("/etc/localtime")
+	if err != nil {
+		return ""
+	}
+	if i := strings.Index(link, "zoneinfo/"); i >= 0 {
+		return link[i+len("zoneinfo/"):]
+	}
+	return ""
 }
