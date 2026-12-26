@@ -331,6 +331,35 @@ func (n *NotificationStore) UnreadWantMessages() map[string]string {
 	return out
 }
 
+// Has: an alert of this id is kept.
+func (n *NotificationStore) Has(id string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, e := range n.load() {
+		if e.ID == id && e.Kind == "alert" {
+			return true
+		}
+	}
+	return false
+}
+
+// UnreadIDs is the ids of these wants' unread alerts, oldest first.
+func (n *NotificationStore) UnreadIDs(wantIDs []string) []string {
+	of := map[string]bool{}
+	for _, id := range wantIDs {
+		of[id] = true
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	var out []string
+	for _, e := range n.load() {
+		if e.Kind == "alert" && e.TargetType == "want" && !e.Read && of[e.TargetID] {
+			out = append(out, e.ID)
+		}
+	}
+	return out
+}
+
 // ForWant returns the notices targeting one want, most-recent first (limit 0 =
 // all), plus how many of them are unread alerts.
 func (n *NotificationStore) ForWant(id string, limit int) (entries []NotificationEntry, unread int) {

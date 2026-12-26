@@ -125,6 +125,15 @@ func (s *Server) markWantNotificationsRead(w http.ResponseWriter, r *http.Reques
 		s.JSONError(w, r, http.StatusInternalServerError, "failed to mark read", err.Error())
 		return
 	}
+	// When, kept as a device's read is: the alert itself says only how, and
+	// only while it is among the newest (maxNotifications).
+	kept := by
+	if kept == "" {
+		kept = "opened"
+	}
+	for _, read := range ids {
+		noteNoticeRead(read, kept)
+	}
 	noticesRead(id, ids)
 	s.JSONResponse(w, http.StatusOK, map[string]any{"read": len(ids)})
 }

@@ -614,6 +614,9 @@ func (s *Server) setupRoutes() {
 	api.HandleFunc("/answerers", s.listAnswerers).Methods("GET", "OPTIONS")
 	api.HandleFunc("/murmurs", s.listMurmurs).Methods("GET", "OPTIONS")
 	api.HandleFunc("/murmurs", s.postMurmur).Methods("POST")
+	// What became of each murmur, and where it was shown (murmur_measures.go).
+	api.HandleFunc("/murmurs/measures", s.listMurmurMeasures).Methods("GET", "OPTIONS")
+	api.HandleFunc("/notices/shown", s.postNoticesShown).Methods("POST", "OPTIONS")
 	api.HandleFunc("/murmurs/{id}", s.getMurmur).Methods("GET", "OPTIONS")
 	api.HandleFunc("/openapi.yaml", s.getOpenAPI).Methods("GET")
 	api.HandleFunc("/notices/{id}/mute", s.muteNotice).Methods("POST", "OPTIONS")

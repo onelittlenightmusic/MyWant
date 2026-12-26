@@ -75,9 +75,9 @@ func noticeRatingsFile() string { return initiativeHomeFile("notice-ratings.json
 func noticeReadsFile() string   { return initiativeHomeFile("notice-reads.jsonl") }
 
 // noticeRead is a notice read, and how: opened (its notification pressed),
-// dismissed (swept away), rated, list (pressed in the notices tab). A want's
-// notice is read on its alert too (the board's "♪"); a character's has only
-// this.
+// dismissed (swept away), rated, list (pressed in the notices tab), near (its
+// words said near the person on the board). A want's notice is read on its
+// alert too (the board's "♪"); a character's has only this.
 type noticeRead struct {
 	ID string `json:"id"`
 	At string `json:"at"`

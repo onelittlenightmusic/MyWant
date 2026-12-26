@@ -52,7 +52,7 @@ var BackupFiles = []string{
 	"thing-events.yaml",
 	"kata-records.yaml",
 	"translations.json",
-	"notices.jsonl", "notice-ratings.jsonl", "notice-reads.jsonl",
+	"notices.jsonl", "notice-ratings.jsonl", "notice-reads.jsonl", "notice-shown.jsonl",
 	"irregular.jsonl",
 	"push-decisions.jsonl",
 	"payload-ledger.json",
