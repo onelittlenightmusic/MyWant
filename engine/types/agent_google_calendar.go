@@ -207,11 +207,7 @@ func calendarNeedsConsent(want *Want) error {
 		_ = googleAskConsent(want, googleCalendarScope)
 	}
 	// Waited on: asked through the robot, with the page to allow it on.
-	want.AskPerson("Google カレンダーの許可", []Proposal{{
-		ID:      "consent",
-		Ask:     "カレンダーに登録するには Google の許可が要ります。このページで許可してください：" + GetCurrent(want, "auth_url", ""),
-		Choices: []ProposalChoice{{Label: "許可しました", Action: ProposeRestart}, {Label: "あとで"}},
-	}})
+	want.AskPerson("Google カレンダーの許可", []Proposal{GoogleConsentAsk("カレンダーに登録するには Google の許可が要ります。", GetCurrent(want, "auth_url", ""))})
 	return calendarWait(want, "waiting_auth", "Google カレンダーへの許可が要ります（auth_url を開いてください）")
 }
 

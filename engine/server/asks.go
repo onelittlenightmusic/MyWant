@@ -160,6 +160,7 @@ type askView struct {
 	ID       string        `json:"id"`
 	Topic    string        `json:"topic,omitempty"`
 	Want     string        `json:"want"`
+	WantID   string        `json:"want_id,omitempty"`
 	Question string        `json:"question"`
 	Step     int           `json:"step"`  // 1-based; 0: the set as a whole
 	Total    int           `json:"total"` // questions in the set
@@ -173,6 +174,7 @@ type askView struct {
 type askViewPick struct {
 	Label       string `json:"label"`
 	Recommended bool   `json:"recommended,omitempty"`
+	Open        string `json:"open,omitempty"` // a page opened on the screen it is chosen on
 }
 
 type askViewDone struct {
@@ -193,7 +195,7 @@ func recommends(p mywant.Proposal, label string) bool {
 func (a *askSet) view() (askView, string) {
 	// One id a question (a client puts away the one it answered, and the next
 	// of the set is another), the set's id before it.
-	v := askView{ID: fmt.Sprintf("%s.%d", a.ID, a.Step+1), Topic: a.Topic, Want: a.WantName, Total: len(a.Proposals)}
+	v := askView{ID: fmt.Sprintf("%s.%d", a.ID, a.Step+1), Topic: a.Topic, Want: a.WantName, WantID: a.WantID, Total: len(a.Proposals)}
 	anyRec := false
 	for i, p := range a.Proposals {
 		if _, done := a.Chosen[i]; !done && len(p.Recommended) > 0 {
@@ -226,7 +228,7 @@ func (a *askSet) view() (askView, string) {
 	v.Multi = p.Multi
 	v.Picked = a.Picking
 	for _, c := range p.Options() {
-		v.Choices = append(v.Choices, askViewPick{Label: c.Label, Recommended: recommends(p, c.Label)})
+		v.Choices = append(v.Choices, askViewPick{Label: c.Label, Recommended: recommends(p, c.Label), Open: c.Open})
 	}
 	if p.Multi {
 		v.Replies = append(v.Replies, askChooseDone)
@@ -516,9 +518,13 @@ func (s *Server) carryOutAsk(a *askSet) string {
 		return fmt.Sprintf("「%s」が見つかりません。", a.WantName)
 	}
 	var did, failed []string
+	opened := false
 	for i, p := range a.Proposals {
 		for _, label := range a.Chosen[i] {
 			for _, c := range p.Options() {
+				if c.Label == label && c.Open != "" && c.Action == "" {
+					opened = true // done on the page the screen opened
+				}
 				if c.Label != label || c.Action == "" {
 					continue
 				}
@@ -537,6 +543,8 @@ func (s *Server) carryOutAsk(a *askSet) string {
 	switch {
 	case len(failed) > 0:
 		return fmt.Sprintf("「%s」でうまくいかないものがありました：%s", a.WantName, strings.Join(failed, "、"))
+	case len(did) == 0 && opened:
+		return "開いたページで済ませてください。済めば「" + a.WantName + "」が続けます。"
 	case len(did) == 0:
 		return "わかりました。何もしないでおきます。"
 	}

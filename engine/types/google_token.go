@@ -140,6 +140,18 @@ func GoogleAccess(ctx context.Context, want *Want, scope string) (string, error)
 // again (the want's auth_url): Google refused the token for want of it.
 func GoogleAskConsent(want *Want, scope string) error { return googleAskConsent(want, scope) }
 
+// GoogleConsentAsk asks the person to allow Google: a choice that opens the
+// consent screen (url) on the screen it is chosen on, and あとで. Allowed, the
+// screen comes back to the server's callback, which runs the want again — so
+// nothing is said after it ("allowed" pressed by hand asked it again unallowed).
+func GoogleConsentAsk(why, url string) Proposal {
+	return Proposal{
+		ID:      "consent",
+		Ask:     why + "「Google で許可する」で、許可の画面を開きます。",
+		Choices: []ProposalChoice{{Label: "Google で許可する", Open: url}, {Label: "あとで"}},
+	}
+}
+
 // IsGoogleConsent: err is the person having to allow Google first.
 func IsGoogleConsent(err error) bool { return errors.Is(err, errGoogleConsent) }
 

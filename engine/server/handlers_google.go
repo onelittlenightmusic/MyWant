@@ -110,11 +110,7 @@ func (s *Server) wantGoogleToken(w http.ResponseWriter, r *http.Request) {
 	}
 	if types.IsGoogleConsent(err) {
 		url := types.GoogleConsentURL(want, scope)
-		want.AskPerson(purpose+" の許可", []mywant.Proposal{{
-			ID:      "consent",
-			Ask:     purpose + " には Google の許可が要ります。このページで許可してください：" + url,
-			Choices: []mywant.ProposalChoice{{Label: "許可しました", Action: mywant.ProposeRestart}, {Label: "あとで"}},
-		}})
+		want.AskPerson(purpose+" の許可", []mywant.Proposal{types.GoogleConsentAsk(purpose+" には Google の許可が要ります。", url)})
 		s.JSONResponse(w, http.StatusConflict, map[string]any{"consent_url": url})
 		return
 	}

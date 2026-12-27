@@ -6,6 +6,7 @@ import (
 	"time"
 
 	mywant "mywant/engine/core"
+	"mywant/engine/types"
 )
 
 // askTestServer is a test server for the questions: what they do after an
@@ -162,5 +163,27 @@ func TestAskLearnsTheUsualAnswer(t *testing.T) {
 	// Another type's question of the same id learns nothing from these.
 	if _, ok := usualAnswer("other", remind("x")[0]); ok {
 		t.Fatal("learned across types")
+	}
+}
+
+// Google's consent asked: its choice carries the page to open (and the want's
+// id, for the page to tell it), and choosing it does nothing on the server —
+// the consent screen comes back to the callback, which runs the want again.
+func TestAskGoogleConsentOpensThePage(t *testing.T) {
+	s := askTestServer(t)
+	w := inquiryTestWant(t, s, "mailer", nil, nil)
+	url := "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=http%3A%2F%2Flocalhost%3A8080%2Fapi%2Fv1%2Foauth%2Fcallback"
+	p := types.GoogleConsentAsk("Gmail には Google の許可が要ります。", url)
+	if !mywant.ValidProposal(p) || strings.Contains(p.Ask, "https://") {
+		t.Fatalf("ask %+v", p)
+	}
+	s.askPerson(w, "Gmail の許可", []mywant.Proposal{p})
+	v, _ := s.currentAsk().view()
+	if v.WantID != w.Metadata.ID || len(v.Choices) != 2 || v.Choices[0].Open != url || v.Choices[1].Open != "" {
+		t.Fatalf("view %+v", v)
+	}
+	done, ok := s.askReply("Google で許可する")
+	if !ok || pendingAsks() != 0 || !strings.Contains(done, "開いたページ") {
+		t.Fatalf("answer %q %v %d", done, ok, pendingAsks())
 	}
 }

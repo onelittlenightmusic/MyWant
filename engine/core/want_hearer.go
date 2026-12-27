@@ -100,6 +100,10 @@ type ProposalChoice struct {
 	About    string        `json:"about,omitempty"`
 	URLParam string        `json:"url_param,omitempty"`
 	Body     any           `json:"body,omitempty"`
+	// Open is a page the person's screen opens when this is chosen — where
+	// the thing asked is done (Google's consent screen). Nothing more is
+	// done on the server: the page itself comes back (an OAuth callback).
+	Open string `json:"open,omitempty"`
 }
 
 // The answers to a proposal without choices.
