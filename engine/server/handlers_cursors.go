@@ -332,8 +332,9 @@ func snapshotCursors() []cursorResponse {
 // recorded everybody, so characters are on the board from the moment the server
 // is up rather than from the moment somebody opens a browser and republishes.
 //
-// gui_state is the only thing that outlives a restart here: the presence map is
-// memory, and a character nobody is playing publishes nothing to refill it.
+// gui_state has what was kept over the restart (character_spots.go): the
+// presence map is memory, and a character nobody is playing publishes nothing
+// to refill it.
 func seedLastKnownPositions(state map[string]any) {
 	if state == nil {
 		return

@@ -21,8 +21,8 @@ func TestGolfWord(t *testing.T) {
 	now := golfAt("2026-12-26 14:00") // a Saturday
 	rounds := []golfRound{{golfAt("2026-11-21 08:00"), "駅前"}, {golfAt("2026-12-05 16:00"), "駅前"}, {golfAt("2026-11-18 19:00"), "公園"}}
 	slots := []golfRound{
-		{golfAt("2026-12-26 15:00"), "駅前"},  // too soon to get to
-		{golfAt("2026-12-26 21:00"), "駅前"},  // not an hour they go
+		{golfAt("2026-12-26 15:00"), "駅前"}, // too soon to get to
+		{golfAt("2026-12-26 21:00"), "駅前"}, // not an hour they go
 		{golfAt("2026-12-26 16:00"), "公園"}, // not their usual store
 		{golfAt("2026-12-27 16:00"), "駅前"},
 	}

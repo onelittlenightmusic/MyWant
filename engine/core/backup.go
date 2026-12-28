@@ -48,7 +48,7 @@ var BackupFiles = []string{
 	// carries state.yaml, murmurs.json and notifications.yaml, put back as
 	// files and taken into the tables at the next start.
 	"state.db",
-	"characters.yaml",
+	"characters.yaml", "character-spots.json",
 	"thing-events.yaml",
 	"kata-records.yaml",
 	"translations.json",

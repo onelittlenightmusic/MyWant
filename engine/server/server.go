@@ -517,6 +517,7 @@ func (s *Server) Start() error {
 		// Put everybody back where they were left, so the board has its cast
 		// from the moment the server is up rather than from the moment somebody
 		// opens a browser. See seedLastKnownPositions.
+		s.restoreSpots()
 		if gs := s.findWantByIDInAll(guiStateWantID); gs != nil {
 			seedLastKnownPositions(gs.GetAllState())
 		}
@@ -526,6 +527,7 @@ func (s *Server) Start() error {
 		s.reconcileOccupancy()
 		for range time.Tick(20 * time.Second) {
 			s.reconcileOccupancy()
+			s.keepSpots()
 		}
 	}()
 
@@ -655,6 +657,10 @@ func (s *Server) Start() error {
 		s.useWorldThings(world)
 	}
 
+	// Before a board can ask where its character stands: one told nowhere puts
+	// it in the middle, and says so (character_spots.go).
+	s.restoreSpots()
+
 	// Device settings belong to this machine, so they now live in devices.yaml
 	// (device_store.go). Adopt what an install made before that file existed:
 	// the two location fields from their config.yaml duplicates, and the pinned
@@ -723,6 +729,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	if err := story.flush(); err != nil {
 		log.Printf("[SERVER] Warning: story flush: %v\n", err)
 	}
+
+	// And where they stand (character_spots.go).
+	s.keepSpots()
 
 	// 1. Shutdown ChainBuilder (this triggers OnDelete for all wants)
 	if s.globalBuilder != nil {
