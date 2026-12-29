@@ -412,6 +412,7 @@ func (s *Server) setupRoutes() {
 	devices.HandleFunc("/settings", s.putDeviceSettings).Methods("PUT", "OPTIONS")
 	devices.HandleFunc("/{id}", s.getDevice).Methods("GET")
 	devices.HandleFunc("/{id}", s.deleteDevice).Methods("DELETE", "OPTIONS")
+	devices.HandleFunc("/{id}/rename", s.renameDevice).Methods("POST", "OPTIONS")
 
 	characters := api.PathPrefix("/characters").Subrouter()
 	characters.HandleFunc("", s.listCharacters).Methods("GET", "OPTIONS")

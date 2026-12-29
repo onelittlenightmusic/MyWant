@@ -16,6 +16,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"strings"
 	"sync"
@@ -146,20 +147,40 @@ var rowsSeen struct {
 type rowSeen struct {
 	kind, ask, rating string
 	notice, murmur    bool
-	reads, links      int
-	readers           int
+	reads             string // the ways it was read, sorted, joined
+	links, readers    int
+}
+
+// readHows is the ways a row was read: its reads, and an alert's read flag
+// as the way it says (one reading, however many places keep it).
+func readHows(e NotificationEntry) []string {
+	set := map[string]bool{}
+	for k := range e.Reads {
+		set[k] = true
+	}
+	if e.Kind == "alert" && e.Read {
+		how := e.ReadBy
+		if how == "" {
+			how = "opened"
+		}
+		set[how] = true
+	}
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func seenOf(e NotificationEntry) rowSeen {
-	s := rowSeen{kind: e.Kind, notice: e.Notice != nil, murmur: e.Murmur != nil, reads: len(e.Reads), links: len(e.Links), readers: len(e.Readers)}
+	s := rowSeen{kind: e.Kind, notice: e.Notice != nil, murmur: e.Murmur != nil, reads: strings.Join(readHows(e), ","),
+		links: len(e.Links), readers: len(e.Readers)}
 	if e.Ask != nil {
 		s.ask = e.Ask.State
 	}
 	if e.Notice != nil {
 		s.rating = e.Notice.Rating
-	}
-	if e.Read {
-		s.reads++
 	}
 	return s
 }
@@ -177,8 +198,9 @@ func seedRowsSeen() {
 	rowsSeen.Unlock()
 }
 
-// rowChanges is what changed on e since last seen.
-func rowChanges(e NotificationEntry) []string {
+// rowChanges is what changed on e since last seen, and the ways it was
+// newly read.
+func rowChanges(e NotificationEntry) ([]string, []string) {
 	now := seenOf(e)
 	rowsSeen.Lock()
 	if rowsSeen.m == nil {
@@ -188,7 +210,7 @@ func rowChanges(e NotificationEntry) []string {
 	rowsSeen.m[e.ID] = now
 	rowsSeen.Unlock()
 	if !had {
-		return []string{"row.created"}
+		return []string{"row.created"}, nil
 	}
 	var out []string
 	if now.murmur && !was.murmur {
@@ -203,13 +225,25 @@ func rowChanges(e NotificationEntry) []string {
 	if now.rating != was.rating {
 		out = append(out, "row.rated")
 	}
-	if now.reads > was.reads || now.readers > was.readers {
+	var newly []string
+	if now.reads != was.reads {
+		before := map[string]bool{}
+		for _, h := range strings.Split(was.reads, ",") {
+			before[h] = true
+		}
+		for _, h := range strings.Split(now.reads, ",") {
+			if h != "" && !before[h] {
+				newly = append(newly, h)
+			}
+		}
+	}
+	if len(newly) > 0 || now.readers > was.readers {
 		out = append(out, "row.read")
 	}
 	if now.links > was.links {
 		out = append(out, "row.linked")
 	}
-	return out
+	return out, newly
 }
 
 // rowRefs: who is behind a row, and the row as the target.
@@ -252,7 +286,7 @@ func traceRowChange(e NotificationEntry) {
 	if !mywant.TracingOn() {
 		return
 	}
-	changes := rowChanges(e)
+	changes, newly := rowChanges(e)
 	if len(changes) == 0 {
 		return
 	}
@@ -262,18 +296,42 @@ func traceRowChange(e NotificationEntry) {
 	for _, c := range changes {
 		a := append([]attribute.KeyValue(nil), attrs...)
 		who := actor
-		if c == "row.read" && len(e.Readers) > 0 {
-			r := e.Readers[len(e.Readers)-1]
-			who = mywant.Ref{Kind: mywant.ActorPerson, ID: r.Device}
-			a = append(a, attribute.String("read.how", r.How), attribute.String(mywant.AttrCharacter, r.Character))
-		}
-		if c == "row.read" && len(e.Readers) == 0 {
-			keys := make([]string, 0, len(e.Reads))
-			for k := range e.Reads {
-				keys = append(keys, k)
+		if c == "row.read" {
+			how := strings.Join(newly, ",")
+			if len(e.Readers) > 0 {
+				// Who read it: the person on their device, as their character.
+				r := e.Readers[len(e.Readers)-1]
+				if how == "" {
+					how = r.How
+				}
+				who = mywant.Ref{Kind: mywant.ActorPerson, ID: r.Device}
+				if r.Device == "" {
+					who = mywant.Ref{Kind: mywant.ActorCharacter, ID: r.Character}
+				}
+				a = append(a, attribute.String(mywant.AttrCharacter, r.Character), attribute.String("read.device", r.Device))
+				if name := deviceName(r.Device); name != "" {
+					a = append(a, attribute.String("read.device.name", name))
+				}
 			}
-			sort.Strings(keys)
-			a = append(a, attribute.String("read.how", strings.Join(keys, ",")))
+			a = append(a, attribute.String("read.how", how))
+			if ans := e.Labels["answer"]; ans != "" {
+				a = append(a, attribute.String("answer", ans))
+			}
+		}
+		if strings.HasPrefix(c, "row.ask.") && e.Ask != nil {
+			// What was answered: each question's choices, and which were left
+			// to the recommendation (お任せ); what was done, in words.
+			if len(e.Ask.Chosen) > 0 {
+				b, _ := json.Marshal(e.Ask.Chosen)
+				a = append(a, attribute.String("ask.chosen", string(b)))
+			}
+			if len(e.Ask.Left) > 0 {
+				b, _ := json.Marshal(e.Ask.Left)
+				a = append(a, attribute.String("ask.left", string(b)))
+			}
+			if e.Ask.Done != "" {
+				a = append(a, attribute.String(mywant.TextAttrPrefix+"ask.done", e.Ask.Done))
+			}
 		}
 		if c == "row.linked" || c == "row.created" {
 			for _, l := range e.Links {
@@ -305,3 +363,6 @@ func askBorn(w *mywant.Want, heard *mywant.HeardMurmur) (string, []rowLink) {
 	sp.End()
 	return mywant.Traceparent(ctx), links
 }
+
+// deviceName is a device's name on the list (handlers_devices.go), or "".
+var deviceName = func(id string) string { return "" }

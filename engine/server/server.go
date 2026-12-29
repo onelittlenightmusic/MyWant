@@ -610,6 +610,17 @@ func (s *Server) Start() error {
 
 	// What is kept is handed on to the devices from the log, slot by slot
 	// (notice_slots.go)…
+	if n := s.notifications.supersedeOffers(); n > 0 {
+		log.Printf("[notices] %d offers superseded by a newer one of the same origin", n)
+	}
+	deviceName = func(id string) string {
+		for _, d := range s.deviceRoster() {
+			if d.ID == id {
+				return d.Name
+			}
+		}
+		return ""
+	}
 	seedRowsSeen()
 	s.notifications.OnChange(s.noticeChanged)
 	// …and the questions still waiting when it stopped are asked again
@@ -639,6 +650,9 @@ func (s *Server) Start() error {
 		_ = wantContexts.flush()
 	}
 	wantSuggests = newWantSuggester(s, wantContexts)
+	if n := wantSuggests.endOffersAway(); n > 0 {
+		log.Printf("[notices] %d offers ended: their visitor is no longer on the want", n)
+	}
 
 	// The robot acting on events, not only when spoken to (off unless asked).
 	s.startRobotInitiative()

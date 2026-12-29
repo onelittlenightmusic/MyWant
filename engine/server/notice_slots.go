@@ -55,6 +55,17 @@ func isSlotName(id string) bool {
 func speakerSlot(character string) string { return "from:" + character }
 func heardSlot(character string) string   { return "heard:" + character }
 
+// slotCharacter is whose a slot is — its picture on every device: the
+// speaker of from:<character>, the hearer of heard:<character>.
+func slotCharacter(slot string) string {
+	for _, p := range []string{"from:", "heard:"} {
+		if strings.HasPrefix(slot, p) {
+			return strings.TrimPrefix(slot, p)
+		}
+	}
+	return ""
+}
+
 var slotsSent struct {
 	sync.Mutex
 	last map[string]string // slot → what was sent (its JSON), "" for empty
@@ -216,8 +227,13 @@ func composeHeardSlot(slot, character string, off []string) (wantNotice, bool) {
 		heard = heard[:heardLines]
 	}
 	top := heard[0]
-	n := wantNotice{ID: top.ID, Slot: slot, For: character, WantID: top.Notice.WantID, WantType: top.Notice.WantType,
+	// Its picture is the one who heard it (Character): what is told is
+	// theirs, gathered from the wants they are on.
+	n := wantNotice{ID: top.ID, Slot: slot, For: character, Character: character, WantID: top.Notice.WantID, WantType: top.Notice.WantType,
 		Title: firstNonEmptyStr(top.Notice.Want, "MyWant"), Off: off, Labels: top.Labels}
+	if c, ok := mywant.GetCharacter(character); ok {
+		n.Avatar, n.Color = c.Avatar, c.Color
+	}
 	for i, e := range heard {
 		line := e.Message
 		if e.Notice.Want != "" && i > 0 {

@@ -252,6 +252,10 @@ func redactValue(v any) bool {
 	return changed
 }
 
+// machineOnlyEnv: an environment of this machine only — OpenTelemetry's
+// (OTEL_*): its receiver is here.
+func machineOnlyEnv(name string) bool { return strings.HasPrefix(name, "OTEL_") }
+
 // backupConfig is config.yaml with its environments' values taken out: the
 // names kept, so it is plain which are to be set again.
 func backupConfig(home string) ([]byte, error) {
@@ -266,8 +270,15 @@ func backupConfig(home string) ([]byte, error) {
 	if env, ok := doc["environments"].(map[string]any); ok {
 		for k := range env {
 			env[k] = ""
+			// Where this machine sends its traces (an OpenTelemetry receiver
+			// beside it, docs/tracing.md): this machine's alone, not taken
+			// elsewhere — the name either.
+			if machineOnlyEnv(k) {
+				delete(env, k)
+			}
 		}
 	}
+	delete(doc, "otel_endpoint")
 	return yaml.Marshal(doc)
 }
 

@@ -59,6 +59,12 @@ func traceMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		carried := r.Header.Get("traceparent") != ""
+		// A want's tile picture, put by the GUI every few seconds (four
+		// wants, 11 s apart, measured): not a change of what is told.
+		if !carried && strings.HasSuffix(r.URL.Path, "/tile.png") {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if !carried && (r.Method == http.MethodGet || r.Method == http.MethodHead || !tracedRoute(r.URL.Path)) {
 			next.ServeHTTP(w, r)
 			return

@@ -1,6 +1,7 @@
 package mywant
 
 import (
+	"slices"
 	"log"
 	"mywant/engine/safefile"
 	"path/filepath"
@@ -278,4 +279,36 @@ func (m *deviceManager) AdoptHome(home string) {
 	m.settings.BrowserDevices = []string{home}
 	log.Printf("[DeviceStore] Adopted pinned browser %q from gui_state", home)
 	m.save()
+}
+
+// RenameDevice puts device to wherever the settings name device from.
+func (m *deviceManager) RenameDevice(from, to string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	swap := func(ids []string) ([]string, bool) {
+		if !slices.Contains(ids, from) {
+			return ids, false
+		}
+		var out []string
+		for _, d := range ids {
+			if d == from {
+				d = to
+			}
+			if !slices.Contains(out, d) {
+				out = append(out, d)
+			}
+		}
+		return out, true
+	}
+	var a, b bool
+	m.settings.BrowserDevices, a = swap(m.settings.BrowserDevices)
+	m.settings.NoticesOff, b = swap(m.settings.NoticesOff)
+	c := m.settings.ActiveLocationDevice == from
+	if c {
+		m.settings.ActiveLocationDevice = to
+	}
+	if a || b || c {
+		m.save()
+	}
+	return a || b || c
 }

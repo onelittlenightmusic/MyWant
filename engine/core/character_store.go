@@ -1,6 +1,7 @@
 package mywant
 
 import (
+	"slices"
 	"encoding/json"
 	"log"
 	"mywant/engine/safefile"
@@ -963,4 +964,33 @@ type CharacterMind struct {
 
 func SetCharacterDisplay(characterID string, d CharacterDisplay) (*Character, bool) {
 	return GetCharacterManager().SetDisplay(characterID, d)
+}
+
+// RenameDevice puts device to where device from was assigned (a device whose
+// id changed: the Mac app's ios- id to mac-).
+func (m *characterManager) RenameDevice(from, to string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	changed := false
+	for i := range m.store.Characters {
+		ids := m.store.Characters[i].AssignedDeviceIDs
+		if !slices.Contains(ids, from) {
+			continue
+		}
+		var out []string
+		for _, d := range ids {
+			if d == from {
+				d = to
+			}
+			if !slices.Contains(out, d) {
+				out = append(out, d)
+			}
+		}
+		m.store.Characters[i].AssignedDeviceIDs = out
+		changed = true
+	}
+	if changed {
+		m.save()
+	}
+	return changed
 }

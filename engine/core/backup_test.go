@@ -108,3 +108,20 @@ func TestBackupRoundTrip(t *testing.T) {
 		t.Fatal("not a zip taken")
 	}
 }
+
+// Where this machine sends its traces stays on this machine: not in a backup.
+func TestBackupConfigLeavesOutTheTraceReceiver(t *testing.T) {
+	home := t.TempDir()
+	cfg := "otel_endpoint: localhost:4317\nenvironments:\n  OTEL_EXPORTER_OTLP_ENDPOINT: http://localhost:4317\n  OTEL_EXPORTER_OTLP_INSECURE: \"true\"\n  GOOGLE_CLIENT_ID: secret-id\n"
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := backupConfig(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	if strings.Contains(s, "OTEL_") || strings.Contains(s, "otel_endpoint") || strings.Contains(s, "secret-id") || !strings.Contains(s, "GOOGLE_CLIENT_ID") {
+		t.Fatalf("backup config:\n%s", s)
+	}
+}

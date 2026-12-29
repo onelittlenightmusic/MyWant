@@ -113,10 +113,33 @@ func TestAskInTheTraceOfWhatWasHeard(t *testing.T) {
 			t.Fatalf("no %s in the trace: %v", n, names)
 		}
 	}
+	reads, chosen := 0, ""
+	for _, l := range d.Logs {
+		if l.Event == "row.read" && l.Attrs["row.id"] == "m-1" {
+			reads++
+		}
+		if l.Event == "row.ask.done" {
+			chosen, _ = l.Attrs["ask.chosen"].(string)
+		}
+	}
+	if reads != 1 || chosen != `{"0":["傘"]}` {
+		t.Fatalf("reads of m-1 %d, chosen %q", reads, chosen)
+	}
 	for _, l := range d.Logs {
 		if l.Event == "row.read" && l.Attrs[mywant.AttrActorID] == "dev-iphone" {
 			return
 		}
 	}
 	t.Fatalf("the read not said as the device's: %+v", d.Logs)
+}
+
+// An offer answered keeps its reply and who answered, on which device.
+func TestOfferAnswerKept(t *testing.T) {
+	slotTestServer(t)
+	_ = noticeStore().tellOffer(offerRecord("o1", "golf", "goto", "空いてる"))
+	noticeAnsweredBy("o1", "いいえ", rowReader{Character: "me", Device: "mac-1"})
+	e := rowOf("o1")
+	if e.Labels["answer"] != "いいえ" || e.FirstRead() != "answered" || len(e.Readers) != 1 || e.Readers[0].Device != "mac-1" || e.Readers[0].Character != "me" {
+		t.Fatalf("row %+v %+v", e.Labels, e.Readers)
+	}
 }

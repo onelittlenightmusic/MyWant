@@ -151,6 +151,11 @@ func (g *wantSuggester) note(ev ws.StoryEvent) {
 		return
 	}
 	k := suggestKey{p.ID, ev.Character}
+	if ev.Kind == ws.StoryKindWantLeave {
+		// Stepped off: the want's offers to them end, their notifications
+		// with them (offer_rows.go) — after the lock, the log written apart.
+		defer g.endOffersOf(k)
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.now()
@@ -325,8 +330,9 @@ func (g *wantSuggester) notice(sg *suggestion) {
 	}
 	_ = title
 	// Heard by its visitor, standing on it: kept, and handed on from there —
-	// their heard slot (notice_slots.go).
-	noteNotice(noticeRecord{ID: sg.ID, WantID: sg.Want, Want: sg.WantName, WantType: wantType,
+	// their heard slot (notice_slots.go) — in place of the one before it of
+	// the same origin (offer_rows.go).
+	_ = noticeStore().tellOffer(noticeRecord{ID: sg.ID, WantID: sg.Want, Want: sg.WantName, WantType: wantType,
 		Text: sg.Say, Moment: "visitor-offer", Labels: labels, Hearers: []string{sg.Character}})
 }
 
@@ -334,8 +340,13 @@ func (g *wantSuggester) notice(sg *suggestion) {
 // to every page now (notice_read), and kept as read, so a device that was not
 // listening (an iPhone asleep, the browser extension's worker stopped) finds
 // it read when it asks again (GET /notices?ids=).
-func noticeAnswered(id string) {
-	noteNoticeRead(id, "answered")
+func noticeAnswered(id string) { noticeAnsweredBy(id, "", rowReader{}) }
+
+// noticeAnsweredBy is noticeAnswered keeping what was answered and who
+// answered, on which device (offer_rows.go): its trace says so.
+func noticeAnsweredBy(id, answer string, who rowReader) {
+	who.How = "answered"
+	_ = noticeStore().answerRow(id, answer, who)
 	broadcastSSE(noticeReadEvent, map[string]any{"ids": []string{id}})
 }
 
@@ -383,8 +394,21 @@ func (g *wantSuggester) takenLocked(k suggestKey, v *suggestVisit) {
 	}
 }
 
+// endOffersOf ends the offers of k's want to k's character in the log.
+func (g *wantSuggester) endOffersOf(k suggestKey) {
+	if g.noticeFn != nil { // a test's notices are not kept
+		return
+	}
+	noticeStore().endOffers(func(want, character string) bool { return want == k.want && character == k.character })
+}
+
+// endOffersAway ends, on start, the offers to visitors no longer on the want.
+func (g *wantSuggester) endOffersAway() int {
+	return noticeStore().endOffers(func(want, character string) bool { return !g.standing(want, character) })
+}
+
 // decline is "no" pressed: let go at once, as one not taken up.
-func (g *wantSuggester) decline(id, character string) bool {
+func (g *wantSuggester) decline(id, character string, device ...string) bool {
 	if g == nil {
 		return false
 	}
@@ -395,7 +419,7 @@ func (g *wantSuggester) decline(id, character string) bool {
 		return false
 	}
 	log.Printf("[visitor-offer] declined %s → %s %s %s", sg.Want, sg.Character, sg.Capability, sg.ID)
-	noticeAnswered(sg.ID)
+	noticeAnsweredBy(sg.ID, offerReply(1), rowReader{Character: sg.Character, Device: firstOf(device)})
 	k := suggestKey{sg.Want, sg.Character}
 	g.judgeLocked(k, sg)
 	delete(g.byID, id)
@@ -406,7 +430,7 @@ func (g *wantSuggester) decline(id, character string) bool {
 }
 
 // take is a button pressed: whether it was one still open.
-func (g *wantSuggester) take(id, character string) (*suggestion, bool) {
+func (g *wantSuggester) take(id, character string, device ...string) (*suggestion, bool) {
 	if g == nil {
 		return nil, false
 	}
@@ -417,7 +441,7 @@ func (g *wantSuggester) take(id, character string) (*suggestion, bool) {
 		return nil, false
 	}
 	log.Printf("[visitor-offer] taken %s → %s %s %s (late: %v)", sg.Want, sg.Character, sg.Capability, sg.ID, sg.judged)
-	noticeAnswered(sg.ID)
+	noticeAnsweredBy(sg.ID, offerReply(0), rowReader{Character: sg.Character, Device: firstOf(device)})
 	k := suggestKey{sg.Want, sg.Character}
 	delete(g.byID, id)
 	if v := g.visits[k]; v != nil && v.open == sg && !sg.judged {
@@ -862,14 +886,14 @@ func (s *Server) listWantSuggestions(w http.ResponseWriter, r *http.Request) {
 func (s *Server) takeWantSuggestion(w http.ResponseWriter, r *http.Request) {
 	// ?choice= the other reply ("いいえ"): let go.
 	if c := r.URL.Query().Get("choice"); c != "" && len(robotYesNo) > 0 && c != robotYesNo[0] {
-		if !wantSuggests.decline(mux.Vars(r)["sid"], r.URL.Query().Get("character")) {
+		if !wantSuggests.decline(mux.Vars(r)["sid"], r.URL.Query().Get("character"), r.URL.Query().Get("device")) {
 			s.JSONError(w, r, http.StatusNotFound, "No such offer", "it was answered, or is no longer open")
 			return
 		}
 		s.JSONResponse(w, http.StatusOK, map[string]any{"declined": mux.Vars(r)["sid"]})
 		return
 	}
-	sg, ok := wantSuggests.take(mux.Vars(r)["sid"], r.URL.Query().Get("character"))
+	sg, ok := wantSuggests.take(mux.Vars(r)["sid"], r.URL.Query().Get("character"), r.URL.Query().Get("device"))
 	if !ok {
 		s.JSONError(w, r, http.StatusNotFound, "No such offer", "it was taken, or is no longer open")
 		return

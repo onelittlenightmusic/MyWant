@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"log"
+	mywant "mywant/engine/core"
 	"mywant/engine/safefile"
 	"net/http"
 	"os"
@@ -143,6 +144,13 @@ func (s *Server) sendWantPushIn(slot, wantID, title, body, url string) {
 	}
 
 	_, unreadTotal := s.notificationTotals()
+	var pushCharacter struct{ id, avatar, color string }
+	if id := slotCharacter(slot); id != "" {
+		pushCharacter.id = id
+		if c, ok := mywant.GetCharacter(id); ok {
+			pushCharacter.avatar, pushCharacter.color = c.Avatar, c.Color
+		}
+	}
 	payload, _ := json.Marshal(map[string]any{
 		"title":      title,
 		"body":       body,
@@ -150,6 +158,11 @@ func (s *Server) sendWantPushIn(slot, wantID, title, body, url string) {
 		"wantId":     wantID,
 		"slot":       slot,
 		"badgeCount": unreadTotal,
+		// Whose it is, for the worker to draw as its icon (sw.js): the
+		// character's photo is read from /characters/{id}, else its emoji.
+		"character": pushCharacter.id,
+		"avatar":    pushCharacter.avatar,
+		"color":     pushCharacter.color,
 	})
 
 	for _, sub := range subs {

@@ -22,8 +22,11 @@ package mywant
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"fmt"
+	grpccodes "google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"os"
 	"path/filepath"
 	"strings"
@@ -205,14 +208,17 @@ func initTracing(ctx context.Context, dir, endpoint string, set TraceSettings) (
 
 // otlpForwarder reads what was kept after its marks and sends it.
 type otlpForwarder struct {
-	shards   *traceShards
-	res      *sdkresource.Resource
-	set      TraceSettings
-	spans    sdktrace.SpanExporter
-	logExp   sdklog.Exporter
-	logs     *sdklog.LoggerProvider
-	interval time.Duration
-	batch    int
+	shards *traceShards
+	res    *sdkresource.Resource
+	set    TraceSettings
+	spans  sdktrace.SpanExporter
+	logExp sdklog.Exporter
+	logs   *sdklog.LoggerProvider
+	// logsAsSpans: the receiver takes no logs (Jaeger): each is sent as a
+	// span of no length under the span it happened in, so it still shows.
+	logsAsSpans bool
+	interval    time.Duration
+	batch       int
 }
 
 // The mark names, per file.
@@ -405,7 +411,7 @@ func (f *otlpForwarder) sendLogs(ctx context.Context, d *sql.DB) (int, error) {
 	}
 	type kept struct {
 		tid, sid, body, event string
-		at                    int64
+		rowid, at             int64
 		sev                   int
 		attrs                 []attribute.KeyValue
 	}
@@ -424,11 +430,50 @@ func (f *otlpForwarder) sendLogs(ctx context.Context, d *sql.DB) (int, error) {
 		if !f.stateSent(event.String, kv) {
 			continue
 		}
-		list = append(list, kept{tid.String, sid.String, body.String, event.String, at, sev, f.outAttrs(kv)})
+		list = append(list, kept{tid.String, sid.String, body.String, event.String, rowid, at, sev, f.outAttrs(kv)})
 	}
 	rows.Close()
 	if n == 0 {
 		return 0, nil
+	}
+	asSpans := func() error {
+		var stubs tracetest.SpanStubs
+		for _, k := range list {
+			tid := parseTraceID(k.tid)
+			if !tid.IsValid() {
+				continue
+			}
+			h := sha256.Sum256([]byte(fmt.Sprintf("%s:%d", k.tid, k.rowid)))
+			var sid trace.SpanID
+			copy(sid[:], h[:8])
+			name := k.event
+			if name == "" {
+				name = "log"
+			}
+			st := tracetest.SpanStub{
+				Name:                 name,
+				SpanContext:          trace.NewSpanContext(trace.SpanContextConfig{TraceID: tid, SpanID: sid, TraceFlags: trace.FlagsSampled}),
+				StartTime:            time.Unix(0, k.at),
+				EndTime:              time.Unix(0, k.at),
+				Attributes:           append(append([]attribute.KeyValue(nil), k.attrs...), attribute.Bool("mywant.log", true)),
+				Resource:             f.res,
+				InstrumentationScope: instrumentation.Scope{Name: traceScope},
+			}
+			if p := parseSpanID(k.sid); p.IsValid() {
+				st.Parent = trace.NewSpanContext(trace.SpanContextConfig{TraceID: tid, SpanID: p, TraceFlags: trace.FlagsSampled})
+			}
+			stubs = append(stubs, st)
+		}
+		if len(stubs) == 0 {
+			return nil
+		}
+		return f.spans.ExportSpans(ctx, stubs.Snapshots())
+	}
+	if f.logsAsSpans {
+		if err := asSpans(); err != nil {
+			return 0, err
+		}
+		return n, setMark(d, markLogs, last)
 	}
 	logger := f.logs.Logger(traceScope)
 	for _, k := range list {
@@ -446,7 +491,14 @@ func (f *otlpForwarder) sendLogs(ctx context.Context, d *sql.DB) (int, error) {
 		logger.Emit(c, r)
 	}
 	if err := f.logs.ForceFlush(ctx); err != nil {
-		return 0, err
+		if status.Code(err) != grpccodes.Unimplemented && !strings.Contains(err.Error(), "Unimplemented") {
+			return 0, err
+		}
+		InfoLog("[TRACE] the receiver takes no logs: sending them as spans of no length")
+		f.logsAsSpans = true
+		if err := asSpans(); err != nil {
+			return 0, err
+		}
 	}
 	return n, setMark(d, markLogs, last)
 }

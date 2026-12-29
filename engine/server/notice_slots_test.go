@@ -98,7 +98,7 @@ func TestHeardSlotGathersAndIsReadAsOne(t *testing.T) {
 		}
 	}
 	last := mine[len(mine)-1]
-	if len(mine) != 5 || last.For != "me" || len(last.Lines) != heardLines || last.Lines[0] != "未読 3 通" || last.Lines[1] != "天気：雨になる" || last.ID != "h5" {
+	if len(mine) != 5 || last.For != "me" || last.Character != "me" || len(last.Lines) != heardLines || last.Lines[0] != "未読 3 通" || last.Lines[1] != "天気：雨になる" || last.ID != "h5" {
 		t.Fatalf("heard %+v", last)
 	}
 	read := slotEvents(t, func() {

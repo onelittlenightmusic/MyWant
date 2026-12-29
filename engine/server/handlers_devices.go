@@ -209,3 +209,53 @@ func (s *Server) broadcastGUIState(want *mywant.Want) {
 	}
 	go broadcastSSE("gui_state", guiStateResponse{Seq: nextGUIStateSeq(), State: s.guiStateWithConfig(want)})
 }
+
+// POST /api/v1/devices/{id}/rename {"to": new id}: a device whose id changed
+// (the Mac app's ios- id made mac-) keeps what it was: its place in the
+// settings, its characters, its name on the list.
+func (s *Server) renameDevice(w http.ResponseWriter, r *http.Request) {
+	from := mux.Vars(r)["id"]
+	var body struct {
+		To string `json:"to"`
+	}
+	if !s.decodeBody(w, r, &body) {
+		return
+	}
+	if body.To == "" || body.To == from {
+		s.JSONError(w, r, http.StatusBadRequest, `want {"to": a new id}`, "")
+		return
+	}
+	changed := mywant.GetDeviceStore().RenameDevice(from, body.To)
+	changed = mywant.GetCharacterManager().RenameDevice(from, body.To) || changed
+	want := s.findWantByIDInAll(guiStateWantID)
+	if want != nil {
+		var kept []deviceView
+		has := false
+		for _, d := range s.deviceRoster() {
+			if d.ID == body.To {
+				has = true
+			}
+		}
+		for _, d := range s.deviceRoster() {
+			if d.ID == from {
+				changed = true
+				if has {
+					continue // the new id is on the list already
+				}
+				d.ID = body.To
+			}
+			kept = append(kept, deviceView{ID: d.ID, Name: d.Name, LastSeen: d.LastSeen})
+		}
+		if changed {
+			if kept == nil {
+				kept = []deviceView{}
+			}
+			want.StoreState(mywant.DeviceKeyRoster, kept)
+			s.broadcastGUIState(want)
+		}
+	}
+	if changed {
+		go broadcastSSE("character_changed", "")
+	}
+	s.JSONResponse(w, http.StatusOK, map[string]any{"from": from, "to": body.To, "changed": changed})
+}
