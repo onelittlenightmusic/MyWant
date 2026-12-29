@@ -204,9 +204,10 @@ func (s *Server) boardCapabilities() []wantCap {
 				continue
 			}
 			// One only offered to a visitor (a suggest, nothing to read or
-			// run: a want walked to, a card opened) is not the robot's.
+			// run: a want walked to, a card opened), or told by a character
+			// that looks after it (a tell), is not the robot's.
 			doneByCode := capDoes(c)
-			if c.Suggest != nil && !capAnswersAsked(c) && !doneByCode {
+			if (c.Suggest != nil || c.Tell != nil) && !capAnswersAsked(c) && !doneByCode {
 				continue
 			}
 			// One the want does not answer the wants by (its spec.answer)

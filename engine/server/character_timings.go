@@ -17,25 +17,16 @@ package server
 // Every character has the standard timings (want-spec's
 // CharacterStandardTimings: an errand that found other than expected, told;
 // a mood turned uneasy, murmured) unless their spec names one the same.
-//
-// A character as a document — want-spec's Character, apiVersion mywant.io/v1:
-//
-//	GET  /api/v1/characters/{id}?format=yaml   the character, as one
-//	POST /api/v1/characters/apply              one applied (YAML or JSON)
 
 import (
 	"fmt"
-	"io"
 	"log"
-	"net/http"
-	"strings"
 	"sync"
 	"time"
 
 	mywant "mywant/engine/core"
 
 	ws "github.com/onelittlenightmusic/want-spec"
-	"gopkg.in/yaml.v3"
 )
 
 const storyKindCharacterTiming = "character.timing"
@@ -182,109 +173,4 @@ func (s *Server) tellCharacterNotice(c mywant.Character, d ws.TimingDef, text st
 	// Kept, and handed on from there: the character's slot rewritten
 	// (notice_slots.go).
 	noteNotice(rec)
-}
-
-// ── A character as a document ───────────────────────────────────────────────
-
-// characterDocument is a character as want-spec's Character.
-func characterDocument(c mywant.Character) ws.Character {
-	return ws.Character{
-		APIVersion: "mywant.io/v1", Kind: ws.CharacterKind,
-		Metadata: ws.CharacterMetadata{ID: c.ID, Name: c.Name, Labels: c.Labels},
-		Spec:     ws.CharacterSpec{Avatar: c.Avatar, Color: c.Color, Shape: c.Shape, About: c.About, Timings: c.Timings},
-	}
-}
-
-// writeCharacterDocument answers with the character as a YAML document.
-func writeCharacterDocument(w http.ResponseWriter, c mywant.Character) {
-	out, err := yaml.Marshal(characterDocument(c))
-	if err != nil {
-		httpError(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
-	_, _ = w.Write(out)
-}
-
-// applyCharacter handles POST /api/v1/characters/apply: a Character document
-// laid on the character it names (by id, else by name), or made. Its labels
-// are added; its timings replace theirs; what it leaves out is left as it is.
-func (s *Server) applyCharacter(w http.ResponseWriter, r *http.Request) {
-	data, err := io.ReadAll(r.Body)
-	if err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
-		return
-	}
-	var doc ws.Character
-	// YAML reads JSON too.
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid Character document", err.Error())
-		return
-	}
-	if doc.Kind != "" && doc.Kind != ws.CharacterKind {
-		s.JSONError(w, r, http.StatusBadRequest, "Not a Character", "kind is "+doc.Kind)
-		return
-	}
-	if doc.Metadata.ID == "" && doc.Metadata.Name == "" {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid Character document", "metadata.id or metadata.name is required")
-		return
-	}
-	var found *mywant.Character
-	if doc.Metadata.ID != "" {
-		found, _ = mywant.GetCharacter(doc.Metadata.ID)
-	}
-	if found == nil && doc.Metadata.Name != "" {
-		for _, c := range mywant.ListCharacters() {
-			if c.Name == doc.Metadata.Name {
-				c := c
-				found = &c
-				break
-			}
-		}
-	}
-	var id string
-	if found == nil {
-		made := mywant.AddCharacter(mywant.Character{Name: doc.Metadata.Name, Avatar: doc.Spec.Avatar, Color: doc.Spec.Color, Shape: doc.Spec.Shape})
-		id = made.ID
-		s.ensureCharacterChatWant(id)
-	} else {
-		id = found.ID
-		next := *found
-		if doc.Metadata.Name != "" {
-			next.Name = doc.Metadata.Name
-		}
-		if doc.Spec.Avatar != "" {
-			next.Avatar = doc.Spec.Avatar
-		}
-		if doc.Spec.Color != "" {
-			next.Color = doc.Spec.Color
-		}
-		if doc.Spec.Shape != "" {
-			next.Shape = doc.Spec.Shape
-		}
-		mywant.UpdateCharacter(id, next)
-	}
-	if about := strings.TrimSpace(doc.Spec.About); about != "" {
-		mywant.SetCharacterAbout(id, about)
-	}
-	robotBefore := false
-	if c, ok := mywant.GetCharacter(id); ok {
-		robotBefore = mywant.IsRobotCharacter(*c)
-	}
-	for k, v := range doc.Metadata.Labels {
-		mywant.SetCharacterLabel(id, k, v)
-	}
-	if doc.Spec.Timings != nil {
-		mywant.SetCharacterTimings(id, doc.Spec.Timings)
-	}
-	c, _ := mywant.GetCharacter(id)
-	if id != robotCharacterID && mywant.IsRobotCharacter(*c) != robotBefore {
-		s.ensureCharacterChatWant(id) // a robot now, or a person again
-	}
-	go broadcastSSE("character_changed", id)
-	if strings.Contains(r.URL.Query().Get("format"), "yaml") || strings.Contains(r.Header.Get("Accept"), "yaml") {
-		writeCharacterDocument(w, *c)
-		return
-	}
-	s.JSONResponse(w, http.StatusOK, c)
 }

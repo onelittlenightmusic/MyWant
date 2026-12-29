@@ -22,9 +22,9 @@ func (s *Server) listCharacters(w http.ResponseWriter, r *http.Request) {
 		characters = []mywant.Character{}
 	}
 	if specForm(r) {
-		docs := make([]ws.Character, 0, len(characters))
+		docs := make([]mywant.CharacterDocument, 0, len(characters))
 		for _, c := range characters {
-			docs = append(docs, characterDocument(c))
+			docs = append(docs, c.Document())
 		}
 		s.writeDocument(w, r, http.StatusOK, specList(ws.CharacterKind, docs))
 		return
@@ -44,53 +44,12 @@ func (s *Server) getCharacter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// ?form=spec (?format=yaml): as want-spec's Character document
-	// (character_timings.go).
+	// (character_documents.go).
 	if specForm(r) {
-		s.writeDocument(w, r, http.StatusOK, characterDocument(*c))
+		s.writeDocument(w, r, http.StatusOK, c.Document())
 		return
 	}
 	s.JSONResponse(w, http.StatusOK, typed(ws.CharacterKind, c))
-}
-
-// createCharacter adds a new character.
-func (s *Server) createCharacter(w http.ResponseWriter, r *http.Request) {
-	var c mywant.Character
-	if !s.decodeBody(w, r, &c) {
-		return
-	}
-	if c.Name == "" {
-		s.JSONError(w, r, http.StatusBadRequest, "name is required", "")
-		return
-	}
-	if c.Mind != nil && c.Mind.Agent != "" && !s.isMindAgent(c.Mind.Agent) {
-		s.JSONError(w, r, http.StatusBadRequest, "not a mind", c.Mind.Agent+" is no capability labelled mind (mywant capabilities list)")
-		return
-	}
-	created := mywant.AddCharacter(c)
-	// A character arrives with a mouth. Made here rather than left for the next
-	// restart so somebody can be talked to the moment they exist.
-	s.ensureCharacterChatWant(created.ID)
-	// And legs to walk with — see character_motion_wants.go.
-	s.ensureCharacterMotionWant(created.ID)
-	go broadcastSSE("character_changed", created.ID)
-	s.JSONResponse(w, http.StatusCreated, created)
-}
-
-// updateCharacter replaces a character's editable fields (name, avatar, color).
-// AssignedDeviceIDs are preserved server-side and not overwritten by this endpoint.
-func (s *Server) updateCharacter(w http.ResponseWriter, r *http.Request) {
-	id := mux.Vars(r)["id"]
-	var updated mywant.Character
-	if !s.decodeBody(w, r, &updated) {
-		return
-	}
-	if !mywant.UpdateCharacter(id, updated) {
-		s.JSONError(w, r, http.StatusNotFound, "Character not found", id)
-		return
-	}
-	c, _ := mywant.GetCharacter(id)
-	go broadcastSSE("character_changed", id)
-	s.JSONResponse(w, http.StatusOK, c)
 }
 
 // deleteCharacter removes a character. Assigned devices become unassigned automatically
@@ -654,14 +613,9 @@ func (s *Server) removeCharacterLabel(w http.ResponseWriter, r *http.Request) {
 
 // As a want is a resource (handlers_wants.go), so is a character: besides
 // list, create, read, replace and delete one above, several deleted at once,
-// and the lot written out as YAML and read back in:
+// and the lot written out and read back in (character_documents.go):
 //
 //	DELETE /api/v1/characters?ids=a,b
-//	POST   /api/v1/characters/export[?ids=a,b]  YAML, as characters.yaml keeps them
-//	POST   /api/v1/characters/import            YAML: one of an id already here is
-//	                                            updated (who they are, how they like
-//	                                            the app, their labels and picture);
-//	                                            any other is added, under its id
 
 // DELETE /api/v1/characters?ids=a,b
 func (s *Server) deleteCharacters(w http.ResponseWriter, r *http.Request) {
@@ -681,56 +635,6 @@ func (s *Server) deleteCharacters(w http.ResponseWriter, r *http.Request) {
 		go broadcastSSE("character_changed", id)
 	}
 	s.JSONResponse(w, http.StatusOK, map[string]any{"deleted": deleted, "missing": missing})
-}
-
-// POST /api/v1/characters/export[?ids=a,b]
-func (s *Server) exportCharacters(w http.ResponseWriter, r *http.Request) {
-	only := map[string]bool{}
-	for _, id := range splitList(r.URL.Query().Get("ids")) {
-		only[id] = true
-	}
-	out := []mywant.Character{}
-	for _, c := range mywant.GetCharacterManager().List() {
-		if len(only) == 0 || only[c.ID] {
-			out = append(out, c)
-		}
-	}
-	writeYAML(w, out)
-}
-
-// POST /api/v1/characters/import
-func (s *Server) importCharacters(w http.ResponseWriter, r *http.Request) {
-	var in []mywant.Character
-	if err := readYAML(r, &in); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "invalid YAML", err.Error())
-		return
-	}
-	m := mywant.GetCharacterManager()
-	var ids []string
-	for _, c := range in {
-		if c.ID != "" {
-			if _, ok := m.Get(c.ID); ok {
-				m.Update(c.ID, c)
-				m.SetDisplay(c.ID, c.Display)
-				for k, v := range c.Labels {
-					m.SetLabel(c.ID, k, v)
-				}
-				if c.AvatarImage != "" {
-					m.SetAvatarImage(c.ID, c.AvatarImage)
-				}
-				if c.Timings != nil {
-					m.SetTimings(c.ID, c.Timings)
-				}
-				ids = append(ids, c.ID)
-				go broadcastSSE("character_changed", c.ID)
-				continue
-			}
-		}
-		added := m.Add(c)
-		ids = append(ids, added.ID)
-		go broadcastSSE("character_changed", added.ID)
-	}
-	s.JSONResponse(w, http.StatusOK, map[string]any{"imported": ids})
 }
 
 // isMindAgent: a capability that says it can be a character's mind (its
@@ -789,12 +693,21 @@ func (s *Server) setCharacterMind(w http.ResponseWriter, r *http.Request) {
 	// The robot's want is its mouth and stays, as does the mouth of one that
 	// acts as a robot (a robot want, which no mind is attached to); a chat's
 	// is made again with the new mind's requirement.
-	if id != robotCharacterID && s.chatWantTypeOf(id) == characterChatWantType {
-		if mouth := s.findWantByIDOrName(characterChatWantName(id)); mouth != nil {
-			go s.swapCharacterChatWant(id, mouth)
-		}
+	if id != robotCharacterID {
+		s.remakeCharacterMouth(id)
 	}
 	s.JSONResponse(w, http.StatusOK, c)
+}
+
+// remakeCharacterMouth makes a character's chat again, with their mind's
+// requirement as it is now.
+func (s *Server) remakeCharacterMouth(id string) {
+	if s.chatWantTypeOf(id) != characterChatWantType {
+		return
+	}
+	if mouth := s.findWantByIDOrName(characterChatWantName(id)); mouth != nil {
+		go s.swapCharacterChatWant(id, mouth)
+	}
 }
 
 // robotBodyMind names, as a mind, the way a character acting as a robot is

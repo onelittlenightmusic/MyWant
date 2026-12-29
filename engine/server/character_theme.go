@@ -5,13 +5,14 @@ package server
 // on the board, walks up to them and says it. Nothing worth telling: it stays
 // where it is.
 //
-// In charge of what: the character's label theme (golf: character_theme_golf.go).
-// Worth telling is the theme's rule — no model — from the wants' state and
-// their kept answers as they stand; no want is run for it.
+// In charge of what: its document's spec.watch — its triggers, each
+// a capability, on or off. Worth telling is those capabilities' to say (a want type's
+// tell, character_watch.go) — no model — from the wants' state and their kept
+// answers as they stand; no want is run for it.
 //
 // Looked at every themeTick, for every person who has stood on the board, the
 // app open or not: it goes to where they stand. The same thing is told once
-// (its key), themePerDay things a day at most, not at night (themeAwake). It
+// (its key), so many things a day at most, between its hours only. It
 // goes round the tiles, not over them: a tile stepped on answers (a button is
 // pressed).
 //
@@ -24,7 +25,7 @@ package server
 // theme-trial: "true" — days are drawn, half of them quiet: what would have
 // been told is kept as held, not told, so that the days can be compared.
 //
-//	GET  /api/v1/characters/{id}/theme[?for=<person>] → {theme, for, tell?, hold?}
+//	GET  /api/v1/characters/{id}/theme[?for=<person>] → {theme, for, triggers, tell?, hold?}
 //	GET  /api/v1/visits?for=<person>                  → {visits: [themeVisit]}
 //	POST /api/v1/visits/{id} {"how": "shown" | "yes" | "later"}
 //
@@ -45,14 +46,14 @@ import (
 	mywant "mywant/engine/core"
 
 	"github.com/gorilla/mux"
+	ws "github.com/onelittlenightmusic/want-spec"
 )
 
 const (
 	labelTheme      = "theme"
 	labelThemeTrial = "theme-trial"
 
-	themeTick   = 30 * time.Second
-	themePerDay = 3
+	themeTick = 30 * time.Second
 	// themeShownStay: shown and not answered, it goes back after this.
 	themeShownStay = time.Minute
 	// themeUnseenAfter: come to somebody taken to be at the board and shown on
@@ -60,8 +61,6 @@ const (
 	themeUnseenAfter = time.Minute
 	// themeHere: somebody who did something this lately is at the board.
 	themeHere = 2 * time.Minute
-	// Told between these hours only.
-	themeFrom, themeTo = 7, 22
 	// themeFar: further than this, it starts from themeNearStart cells off.
 	themeFar       = 40
 	themeNearStart = 8
@@ -104,14 +103,6 @@ type themeVisit struct {
 
 const themeVisitEvent = "theme_visit"
 
-// characterThemes is each theme's rule: what is worth telling person now.
-var characterThemes = map[string]func(s *Server, person string, now time.Time) (themeWord, bool){
-	"golf": golfTheme,
-}
-
-// themeHomes is the want type each theme's character stands beside.
-var themeHomes = map[string]string{"golf": golfSlotsType}
-
 // themeTold is one thing told — or held, on a quiet day of the trial.
 type themeTold struct {
 	At        string `json:"at"`
@@ -135,7 +126,7 @@ const (
 )
 
 // themeHold is why w is not told to person now, "" when it is.
-func themeHold(kept []themeTold, character, person string, w themeWord, trial bool, now time.Time) string {
+func themeHold(kept []themeTold, character, person string, w themeWord, trial bool, most int, now time.Time) string {
 	today := now.Format(time.DateOnly)
 	n := 0
 	for _, k := range kept {
@@ -149,7 +140,7 @@ func themeHold(kept []themeTold, character, person string, w themeWord, trial bo
 			n++
 		}
 	}
-	if n >= themePerDay {
+	if n >= most {
 		return themeHoldDay
 	}
 	if trial && themeQuietDay(character, today) {
@@ -171,7 +162,7 @@ func themeQuietDay(character, day string) bool {
 func themeListener(id string) bool {
 	c, ok := mywant.GetCharacter(id)
 	return ok && id != robotCharacterID && !mywant.IsRobotCharacter(*c) &&
-		characterSpeaker(*c) == "" && c.Labels[labelTheme] == ""
+		characterSpeaker(*c) == "" && c.Watch == nil && c.Labels[labelTheme] == ""
 }
 
 // themes is who is on their way, and who has come.
@@ -222,7 +213,10 @@ func themeHereNow(person string) {
 	themes.here[person] = time.Now()
 }
 
-func themeAwake(now time.Time) bool { return now.Hour() >= themeFrom && now.Hour() < themeTo }
+func themeAwake(w mywant.CharacterWatch, now time.Time) bool {
+	from, to := w.Between()
+	return now.Hour() >= from && now.Hour() < to
+}
 
 // watchThemes looks, every themeTick, for what is worth telling.
 func (s *Server) watchThemes() {
@@ -243,8 +237,7 @@ func (s *Server) themesStep(now time.Time) {
 		return
 	}
 	for _, c := range mywant.ListCharacters() {
-		rule := characterThemes[c.Labels[labelTheme]]
-		if rule == nil {
+		if c.Watch == nil {
 			continue
 		}
 		lockThemes()
@@ -274,28 +267,28 @@ func (s *Server) themesStep(now time.Time) {
 		if id != "" || away {
 			continue
 		}
-		s.themeSettle(c.ID, c.Labels[labelTheme])
-		if !themeAwake(now) || s.asleep() {
+		s.themeSettle(c.ID, c.Watch.Beside)
+		if !themeAwake(*c.Watch, now) || s.asleep() {
 			continue
 		}
 		for _, p := range mywant.ListCharacters() {
 			if p.ID == c.ID || !themeListener(p.ID) {
 				continue
 			}
-			if w, ok := rule(s, p.ID, now); ok && s.themeTell(c, p.ID, w, now) {
+			if w, ok := s.watchWordFor(*c.Watch, p.ID, now); ok && s.themeTell(c, p.ID, w, now) {
 				break
 			}
 		}
 	}
 }
 
-// themeSettle puts one that has never stood anywhere beside its theme's want.
-func (s *Server) themeSettle(c, theme string) {
+// themeSettle puts one that has never stood anywhere beside a want of a type.
+func (s *Server) themeSettle(c, beside string) {
 	if _, _, ok := s.characterCell(c); ok {
 		return
 	}
 	for _, w := range s.globalBuilder.GetWants() {
-		if w.Metadata.Type != themeHomes[theme] {
+		if w.Metadata.Type != beside {
 			continue
 		}
 		if x, y, ok := wantCell(w); ok {
@@ -310,7 +303,7 @@ func (s *Server) themeSettle(c, theme string) {
 // themeTell has c go and tell person w, unless it is held: whether it set off.
 func (s *Server) themeTell(c mywant.Character, person string, w themeWord, now time.Time) bool {
 	rec := themeTold{At: now.Format(time.RFC3339), Character: c.ID, Person: person, Kind: w.Kind, Key: w.Key}
-	switch themeHold(themeKept(), c.ID, person, w, c.Labels[labelThemeTrial] == "true", now) {
+	switch themeHold(themeKept(), c.ID, person, w, c.Labels[labelThemeTrial] == "true", c.Watch.Most(), now) {
 	case "":
 	case themeHoldTrial:
 		rec.Held = true
@@ -650,20 +643,29 @@ func (s *Server) getCharacterTheme(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	theme := c.Labels[labelTheme]
-	rule := characterThemes[theme]
-	if rule == nil {
-		s.JSONError(w, r, http.StatusNotFound, "In charge of no theme", theme)
+	if c.Watch == nil {
+		s.JSONError(w, r, http.StatusNotFound, "Looks after nothing (its spec.watch)", c.Name)
 		return
 	}
 	person := strings.TrimSpace(r.URL.Query().Get("for"))
 	if person == "" {
 		person = newestCursorCharacter()
 	}
-	out := map[string]any{"theme": theme, "for": person}
 	now := time.Now()
-	if word, ok := rule(s, person, now); ok {
+	triggers := []map[string]any{}
+	for _, a := range c.Watch.Triggers {
+		trigger := map[string]any{"wantType": a.WantType, "capability": a.Capability, "enabled": a.On()}
+		if _, ok := s.tellOf(a.WantType, a.Capability); !ok {
+			trigger["missing"] = true // no such type or capability here, or its tell is not right
+		} else if one, ok := s.watchWordFor(mywant.CharacterWatch{Triggers: []ws.CharacterTrigger{{WantType: a.WantType, Capability: a.Capability}}}, person, now); ok {
+			trigger["tell"] = one.Text
+		}
+		triggers = append(triggers, trigger)
+	}
+	out := map[string]any{"theme": theme, "for": person, "triggers": triggers}
+	if word, ok := s.watchWordFor(*c.Watch, person, now); ok {
 		out["tell"] = word
-		if hold := themeHold(themeKept(), c.ID, person, word, c.Labels[labelThemeTrial] == "true", now); hold != "" {
+		if hold := themeHold(themeKept(), c.ID, person, word, c.Labels[labelThemeTrial] == "true", c.Watch.Most(), now); hold != "" {
 			out["hold"] = hold
 		}
 	}

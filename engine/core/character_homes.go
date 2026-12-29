@@ -6,8 +6,8 @@ import "time"
 // that want first answered — what its home is learned from
 // (engine/server/character_home.go).
 //
-// Kept in characters.yaml under `homes`, beside the characters rather than in
-// them, and not in the wants: a want's fields are what reconcile reads, and a
+// Kept in characters.yaml under each one's status, which no character API
+// says, and not in the wants: a want's fields are what reconcile reads, and a
 // tally kept there would set it going. One entry per want, written when the
 // want first answers, so the file is written once per ask, not per answer;
 // still there after the want is deleted, gone with the character.

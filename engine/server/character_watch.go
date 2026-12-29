@@ -1,0 +1,337 @@
+package server
+
+// character_watch.go — what a character looks after (want-spec's
+// CharacterWatch, its document's spec.watch), asked: whether a capability of
+// a want type has something worth telling now. What is worth telling, in what
+// words, is the type's own (the capability's tell, in its YAML), read from
+// the wants on the board as they stand and the answers they have kept;
+// nothing here knows of any theme.
+//
+//	GET /api/v1/tells → {tells: [{want, capability, description, say}]},
+//	                    what a trigger can name, of every want type
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	mywant "mywant/engine/core"
+
+	ws "github.com/onelittlenightmusic/want-spec"
+)
+
+// watchSayWhen: what was seen longer ago than this is told with when it was.
+const watchSayWhen = time.Hour
+
+// watchRead is a want as a watch reads it.
+type watchRead struct {
+	ID      string
+	Field   func(string) any
+	Answers []mywant.ResultHistoryEntry
+}
+
+// watchReads finds the want of a type to read for a person: theirs, else
+// nobody's.
+func (s *Server) watchReads(person string) func(string) (watchRead, bool) {
+	return func(wantType string) (watchRead, bool) {
+		var got *mywant.Want
+		if s.globalBuilder == nil {
+			return watchRead{}, false
+		}
+		for _, w := range s.globalBuilder.GetWants() {
+			labels := w.GetLabels()
+			owner := labels[wantLabelOwnerCharacter]
+			if w.Metadata.Type != wantType || labels[robotArchived] == "true" || (owner != "" && owner != person) {
+				continue
+			}
+			if got == nil || owner != "" {
+				got = w
+			}
+		}
+		if got == nil {
+			return watchRead{}, false
+		}
+		return watchRead{ID: got.Metadata.ID, Answers: got.ResultHistoryEntries(),
+			Field: func(f string) any { v, _ := got.GetCurrent(f); return v }}, true
+	}
+}
+
+// tellOf is the tell of a want type's capability.
+func (s *Server) tellOf(wantType, capability string) (mywant.CapabilityTell, bool) {
+	if s.wantTypeLoader == nil {
+		return mywant.CapabilityTell{}, false
+	}
+	def := s.wantTypeLoader.GetDefinition(wantType)
+	if def == nil {
+		return mywant.CapabilityTell{}, false
+	}
+	for _, c := range def.Capabilities {
+		if c.Name == capability && c.Tell != nil {
+			return *c.Tell, c.Tell.Check() == nil
+		}
+	}
+	return mywant.CapabilityTell{}, false
+}
+
+// listTells handles GET /api/v1/tells.
+func (s *Server) listTells(w http.ResponseWriter, r *http.Request) {
+	type tell struct {
+		WantType    string `json:"wantType"`
+		Capability  string `json:"capability"`
+		Description string `json:"description"`
+		Say         string `json:"say"`
+	}
+	out := []tell{}
+	if s.wantTypeLoader != nil {
+		for _, def := range s.wantTypeLoader.GetAll() {
+			for _, c := range def.Capabilities {
+				if c.Tell != nil {
+					out = append(out, tell{def.Metadata.Name, c.Name, c.Description, c.Tell.Say})
+				}
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].WantType+capSep+out[i].Capability < out[j].WantType+capSep+out[j].Capability
+	})
+	s.JSONResponse(w, http.StatusOK, map[string]any{"tells": out})
+}
+
+// watchWordFor is what a watch has to tell person now.
+func (s *Server) watchWordFor(w mywant.CharacterWatch, person string, now time.Time) (themeWord, bool) {
+	return watchWord(w, s.tellOf, s.watchReads(person), now)
+}
+
+// watchWord is the first of a watch's triggers that is worth telling now.
+func watchWord(w mywant.CharacterWatch, tellOf func(wantType, capability string) (mywant.CapabilityTell, bool), read func(string) (watchRead, bool), now time.Time) (themeWord, bool) {
+	for _, a := range w.Triggers {
+		if !a.On() {
+			continue
+		}
+		if t, ok := tellOf(a.WantType, a.Capability); ok {
+			if word, ok := watchTell(a.WantType, a.Capability, t, read, now); ok {
+				return word, true
+			}
+		}
+	}
+	return themeWord{}, false
+}
+
+func watchTell(wantType, capability string, t mywant.CapabilityTell, read func(string) (watchRead, bool), now time.Time) (themeWord, bool) {
+	r, ok := read(wantType)
+	if !ok || (t.Unless != nil && watchStands(*t.Unless, read, now)) {
+		return themeWord{}, false
+	}
+	of, seen := []func(string) any{r.Field}, watchTime(r.Field, t.CheckedAt)
+	if t.Each {
+		of, seen = watchItems(r.Answers)
+	}
+	if t.Fresh != "" && now.Sub(seen) > watchSpan(t.Fresh) {
+		return themeWord{}, false
+	}
+	like := func(func(string) any, time.Time) bool { return true }
+	if t.Like != nil {
+		like = watchHabit(*t.Like, read, now)
+	}
+	var best func(string) any
+	var at time.Time
+	for _, f := range of {
+		when := watchTime(f, t.At)
+		off := when.Sub(now)
+		if off <= 0 || off < watchSpan(t.From) || (t.Within != "" && off > watchSpan(t.Within)) ||
+			(t.If != "" && !truthy(f(t.If))) || !like(f, when) {
+			continue
+		}
+		if best == nil || when.Before(at) {
+			best, at = f, when
+		}
+	}
+	if best == nil {
+		return themeWord{}, false
+	}
+	say := func(words string) string {
+		return watchFill(words, func(f string) any {
+			switch f {
+			case "when":
+				return watchWhen(at, now)
+			case "day":
+				return at.Format(time.DateOnly)
+			case "at":
+				return at.Format(time.RFC3339)
+			case "asof":
+				return watchAsOf(seen, now)
+			}
+			return best(f)
+		})
+	}
+	once, later := t.Once, t.Later
+	if once == "" {
+		once = "{at}"
+	}
+	if later == "" {
+		later = "あとで"
+	}
+	word := themeWord{Kind: capability, Key: capability + " " + say(once), Text: say(t.Say), Next: say(t.Next),
+		Yes: t.Open, Later: later, WantID: r.ID, Until: at.Add(-watchSpan(t.From))}
+	if word.Next == "" {
+		word.Next = word.Text
+	}
+	return word, true
+}
+
+// watchStands says whether what u speaks of stands already, or is not known.
+func watchStands(u ws.TellUnless, read func(string) (watchRead, bool), now time.Time) bool {
+	r, ok := read(u.WantType)
+	if !ok {
+		return u.Known != ""
+	}
+	if u.Known != "" && now.Sub(watchTime(r.Field, u.CheckedAt)) > watchSpan(u.Known) {
+		return true
+	}
+	if u.If == "" && u.At == "" {
+		return false
+	}
+	return (u.If == "" || truthy(r.Field(u.If))) && (u.At == "" || watchTime(r.Field, u.At).After(now))
+}
+
+// watchHabit says whether something at a time is as the person usually does.
+func watchHabit(h ws.TellHabit, read func(string) (watchRead, bool), now time.Time) func(func(string) any, time.Time) bool {
+	var times []time.Time
+	often, most := map[string]int{}, ""
+	r, _ := read(h.WantType)
+	for _, e := range r.Answers {
+		m, ok := e.Result.(map[string]any)
+		if !ok {
+			continue
+		}
+		f := func(k string) any { return m[k] }
+		at := watchTime(f, h.At)
+		if at.IsZero() || at.After(now) {
+			continue
+		}
+		if h.Same != "" {
+			same := watchText(m[h.Same])
+			if same == "" {
+				continue
+			}
+			if often[same]++; most == "" || often[same] > often[most] {
+				most = same
+			}
+		}
+		times = append(times, at)
+	}
+	weekend := func(t time.Time) bool { return t.Weekday() == time.Saturday || t.Weekday() == time.Sunday }
+	hour := func(t time.Time) time.Duration {
+		return time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute
+	}
+	return func(f func(string) any, at time.Time) bool {
+		if h.Same != "" && (most == "" || watchText(f(h.Same)) != most) {
+			return false
+		}
+		for _, t := range times {
+			if (!h.DayKind || weekend(t) == weekend(at)) && (h.Hour == "" || (hour(t)-hour(at)).Abs() <= watchSpan(h.Hour)) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// watchItems is the items of the last answer, and when it came: an answer
+// read back at a restart is kept again, so the first of the same in a row.
+func watchItems(entries []mywant.ResultHistoryEntry) (items []func(string) any, at time.Time) {
+	last := ""
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := entries[i]
+		if e.Status == "failed" {
+			continue
+		}
+		b, _ := json.Marshal(e.Result)
+		if last != "" && string(b) != last {
+			break
+		}
+		if last == "" {
+			last = string(b)
+			list, _ := e.Result.([]any)
+			for _, v := range list {
+				if m, ok := v.(map[string]any); ok {
+					items = append(items, func(k string) any { return m[k] })
+				}
+			}
+		}
+		at = e.Timestamp
+	}
+	return items, at
+}
+
+var watchField = regexp.MustCompile(`\{([^{}]+)\}`)
+
+func watchFill(words string, field func(string) any) string {
+	return watchField.ReplaceAllStringFunc(words, func(m string) string { return watchText(field(m[1 : len(m)-1])) })
+}
+
+func watchText(v any) string {
+	if v == nil {
+		return ""
+	}
+	return fmt.Sprint(v)
+}
+
+// watchTime reads a time off a field, or off fields in braces; the zero time
+// when there is none.
+func watchTime(field func(string) any, at string) time.Time {
+	if at == "" {
+		return time.Time{}
+	}
+	if !strings.Contains(at, "{") {
+		at = "{" + at + "}"
+	}
+	v := strings.ReplaceAll(strings.TrimSpace(watchFill(at, field)), "/", "-")
+	if t, err := time.Parse(time.RFC3339, v); err == nil {
+		return t.In(time.Local)
+	}
+	for _, layout := range []string{"2006-01-02 15:04", "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02T15:04"} {
+		if t, err := time.ParseInLocation(layout, v, time.Local); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+// watchSpan is a length of time already checked (CapabilityTell.Check).
+func watchSpan(v string) time.Duration {
+	d, _ := time.ParseDuration(v)
+	return d
+}
+
+// watchDays is how many calendar days apart two times are.
+func watchDays(from, to time.Time) int {
+	day := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC) }
+	return int(day(to).Sub(day(from)).Hours() / 24)
+}
+
+func watchWhen(at, now time.Time) string {
+	day := at.Format("1/2")
+	switch watchDays(now, at) {
+	case 0:
+		day = "今日"
+	case 1:
+		day = "明日"
+	}
+	return day + at.Format("15:04")
+}
+
+func watchAsOf(seen, now time.Time) string {
+	if seen.IsZero() || now.Sub(seen) < watchSayWhen {
+		return ""
+	}
+	day := ""
+	if watchDays(seen, now) > 0 {
+		day = seen.Format("1/2 ")
+	}
+	return "（" + day + seen.Format("15:04") + "の時点）"
+}

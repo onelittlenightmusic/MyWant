@@ -91,6 +91,9 @@ make release                                        # Build CLI only
 # A mind asking leave waits in its mouth's state (mind_waiting); answer it: mywant state set chat-<id> mind_decision <option id|cancel>
 # It changes a want with `mywant-guiex i change <want> k=v` (PATCH /wants/{id}?as=<character>), asking the person first unless:
 ./bin/mywant characters label Claude ask-before-change=false   # --remove ask-before-change: asks again (default)
+./bin/mywant characters get X > x.yaml; ./bin/mywant characters apply -f x.yaml   # one document (kind: Character), as kept in ~/.mywant/characters.yaml
+./bin/mywant characters trigger list                # what can set a character off (a capability's tell); trigger add|on|off|remove <who> <want type>#<capability>
+./bin/mywant characters watch X --hours 7-22 --per-day 3   # when a character that looks after wants comes to tell
 ./bin/mywant characters mind gem mind_apple_fm [--param k=v]   # change the model that answers for it — its contexts go on
 
 # A character's contexts (kubectl-style: one in use): every turn its mind answers is kept, by rule, all of them —

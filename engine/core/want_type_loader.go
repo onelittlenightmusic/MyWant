@@ -421,6 +421,15 @@ func (w *WantTypeLoader) loadUserCustomTypes() {
 			return nil
 		}
 
+		// A character a custom comes with (mywant characters apply -f) is not
+		// a want type.
+		var is struct {
+			Kind string `yaml:"kind"`
+		}
+		if yaml.Unmarshal(data, &is) == nil && (is.Kind == want_spec.CharacterKind || is.Kind == want_spec.ListKind(want_spec.CharacterKind)) {
+			return nil
+		}
+
 		var wrapper WantTypeWrapper
 		if yamlErr := yaml.Unmarshal(data, &wrapper); yamlErr != nil {
 			msg := fmt.Sprintf("Warning: failed to parse user custom plugin %s: %v", path, yamlErr)
@@ -574,6 +583,15 @@ func (w *WantTypeLoader) validateDefinition(def *WantTypeDefinition) error {
 	// not found out on the board (want_suggest_check.go).
 	for _, m := range SuggestFieldsMissing(def) {
 		log.Printf("[WANT-TYPE] %s: a capability's suggest names a field it has no state for — %s", def.Metadata.Name, m)
+	}
+
+	for _, c := range def.Capabilities {
+		if c.Tell == nil {
+			continue
+		}
+		if err := c.Tell.Check(); err != nil {
+			log.Printf("[WANT-TYPE] %s: capability %s is never told, its tell is not right — %v", def.Metadata.Name, c.Name, err)
+		}
 	}
 
 	// Validation of require field is handled by OpenAPI spec

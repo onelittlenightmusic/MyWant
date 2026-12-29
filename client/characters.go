@@ -1,11 +1,16 @@
 package client
 
-// characters.go — the characters (/api/v1/characters): who they are and what
-// answers for them (their mind: the agent their mouth requires).
+// characters.go — the characters (/api/v1/characters): who they are, what
+// answers for them (their mind: the agent their mouth requires) and what they
+// look after. Made, changed and shown as want-spec's Character document.
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
+	"strings"
+
+	ws "github.com/onelittlenightmusic/want-spec"
 )
 
 // CharacterMind is a character's mind: a capability labelled mind (an agent
@@ -17,11 +22,11 @@ type CharacterMind struct {
 
 // Character is a character as the API gives it, the parts the CLI reads.
 type Character struct {
-	ID     string            `json:"id" yaml:"id"`
-	Name   string            `json:"name" yaml:"name"`
-	Avatar string            `json:"avatar,omitempty" yaml:"avatar,omitempty"`
-	Color  string            `json:"color,omitempty" yaml:"color,omitempty"`
-	Mind   *CharacterMind    `json:"mind,omitempty" yaml:"mind,omitempty"`
+	ID     string         `json:"id" yaml:"id"`
+	Name   string         `json:"name" yaml:"name"`
+	Avatar string         `json:"avatar,omitempty" yaml:"avatar,omitempty"`
+	Color  string         `json:"color,omitempty" yaml:"color,omitempty"`
+	Mind   *CharacterMind `json:"mind,omitempty" yaml:"mind,omitempty"`
 }
 
 // ListCharacters is every character.
@@ -35,25 +40,100 @@ func (c *Client) ListCharacters() ([]Character, error) {
 	return out.Characters, nil
 }
 
-// GetCharacter is one character by id.
-func (c *Client) GetCharacter(id string) (*Character, error) {
-	var out Character
-	if err := c.Request("GET", "/api/v1/characters/"+url.PathEscape(id), nil, &out); err != nil {
+// CharacterDocuments is every character as a document (want-spec's Character).
+func (c *Client) CharacterDocuments() ([]ws.Character, error) {
+	var out struct {
+		Items []ws.Character `json:"items"`
+	}
+	err := c.Request("GET", "/api/v1/characters?form=spec", nil, &out)
+	return out.Items, err
+}
+
+// CharacterDocument is one character as a document.
+func (c *Client) CharacterDocument(id string) (*ws.Character, error) {
+	var out ws.Character
+	if err := c.Request("GET", "/api/v1/characters/"+url.PathEscape(id)+"?form=spec", nil, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
-// CreateCharacter makes a character (with its mind, when given).
-func (c *Client) CreateCharacter(ch Character) (*Character, error) {
-	var out Character
-	if err := c.Request("POST", "/api/v1/characters", ch, &out); err != nil {
+// CreateCharacter makes the character a document is of.
+func (c *Client) CreateCharacter(doc ws.Character) (*ws.Character, error) {
+	var out ws.Character
+	if err := c.Request("POST", "/api/v1/characters", doc, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
-// DeleteCharacter removes a character.
+// ApplyCharacter lays a Character document (YAML or JSON) on the character it
+// names, or makes one: the character as it is now.
+func (c *Client) ApplyCharacter(doc []byte) (*ws.Character, error) {
+	raw, err := c.RawRequest("POST", "/api/v1/characters/apply", doc, "application/yaml")
+	if err != nil {
+		return nil, err
+	}
+	var out ws.Character
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SetCharacterWatch changes what a character looks after: the fields given of
+// its spec.watch, the rest as they are.
+func (c *Client) SetCharacterWatch(id string, watch map[string]any) (*ws.Character, error) {
+	doc, err := json.Marshal(map[string]any{
+		"apiVersion": ws.ResourceAPIVersion, "kind": ws.CharacterKind,
+		"metadata": map[string]any{"id": id}, "spec": map[string]any{"watch": watch},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return c.ApplyCharacter(doc)
+}
+
+// ExportCharacters is characters (all, no ids given) as a CharacterList, YAML.
+func (c *Client) ExportCharacters(ids []string) ([]byte, error) {
+	path := "/api/v1/characters/export"
+	if len(ids) > 0 {
+		path += "?ids=" + url.QueryEscape(strings.Join(ids, ","))
+	}
+	return c.RawRequest("POST", path, nil, "application/yaml")
+}
+
+// ImportCharacters reads a CharacterList back in: the ids of those in it.
+func (c *Client) ImportCharacters(list []byte) ([]string, error) {
+	raw, err := c.RawRequest("POST", "/api/v1/characters/import", list, "application/yaml")
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Imported []string `json:"imported"`
+	}
+	err = json.Unmarshal(raw, &out)
+	return out.Imported, err
+}
+
+// Tell is what a capability of a want type can tell a person unasked, for a
+// character that looks after it.
+type Tell struct {
+	WantType    string `json:"wantType" yaml:"wantType"`
+	Capability  string `json:"capability" yaml:"capability"`
+	Description string `json:"description" yaml:"description"`
+	Say         string `json:"say" yaml:"say"`
+}
+
+// ListTells is every one a trigger can name.
+func (c *Client) ListTells() ([]Tell, error) {
+	var out struct {
+		Tells []Tell `json:"tells"`
+	}
+	err := c.Request("GET", "/api/v1/tells", nil, &out)
+	return out.Tells, err
+}
+
 // SetCharacterLabel sets one of a character's labels (ask-before-change=false, …).
 func (c *Client) SetCharacterLabel(id, key, value string) error {
 	return c.Request("POST", "/api/v1/characters/"+url.PathEscape(id)+"/labels", map[string]string{"key": key, "value": value}, nil)
@@ -64,6 +144,7 @@ func (c *Client) RemoveCharacterLabel(id, key string) error {
 	return c.Request("DELETE", "/api/v1/characters/"+url.PathEscape(id)+"/labels/"+url.PathEscape(key), nil, nil)
 }
 
+// DeleteCharacter removes a character.
 func (c *Client) DeleteCharacter(id string) error {
 	return c.Request("DELETE", "/api/v1/characters/"+url.PathEscape(id), nil, nil)
 }

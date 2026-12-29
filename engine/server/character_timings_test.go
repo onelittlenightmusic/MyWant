@@ -27,7 +27,7 @@ func TestCharacterTimingText(t *testing.T) {
 }
 
 func TestCharacterDocumentIsAKind(t *testing.T) {
-	doc := characterDocument(characterForTest())
+	doc := characterForTest().Document()
 	if doc.Kind != ws.CharacterKind || doc.APIVersion != "mywant.io/v1" || doc.Metadata.ID != "chr-1" || doc.Spec.Avatar != "🦊" {
 		t.Fatalf("%+v", doc)
 	}

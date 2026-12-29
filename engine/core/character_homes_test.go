@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// The ledger sits beside the characters: one entry per want, written to the
+// The ledger is held beside the characters: one entry per want, written to the
 // file atomically, never in what the character API returns, never undone by a
 // settings save, and gone with its character.
 func TestCharacterAskLedger(t *testing.T) {
@@ -32,7 +32,7 @@ func TestCharacterAskLedger(t *testing.T) {
 		t.Error("temporary file left behind")
 	}
 	data, _ := os.ReadFile(path)
-	if !strings.Contains(string(data), "homes:") || !strings.Contains(string(data), "中野坂上") {
+	if !strings.Contains(string(data), "asks:") || !strings.Contains(string(data), "中野坂上") {
 		t.Errorf("ledger not in the file:\n%s", data)
 	}
 

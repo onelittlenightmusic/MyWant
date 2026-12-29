@@ -1,11 +1,12 @@
 package mywant
 
 import (
-	"slices"
 	"encoding/json"
 	"log"
 	"mywant/engine/safefile"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -113,6 +114,9 @@ type Character struct {
 	// CharacterStandardTimings) unless one here is named the same. Owned by
 	// SetTimings (POST /characters/apply).
 	Timings []TimingDef `yaml:"timings,omitempty" json:"timings,omitempty"`
+	// Watch is what this character looks after, and comes to tell a person of
+	// (want-spec's CharacterWatch). Owned by the character's document.
+	Watch *CharacterWatch `yaml:"watch,omitempty" json:"watch,omitempty"`
 	// Mind is what answers what is said to this character: an agent its mouth
 	// (its chat want) requires, chosen when the character is made. None: a
 	// person — the plain chat, answering nothing. The robot's is the robot
@@ -266,13 +270,16 @@ func (m AuraMark) IsEmpty() bool {
 	return ok && s == ""
 }
 
-// characterStoreFile is the root document persisted to ~/.mywant/characters.yaml.
+// characterStoreFile is the root document persisted to ~/.mywant/characters.yaml,
+// as a CharacterList (character_document.go).
 type characterStoreFile struct {
-	Characters []Character `yaml:"characters"`
-	// Homes is each character's ask ledger (character_homes.go): kept beside
+	Characters []Character
+	// Homes is each character's ask ledger (character_homes.go): held beside
 	// the characters, not in them, so no character API returns it and no
 	// settings save replaces it.
-	Homes map[string][]CharacterAsk `yaml:"homes,omitempty"`
+	Homes map[string][]CharacterAsk
+	// flat: read from a file from before it was a CharacterList.
+	flat bool
 }
 
 var (
@@ -312,7 +319,30 @@ func (m *characterManager) load() {
 		s.Characters[i].Display.moveToExt()
 	}
 	m.store = s
+	if s.flat {
+		m.writeAsList()
+	}
 	log.Printf("[CharacterStore] Loaded %d characters from %s", len(s.Characters), m.file.Path)
+}
+
+// writeAsList writes a file from before as a CharacterList; as it was is kept
+// beside it, for a server from before, which cannot read the list. Not kept,
+// it is left alone.
+func (m *characterManager) writeAsList() {
+	before := m.file.Path + ".before-list"
+	if _, err := os.Stat(before); os.IsNotExist(err) {
+		data, err := os.ReadFile(m.file.Path)
+		if err == nil {
+			err = safefile.Write(before, data, 0o600)
+		}
+		if err != nil {
+			log.Printf("[WARN] %s not kept as it was, left so: %v", m.file.Path, err)
+			return
+		}
+	}
+	m.store.flat = false
+	m.save()
+	log.Printf("[CharacterStore] %s written as a CharacterList; as it was: %s", m.file.Path, before)
 }
 
 func (m *characterManager) save() { m.file.Save(&m.store) }
@@ -383,6 +413,7 @@ func (m *characterManager) Update(id string, updated Character) bool {
 			updated.Labels = c.Labels           // owned by SetLabel / DeleteLabel
 			updated.AvatarImage = c.AvatarImage // owned by SetAvatarImage
 			updated.Timings = c.Timings         // owned by SetTimings
+			updated.Watch = c.Watch             // the document's (ReplaceSpec)
 			updated.About = c.About             // owned by SetAbout
 			updated.Mind = c.Mind               // changed only by SetMind (PUT /characters/{id}/mind)
 			m.store.Characters[i] = updated

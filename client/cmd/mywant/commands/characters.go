@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	ws "github.com/onelittlenightmusic/want-spec"
 	"mywant/client"
 )
 
@@ -21,7 +22,11 @@ var CharactersCmd = &cobra.Command{
 their mind: an agent their mouth requires, chosen when they are made — a
 capability labelled mind (mywant characters minds), e.g. mind_claude_code,
 Claude Code over the Agent Client Protocol. A character with none is a person:
-what is said to them is kept, and nobody answers.`,
+what is said to them is kept, and nobody answers.
+
+A character is one document (kind: Character — metadata, spec, status): what
+get shows, apply takes and the server keeps. One can look after wants, and
+come to tell people what is worth telling (trigger, watch).`,
 }
 
 // findCharacter is a character's id from its id or its name.
@@ -72,19 +77,29 @@ func mindFromFlags(cmd *cobra.Command, flag string) *client.CharacterMind {
 	return m
 }
 
+type characterList struct {
+	APIVersion string         `json:"apiVersion" yaml:"apiVersion"`
+	Kind       string         `json:"kind" yaml:"kind"`
+	Items      []ws.Character `json:"items" yaml:"items"`
+}
+
 var charactersListCmd = &cobra.Command{
 	Use:     "list",
 	Aliases: []string{"l", "ls"},
 	Short:   "List characters and their minds",
 	Args:    cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
+		if listOutput(cmd) {
+			docs, err := memoClient().CharacterDocuments()
+			if err != nil {
+				exitErr("listing characters", err)
+			}
+			printDoc(cmd, characterList{ws.ResourceAPIVersion, ws.ListKind(ws.CharacterKind), docs})
+			return
+		}
 		all, err := memoClient().ListCharacters()
 		if err != nil {
 			exitErr("listing characters", err)
-		}
-		if listOutput(cmd) {
-			printDoc(cmd, map[string]any{"characters": all})
-			return
 		}
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(w, "ID\tNAME\tAVATAR\tMIND")
@@ -98,11 +113,11 @@ var charactersListCmd = &cobra.Command{
 var charactersGetCmd = &cobra.Command{
 	Use:     "get <name-or-id>",
 	Aliases: []string{"g"},
-	Short:   "Show a character",
+	Short:   "Show a character, as the document apply takes",
 	Args:    cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		c := memoClient()
-		ch, err := c.GetCharacter(findCharacter(c, args[0]).ID)
+		ch, err := c.CharacterDocument(findCharacter(c, args[0]).ID)
 		if err != nil {
 			exitErr("getting character", err)
 		}
@@ -122,7 +137,7 @@ theirs for good — and --param what it is started with:
 
 An ACP mind's params: command (the agent to start), cwd, mode (the agent's
 session mode; default asks leave before it changes or runs anything).`,
-	Args:    cobra.NoArgs,
+	Args: cobra.NoArgs,
 	Run: func(cmd *cobra.Command, args []string) {
 		name, _ := cmd.Flags().GetString("name")
 		if name == "" {
@@ -130,7 +145,24 @@ session mode; default asks leave before it changes or runs anything).`,
 		}
 		avatar, _ := cmd.Flags().GetString("avatar")
 		color, _ := cmd.Flags().GetString("color")
-		ch, err := memoClient().CreateCharacter(client.Character{Name: name, Avatar: avatar, Color: color, Mind: mindFromFlags(cmd, "mind")})
+		doc := ws.Character{APIVersion: ws.ResourceAPIVersion, Kind: ws.CharacterKind}
+		doc.Metadata.Name = name
+		doc.Spec.Avatar, doc.Spec.Color = avatar, color
+		if m := mindFromFlags(cmd, "mind"); m != nil {
+			doc.Spec.Mind = &ws.CharacterMind{Agent: m.Agent, Params: m.Params}
+		}
+		labels, _ := cmd.Flags().GetStringArray("label")
+		for _, kv := range labels {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok || k == "" {
+				exitErr("reading --label", fmt.Errorf("%q is not key=value", kv))
+			}
+			if doc.Metadata.Labels == nil {
+				doc.Metadata.Labels = map[string]string{}
+			}
+			doc.Metadata.Labels[k] = v
+		}
+		ch, err := memoClient().CreateCharacter(doc)
 		if err != nil {
 			exitErr("making character", err)
 		}
@@ -138,7 +170,11 @@ session mode; default asks leave before it changes or runs anything).`,
 			printDoc(cmd, ch)
 			return
 		}
-		fmt.Printf("%s\t%s\t%s\n", ch.ID, ch.Name, mindText(ch.Mind))
+		mind := "-"
+		if ch.Spec.Mind != nil {
+			mind = ch.Spec.Mind.Agent
+		}
+		fmt.Printf("%s\t%s\t%s\n", ch.Metadata.ID, ch.Metadata.Name, mind)
 	},
 }
 
@@ -248,6 +284,7 @@ func init() {
 	cf.String("color", "", "A hex colour")
 	cf.String("mind", "", "Its mind, for good (mywant characters minds)")
 	cf.StringArray("param", nil, "The mind's parameter, key=value (repeatable)")
+	cf.StringArray("label", nil, "A label, key=value (repeatable)")
 	cf.StringP("output", "o", "", "yaml or json: print the character made")
 	charactersOffersCmd.Flags().StringVar(&charactersOffersFor, "for", "", "the person (a character's name or id; default: the one moving last)")
 	CharactersCmd.AddCommand(charactersListCmd, charactersGetCmd, charactersCreateCmd, charactersMindsCmd, charactersOffersCmd, charactersLabelCmd, charactersDeleteCmd)
