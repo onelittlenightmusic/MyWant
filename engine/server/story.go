@@ -160,6 +160,7 @@ func (r *storyRecorder) addLocked(ev ws.StoryEvent) {
 		wantContexts.note(ev)      // and its want's bond with them (want_context.go)
 		wantSuggests.note(ev)      // and what it offers them as they stay (want_suggest.go)
 		themeHereNow(ev.Character) // and that they are at the board (character_theme.go)
+		seenEvents(ev)             // and what happened at a want they came to, read (told_items.go)
 	}
 	after := r.afterEvent
 	r.afterEvent = nil

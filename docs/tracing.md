@@ -18,6 +18,7 @@ OpenTelemetry の受け手（Jaeger、Grafana Tempo、Honeycomb など）は、�
 | `notice.slot` / `notice.slack` | 区間 | 通知の枠を作り直して SSE に送った / Slack を更新した |
 | `murmur.heard` | 区間 | want がつぶやきを聞いた（つぶやきのトレースの中） |
 | `near.come` / `near.go` | 区間（それだけのトレース、want のトレースにつなぐ） | キャラクターが want やほかのキャラクターの 5 マス（言葉の届く距離）に近づいた・遠ざかった（`server/neighborhood.go`）。受け手が何かをしたときだけ残し、何をしたかを `near.acted`（`near.listener`: offer-end / overhear / passing）として中に書く |
+| `offer.made` | 区間（それだけのトレース、選んだ want のトレースにつなぐ） | ロボット・キャラクター・want が勧めを出した（`server/offer_model.go`）。`offer.trigger`、候補と選んだものの鍵（`offer.candidates` / `offer.picked`：`heard:`・`reask:`・`cap:`・`restart:` など、どの規則から出たか）、言葉（`text.offer.words`）。何も選ばなかったときは残さない |
 | `ask.asked` | 区間 | want が人に聞いた（聞いたつぶやきのトレースの中。なければ自分のトレース） |
 | `errand.asked` → `errand` → `errand.wait` / `errand.judge` / `model.generate` | 区間 | キャラクターのおつかい。頼まれてから、待って、判定して、報告し、通知が読まれるまでが 1 つのトレースになる |
 | `mind.turn` | 区間 | キャラクターの心が 1 回答えた |
@@ -80,3 +81,13 @@ mywant config env set OTEL_EXPORTER_OTLP_INSECURE true
 
 起動直後は、want の状態の変化がまとめて残る（2 分で約 1,100 件）。落ち着いたあとの 2 分間は 0 件で、残るのは何か起きたときだけになる。
 絞る前は、時計の毎秒、`action_by_agent`、`last_poll_at`、監視の毎回のログ、GUI の状態とカーソルの PUT で、2 分に 540 件を書いていた。
+
+## きっかけの行（R1 の `event`）
+
+want の答えに項目が増えたら（ゴルフの空きなど、`Change` の `added`）、項目ごとに R1 に行を 1 つ作る（Kind `event`、id は want と項目の鍵から決まる。`server/told_items.go`）。通知の枠にも一覧にも出ない。
+
+- 伝える行（want の通知、ロボットの質問、キャディの知らせ、want の勧め）は、どの項目の話かを labels の `items`（と、ほかの want の項目なら `items_of`）に持つ
+- その行が本人に届いたら（近くで聞いた・答えた・払い除けた・開いた。画面に出ただけ・置き換わった・離れて終わったは数えない）、きっかけの行を `told` で既読にし、`told_by` でその行につなぐ。本人が want を開いたら、その want のきっかけはすべて `seen`。キャディの訪問が届いたら（shown / yes / later / dismissed）も `told`
+- 項目の時刻（labels の `time`）が過ぎたきっかけは、終わったものとして扱う
+- 項目でない出来事もきっかけの行にする：時刻が過ぎたこと（勧めの `after:` が成り立った時刻、鍵 `passed:<時刻>`）、項目を持たない want の新しい答え（鍵 `answer:<答えの id>`）
+- 勧める側（want の勧め、ロボットの質問と「見に行きますか？」、キャディ）は、未読のきっかけがあるときだけ、それについて勧める。判定はこの 1 つだけで、勧めの種類ごとの分岐はない

@@ -443,7 +443,7 @@ func (n *NotificationStore) All(limit int) []NotificationEntry {
 		if limit > 0 && len(reversed) >= limit {
 			break
 		}
-		if k := entries[i].Kind; k == noticeKind || k == askKind || k == murmurKind { // GET /notices, the asks, the murmurs: not this log
+		if k := entries[i].Kind; k == noticeKind || k == askKind || k == murmurKind || k == eventKind { // GET /notices, the asks, the murmurs: not this log
 			continue
 		}
 		reversed = append(reversed, outward(entries[i]))

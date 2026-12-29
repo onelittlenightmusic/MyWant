@@ -85,6 +85,9 @@ type themeWord struct {
 	WantID string `json:"wantId,omitempty"`
 	// Until: not worth telling after this.
 	Until time.Time `json:"until"`
+	// Items: the answer items it tells of — read when it reaches them
+	// (told_items.go).
+	Items []string `json:"items,omitempty"`
 	// What it was told by: the want type, the answer (its result history
 	// entry, whose trace it is told in), the tell's conditions (tellRule),
 	// and when the thing told of is.
@@ -418,6 +421,10 @@ func (s *Server) themeGo(ctx context.Context, sp trace.Span, c mywant.Character,
 func (s *Server) tellThemeNotice(c mywant.Character, w themeWord, traceparent string) string {
 	id := "notif-" + time.Now().UTC().Format("20060102T150405.000000000")
 	labels := map[string]string{"reason": "theme", "timing": w.Kind, "character": c.ID}
+	if w.WantID != "" && len(w.Items) > 0 {
+		// Read once it reaches them (told_items.go).
+		labels[itemsOfLabel], labels[itemsLabel] = w.WantID, encodeItems(w.Items)
+	}
 	// Kept, and handed on from there: c's slot rewritten (notice_slots.go).
 	noteNotice(noticeRecord{ID: id, Character: c.ID, Text: w.Text, Moment: w.Kind, Timings: []string{w.Kind}, Labels: labels, Trace: traceparent})
 	return id
@@ -463,6 +470,7 @@ func (s *Server) themeLeave(id, how string) bool {
 	}
 	_ = appendJSONLine(themeTellsFile(), themeTold{At: time.Now().Format(time.RFC3339), Character: v.Character,
 		Person: v.Person, Kind: v.Word.Kind, Key: v.Word.Key, How: how})
+	themeToldItems(v, how)
 	from, to := visitBy(v, how)
 	themeEvent(v.Trace, "visit."+how, from, to, attribute.String("visit.id", v.ID))
 	if v.Notice != "" {
@@ -521,6 +529,7 @@ func (s *Server) answerThemeVisit(w http.ResponseWriter, r *http.Request) {
 				keepVisits()
 				_ = appendJSONLine(themeTellsFile(), themeTold{At: v.Shown.Format(time.RFC3339), Character: v.Character,
 					Person: v.Person, Kind: v.Word.Kind, Key: v.Word.Key, How: "shown"})
+				themeToldItems(v, "shown")
 				c := *v
 				shown = &c
 			}
@@ -707,4 +716,19 @@ func (s *Server) getCharacterTheme(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.JSONResponse(w, http.StatusOK, out)
+}
+
+// themeToldItems: a visit's words reached its person (shown to them, answered,
+// put off, dismissed): what it told of is told (told_items.go) — no other
+// teller tells it again.
+func themeToldItems(v *themeVisit, how string) {
+	switch how {
+	case "shown", "yes", "later", "dismissed":
+	default:
+		return
+	}
+	if v.Word.WantID == "" || len(v.Word.Items) == 0 {
+		return
+	}
+	go noticeStore().readEvents(v.Word.WantID, v.Word.Items, "told", rowReader{Character: v.Person}, v.Notice)
 }

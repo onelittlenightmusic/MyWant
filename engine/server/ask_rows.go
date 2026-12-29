@@ -112,6 +112,9 @@ func keepAsk(a *askSet, wantType, state, done string) {
 	_ = noticeStore().edit(func(entries []NotificationEntry) ([]NotificationEntry, []int) {
 		e := NotificationEntry{ID: a.ID, At: at.Format(time.RFC3339), Message: noAddress(say), Kind: askKind, Ask: f,
 			Trace: a.Trace, Links: a.Links}
+		if len(a.Items) > 0 {
+			e.Labels = map[string]string{itemsOfLabel: a.ItemsOf, itemsLabel: encodeItems(a.Items)}
+		}
 		if i := entryAt(entries, a.ID); i >= 0 {
 			e.At, e.Message = entries[i].At, entries[i].Message
 			carryOver(&e, entries[i])
@@ -141,7 +144,22 @@ func (s *Server) restoreAsks() {
 			continue
 		}
 		a := &askSet{ID: e.ID, WantID: f.WantID, WantName: f.Want, Topic: f.Topic, Proposals: f.Proposals,
-			Chosen: map[int][]string{}, Left: map[int]bool{}, Learned: map[int]bool{}, Step: -1, At: at, Restored: true}
+			Chosen: map[int][]string{}, Left: map[int]bool{}, Learned: map[int]bool{}, Step: -1, At: at, Restored: true,
+			ItemsOf: e.Labels[itemsOfLabel], Items: decodeItems(e.Labels[itemsLabel])}
+		if e.Reads["shown"] != "" {
+			a.Said = e.Message // said before the restart: shown again, not said
+		}
+		if a.ItemsOf != "" && len(a.Items) > 0 {
+			// What it asks about told meanwhile, or its time gone: no more to ask.
+			over := true
+			for _, k := range a.Items {
+				over = over && noticeStore().eventRead(a.ItemsOf, k)
+			}
+			if over {
+				keepAsk(a, f.WantType, askWithdrawn, "")
+				continue
+			}
+		}
 		for _, i := range f.Learned {
 			a.Learned[i] = true
 		}

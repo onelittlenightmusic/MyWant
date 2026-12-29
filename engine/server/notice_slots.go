@@ -109,6 +109,7 @@ func slotsOf(e NotificationEntry) []string {
 // noticeChanged hands on the slots a row written is in (the log's OnChange).
 func (s *Server) noticeChanged(e NotificationEntry) {
 	traceRowChange(e)
+	toldOn(e) // what it tells of, read once it reached them (told_items.go)
 	ctx := rowCtx(e)
 	for _, slot := range slotsOf(e) {
 		s.sendSlotIn(ctx, slot)

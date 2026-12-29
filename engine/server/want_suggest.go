@@ -96,6 +96,11 @@ type suggestion struct {
 	taken   bool
 	judged  bool   // counted as not taken up; its buttons still answer
 	done    string // what is said once done (suggest.done), unfilled
+	// items: the answer items not told yet it is offered on (told_items.go).
+	items []string
+	// passed: for a suggest that holds once a time has gone by (after:), that
+	// time — its passing is the happening offered on, not the items.
+	passed time.Time
 }
 
 // suggestVisit is one stay's offers.
@@ -216,6 +221,14 @@ func (g *wantSuggester) make(k suggestKey, gen int, offered []string) {
 		return
 	}
 	sg, role, ok := g.candidate(k.want, offered, now.Add(suggestAfter))
+	if ok {
+		// Only on what has not been told them: what it found, told already —
+		// by it, the robot, a character — or nothing new since it was answered.
+		if why := g.toldAlready(k, sg); why != "" {
+			log.Printf("[visitor-offer] %s → %s %s: none — %s", k.want, k.character, sg.Capability, why)
+			return
+		}
+	}
 	if !ok {
 		// Said why, for whoever wonders why it said nothing.
 		why := "no capability of its type says to offer now"
@@ -317,6 +330,9 @@ func (g *wantSuggester) notice(sg *suggestion) {
 	if sg.Open != nil {
 		// Answered from the notification, the page is opened by the device.
 		labels["open_url"] = sg.Open.URL
+	}
+	if len(sg.items) > 0 {
+		labels[itemsLabel] = encodeItems(sg.items) // read once answered (told_items.go)
 	}
 	var wantType string
 	if g.s != nil && g.s.globalBuilder != nil {
@@ -612,6 +628,9 @@ func suggestFrom(caps []mywant.WantCapabilityDef, allowed func(string) bool, ans
 		}
 		if !suggestHolds(*c.Suggest, ans, now) {
 			continue
+		}
+		if c.Suggest.After != "" {
+			sg.passed, _ = offerTime(ans, c.Suggest.After)
 		}
 		fact, ok := fillFields(c.Suggest.Fact, ans)
 		if !ok {
@@ -1071,4 +1090,53 @@ func fillFieldsNow(s *Server, wantID, words string) (string, bool) {
 		return "", false
 	}
 	return fillFields(words, ans)
+}
+
+// toldAlready says why sg is not to be offered — "" when it is. Every offer
+// rests on happenings not told yet (event rows unread, told_items.go), and
+// names them, so its answer reads them: the items its answer added; a time
+// gone by it is offered on (suggest after:), itself a happening; for a want
+// whose answers name no items, its latest answer.
+func (g *wantSuggester) toldAlready(k suggestKey, sg *suggestion) string {
+	if g.noticeFn != nil { // a test's: nothing kept
+		return ""
+	}
+	n := noticeStore()
+	key, words := "", ""
+	switch {
+	case !sg.passed.IsZero():
+		key, words = passedEventKey(sg.passed), sg.Fact
+	default:
+		if fresh, tracked := n.unreadEvents(k.want, 0); tracked {
+			if len(fresh) == 0 {
+				return "what it found has been told already"
+			}
+			sg.items = fresh
+			return ""
+		}
+		if g.s == nil || g.s.globalBuilder == nil {
+			return ""
+		}
+		w, _, ok := g.s.globalBuilder.FindWantByID(k.want)
+		if !ok {
+			return ""
+		}
+		es := w.ResultHistoryEntries()
+		if len(es) == 0 || es[len(es)-1].ID == "" {
+			return ""
+		}
+		key, words = answerEventKey(es[len(es)-1].ID), sg.Fact
+	}
+	wantType := ""
+	if g.s != nil && g.s.globalBuilder != nil {
+		if w, _, ok := g.s.globalBuilder.FindWantByID(k.want); ok {
+			wantType = w.Metadata.Type
+		}
+	}
+	n.noteEvent(k.want, wantType, key, words)
+	if n.eventRead(k.want, key) {
+		return "told already: " + key
+	}
+	sg.items = []string{key}
+	return ""
 }

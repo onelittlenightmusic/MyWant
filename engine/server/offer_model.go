@@ -36,6 +36,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"go.opentelemetry.io/otel/attribute"
 	"log"
 	"strconv"
 	"strings"
@@ -246,7 +247,43 @@ func (s *Server) decideOffer(req offerRequest) []offerPick {
 	if how == "fallback (not read)" || how == "none" {
 		log.Printf("[offer] the model's answer (%s): %q", how, text)
 	}
+	traceOffer(req, picks, model, how)
 	return picks
+}
+
+// traceOffer keeps an offer made — who offered to whom on what trigger, the
+// candidates and which were picked (each a rule's key: heard:, reask:, cap:,
+// restart:), the words — as a span of its own, linked to the wants picked:
+// what was offered, and on what, can be looked up after. Nothing picked,
+// nothing kept.
+func traceOffer(req offerRequest, picks []offerPick, model, how string) {
+	if len(picks) == 0 {
+		return
+	}
+	var cands, picked, words, links []string
+	for _, c := range req.Cands {
+		cands = append(cands, c.Key)
+	}
+	for _, p := range picks {
+		picked = append(picked, p.Cand.Key)
+		words = append(words, p.Words)
+		if p.Cand.WantID != "" {
+			links = append(links, mywant.Traceparent(mywant.ContextFor(mywant.ActorWant, p.Cand.WantID)))
+		}
+	}
+	actor := mywant.Ref{Kind: mywant.ActorWant, ID: req.Speaker}
+	if req.Speaker == robotCharacterID {
+		actor = mywant.Ref{Kind: mywant.ActorRobot, ID: req.Speaker}
+	} else if _, ok := mywant.GetCharacter(req.Speaker); ok {
+		actor = mywant.Ref{Kind: mywant.ActorCharacter, ID: req.Speaker}
+	}
+	_, sp := mywant.SpanLinked("offer.made", actor, mywant.Ref{Kind: mywant.ActorCharacter, ID: req.Person}, links,
+		attribute.String("offer.trigger", string(req.Trigger)), attribute.String("offer.model", model),
+		attribute.String("offer.how", how), attribute.String("offer.candidates", strings.Join(cands, "\n")),
+		attribute.String("offer.picked", strings.Join(picked, "\n")),
+		attribute.String(mywant.TextAttrPrefix+"offer.words", strings.Join(words, "\n")),
+		attribute.String(mywant.AttrCharacter, req.Person))
+	sp.End()
 }
 
 // offerSpeakerName: how the one offering is called in the prompt.

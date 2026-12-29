@@ -5,6 +5,7 @@ slots) it offers to book. Asked of the person, not done: only a yes makes the
 booking want. See engine/core/want_hearer.go."""
 import json
 import sys
+from datetime import datetime
 
 
 def main() -> None:
@@ -19,6 +20,11 @@ def main() -> None:
             room, date, time = slot.get("room"), slot.get("date"), slot.get("time")
             if not (room and date and time and item.get("key")):
                 continue
+            try:
+                if datetime.strptime(f"{date} {time}", "%Y-%m-%d %H:%M") < datetime.now():
+                    continue  # its time gone by: nothing to book
+            except ValueError:
+                pass
             store = slot.get("store") or room.split("/")[0]
             day = date[5:].replace("-", "/").lstrip("0")
             proposals.append({

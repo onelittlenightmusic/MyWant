@@ -45,6 +45,8 @@ func (s *Server) RegisterOutputCallback() {
 		// tell of it later (character_theme.go), go in there too.
 		answerCtx := s.answerContext(w, out)
 		traceAnswer(answerCtx, w, out)
+		// What it added, each a happening of its own (told_items.go).
+		s.notifications.noteEvents(w, out, mywant.Traceparent(answerCtx))
 		// Its first answer enters it in its character's ask ledger.
 		s.noteHomeAsk(w)
 		if s.notifications == nil {
@@ -100,6 +102,13 @@ func (s *Server) RegisterOutputCallback() {
 		}
 		// What it is about (time, place) and why it was said (its timing).
 		labels := s.murmurLabels(w, out, voiced.Labels)
+		if keys := addedKeys(out.Change); len(keys) > 0 {
+			// The items it tells of: read once it reaches them (told_items.go).
+			if labels == nil {
+				labels = map[string]string{}
+			}
+			labels[itemsLabel] = encodeItems(keys)
+		}
 		for k, v := range timingReasonLabels(w, out, tell, ev.Moment) {
 			if labels == nil {
 				labels = map[string]string{}

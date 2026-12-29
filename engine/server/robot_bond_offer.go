@@ -103,7 +103,7 @@ func (c *wantContextStore) bondSeeds(character, teller, from string, now time.Ti
 			if b := wc.Characters[character]; b != nil {
 				seen = b.LastSeenAt
 			}
-			if recent(last.At, bondOfferRecent) && (seen == "" || seen < last.At) {
+			if recent(last.At, bondOfferRecent) && (seen == "" || seen < last.At) && !toldOfWant(id, last.At) {
 				out = append(out, bondSeed{rule: "heard", want: id, said: last.Say})
 			}
 		}

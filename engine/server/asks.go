@@ -36,6 +36,13 @@ const (
 
 // askSet is one want's questions about one thing.
 type askSet struct {
+	// ItemsOf, Items: the want whose answer items it asks about (what it
+	// heard) and their keys — read once it is answered (told_items.go).
+	ItemsOf string
+	Items   []string
+	// Said: the words last said in the chat for it — not said again as they
+	// are (a restart puts it back on the screen only).
+	Said      string
 	ID        string
 	WantID    string
 	WantName  string
@@ -95,6 +102,25 @@ func (s *Server) askPerson(w *mywant.Want, topic string, ps []mywant.Proposal) {
 // askPersonHeard is askPerson for what the want heard (its murmur: the
 // question is in its trace, and joined to it and its speaker).
 func (s *Server) askPersonHeard(w *mywant.Want, topic string, ps []mywant.Proposal, heard *mywant.HeardMurmur) {
+	// What it is about and has been told them already — by the want, a
+	// character, or seen — is not asked again (told_items.go).
+	var items []string
+	if heard != nil && heard.FromID != "" {
+		var still []mywant.Proposal
+		for _, p := range ps {
+			if p.About != "" && noticeStore().eventRead(heard.FromID, p.About) {
+				continue
+			}
+			if p.About != "" {
+				items = append(items, p.About)
+			}
+			still = append(still, p)
+		}
+		if len(still) == 0 {
+			return
+		}
+		ps = still
+	}
 	personAsks.Lock()
 	var replaced *askSet
 	for i, a := range personAsks.queue {
@@ -114,6 +140,9 @@ func (s *Server) askPersonHeard(w *mywant.Want, topic string, ps []mywant.Propos
 		Topic: topic, Chosen: map[int][]string{}, Left: map[int]bool{}, Learned: map[int]bool{}, Step: -1, At: time.Now(),
 	}
 	set.Trace, set.Links = askBorn(w, heard)
+	if len(items) > 0 {
+		set.ItemsOf, set.Items = heard.FromID, items
+	}
 	if replaced != nil && replaced.Restored && sameAsk(replaced, topic, ps) {
 		// The same, asked again after a restart: its row goes on, the pages
 		// its choices open given anew.
@@ -320,7 +349,13 @@ func (s *Server) presentAsk() {
 	v, say := a.view()
 	personAsks.Unlock()
 	s.showAsk(v, say)
-	s.sayAsk(v, say)
+	personAsks.Lock()
+	again := a.Said == noAddress(say)
+	a.Said = noAddress(say)
+	personAsks.Unlock()
+	if !again {
+		s.sayAsk(v, say)
+	}
 	askShown(a.ID)
 }
 

@@ -21,7 +21,8 @@ func inquiryTestWant(t *testing.T, s *Server, name string, caps []mywant.WantCap
 		t.Fatalf("create: %d %s", w.Code, w.Body.String())
 	}
 	for i := 0; i < 150; i++ {
-		if got, ok := s.globalBuilder.FindWantByName(name); ok {
+		// Found as soon as it is added; its type's definition is put on just after.
+		if got, ok := s.globalBuilder.FindWantByName(name); ok && got.WantTypeDefinition != nil {
 			def := *got.WantTypeDefinition
 			def.Capabilities = caps
 			got.WantTypeDefinition = &def

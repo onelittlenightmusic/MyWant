@@ -143,6 +143,11 @@ func watchTell(wantType, capability string, t mywant.CapabilityTell, read func(s
 	var best func(string) any
 	var at time.Time
 	for _, f := range of {
+		// Told them already — by the want, the robot, another — or seen:
+		// not told again (told_items.go).
+		if key, _ := f(watchItemKey).(string); t.Each && key != "" && watchToldItem(r.ID, key) {
+			continue
+		}
 		when := watchTime(f, t.At)
 		off := when.Sub(now)
 		if off <= 0 || off < watchSpan(t.From) || (t.Within != "" && off > watchSpan(t.Within)) ||
@@ -181,6 +186,9 @@ func watchTell(wantType, capability string, t mywant.CapabilityTell, read func(s
 	word := themeWord{Kind: capability, Key: capability + " " + say(once), Text: say(t.Say), Next: say(t.Next),
 		Yes: t.Open, Later: later, WantID: r.ID, Until: at.Add(-watchSpan(t.From)),
 		WantType: wantType, Answer: answer, Rule: tellRule(t), At: at}
+	if key, _ := best(watchItemKey).(string); t.Each && key != "" {
+		word.Items = []string{key}
+	}
 	if word.Next == "" {
 		word.Next = word.Text
 	}
@@ -264,7 +272,13 @@ func watchItems(entries []mywant.ResultHistoryEntry) (items []func(string) any, 
 			list, _ := e.Result.([]any)
 			for _, v := range list {
 				if m, ok := v.(map[string]any); ok {
-					items = append(items, func(k string) any { return m[k] })
+					key := mywant.ItemKey(v)
+					items = append(items, func(k string) any {
+						if k == watchItemKey {
+							return key
+						}
+						return m[k]
+					})
 				}
 			}
 		}
@@ -382,3 +396,10 @@ func watchAsOf(seen, now time.Time) string {
 	}
 	return "（" + day + seen.Format("15:04") + "の時点）"
 }
+
+// watchItemKey: an item's key (core ItemKey), as a field of the item read.
+const watchItemKey = "\x00key"
+
+// watchToldItem: want's item has been told the person (its event row read,
+// told_items.go).
+var watchToldItem = func(wantID, key string) bool { return noticeStore().eventRead(wantID, key) }
