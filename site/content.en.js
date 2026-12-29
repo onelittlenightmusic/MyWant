@@ -543,6 +543,36 @@ mywant custom uninstall &lt;name&gt;</pre></div>
 `,
         },
         {
+          id: 'traceview',
+          title: 'See what happened',
+          sub: 'mywant traceview',
+          icon: 'route',
+          color: '#0ea5e9',
+          body: `
+<p>MyWant keeps what happens — a want spoke, the robot heard it, you were asked, you read it — as <strong>traces</strong>.
+<strong>traceview</strong> is an add-on app that shows a trace as a stage.</p>
+<p>Each want, character, the robot and your device gets one lane with its own icon.
+What happened is laid out in time order, with arrows from who did it to whom. Long waits are folded, like “🌙 11h41m”.</p>
+<h4>Install</h4>
+<div class="code"><pre>git clone https://github.com/onelittlenightmusic/mywant-traceview
+cd mywant-traceview
+make install</pre></div>
+<p>It goes into <code>~/.local/bin</code>. Go and Node.js are needed.</p>
+<p>After that, <code>mywant traceview</code> works.</p>
+<h4>Use</h4>
+<div class="code"><pre>mywant traceview open        # recent traces
+mywant traceview open &lt;ID&gt;   # open one
+mywant traceview get &lt;ID&gt;    # as text
+mywant traceview stop        # stop it</pre></div>
+<p><code>open</code> starts the page in the background if it is not running (<code>http://127.0.0.1:8097/</code>).</p>
+<div class="box">
+  <p class="box-title"><i data-lucide="database"></i>Where it reads from</p>
+  <p>From Jaeger (<code>http://localhost:16686</code>) when it is running, otherwise from your MyWant server.
+  Add <code>--jaeger off</code> to skip Jaeger.</p>
+</div>
+`,
+        },
+        {
           id: 'remote',
           title: 'Another server',
           sub: 'Switch to a server in the cloud',

@@ -547,6 +547,36 @@ mywant custom uninstall &lt;名前&gt;</pre></div>
 `,
         },
         {
+          id: 'traceview',
+          title: '何が起きたかを見る',
+          sub: 'mywant traceview',
+          icon: 'route',
+          color: '#0ea5e9',
+          body: `
+<p>MyWant は、Want が話した・ロボットが聞いた・あなたに質問した・既読になった、といった出来事を <strong>トレース</strong> として残しています。
+<strong>traceview</strong> は、そのトレースを「舞台」として見せる追加のアプリです。</p>
+<p>登場する Want・キャラクター・ロボット・あなたの端末が 1 人 1 行に並び、先頭にそれぞれのアイコンが付きます。
+出来事は時間の順に並び、誰から誰へかが矢印で分かります。長く間が空いたところは「🌙 11時間41分」のように畳まれます。</p>
+<h4>入れる</h4>
+<div class="code"><pre>git clone https://github.com/onelittlenightmusic/mywant-traceview
+cd mywant-traceview
+make install</pre></div>
+<p><code>~/.local/bin</code> に入ります。Go と Node.js が必要です。</p>
+<p>入れると <code>mywant traceview</code> で呼べるようになります。</p>
+<h4>使う</h4>
+<div class="code"><pre>mywant traceview open        # 最近の一覧
+mywant traceview open &lt;ID&gt;   # 1 つを開く
+mywant traceview get &lt;ID&gt;    # 文字で見る
+mywant traceview stop        # 止める</pre></div>
+<p><code>open</code> は、画面がまだ動いていなければ裏で起動します（<code>http://127.0.0.1:8097/</code>）。</p>
+<div class="box">
+  <p class="box-title"><i data-lucide="database"></i>どこから読むか</p>
+  <p>Jaeger（<code>http://localhost:16686</code>）が動いていればそこから読み、無ければ MyWant のサーバーから読みます。
+  Jaeger を使わないときは <code>--jaeger off</code> を付けてください。</p>
+</div>
+`,
+        },
+        {
           id: 'remote',
           title: '別のサーバーを使う',
           sub: 'クラウドのサーバーに切り替える',
