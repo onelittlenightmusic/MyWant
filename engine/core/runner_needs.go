@@ -133,6 +133,9 @@ func (c MRSRunnerConfig) StartCommand(needs ...RunnerNeeds) string {
 			cmd += fmt.Sprintf(" --host-port %d", p)
 		}
 	}
+	if c.MaxConcurrency > 0 {
+		cmd += fmt.Sprintf(" --max-concurrency %d", c.MaxConcurrency)
+	}
 	return cmd
 }
 

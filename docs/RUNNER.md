@@ -19,8 +19,11 @@ mywant runner start
 | ブラウザ（Playwright で Chrome につなぐ、古い方式） | `mywant runner start --browser` |
 | Mac で動くほかのサーバー（例：7100 番） | `mywant runner start --host-port 7100` |
 | そのほかの Python パッケージ | 独自イメージ（下） |
+| 同時に動かす数を変える（既定は 10） | `mywant runner start --max-concurrency 20` |
 
 指定は組み合わせられます。`start` は今の runner を作り直すので、前回の指定は引き継がれません。使うものを毎回すべて指定してください。
+
+同時に動くスクリプトは既定で 10 個までです。超えた分は来た順に待ちます。待ち時間も呼び出しのタイムアウト（`timeout_seconds`）に含まれ、その9割を過ぎても空かなければ、実行せずにエラーになります。1秒を超えて待った呼び出しはログに残ります。
 
 やめるときは `mywant runner stop`。スクリプトはエンジンの中で直接（閉じ込めずに）動くようになります。
 
@@ -81,6 +84,7 @@ mywant runner start --image my-runner            # Chrome も使うなら --brow
 | `the runner has no Playwright` | 表示されたコマンド（`--browser` 付き）を実行する |
 | `localhost is the runner's own` | 表示されたコマンド（`--host-port` 付き）を実行する |
 | `port … is relayed …, but nothing answered` | Mac 側の Chrome やサーバーを起動する |
+| `the runner was busy for …` | 時間のかかる plugin を減らすか、`--max-concurrency` を増やす |
 
 ログは `docker logs mywant-runner` で見られます。
 

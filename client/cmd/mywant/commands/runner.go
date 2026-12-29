@@ -50,8 +50,13 @@ var runnerServeCmd = &cobra.Command{
 		expose, _ := cmd.Flags().GetStringArray("expose")
 		apiURL, _ := cmd.Flags().GetString("api-url")
 		relays, _ := cmd.Flags().GetStringArray("relay")
+		maxConcurrency, _ := cmd.Flags().GetInt("max-concurrency")
+		if maxConcurrency < 1 {
+			return fmt.Errorf("--max-concurrency must be at least 1")
+		}
 		return mywant.ServeRunner(mywant.RunnerOptions{
 			Host: host, Port: port, NoJail: noJail, Expose: expose, APIURL: apiURL, Relays: relays,
+			MaxConcurrency: maxConcurrency,
 		})
 	},
 }
@@ -72,6 +77,7 @@ Chrome behind it is signed in to, so give it a Chrome profile of its own.`,
 	Example: `  mywant runner start
   mywant runner start --browser
   mywant runner start --browser --host-port 7100
+  mywant runner start --max-concurrency 20     # plugin scripts at once; the rest wait
   mywant runner start --image my-runner        # see docs/RUNNER.md`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		image, _ := cmd.Flags().GetString("image")
@@ -80,6 +86,13 @@ Chrome behind it is signed in to, so give it a Chrome profile of its own.`,
 		browser, _ := cmd.Flags().GetBool("browser")
 		hostPorts, _ := cmd.Flags().GetIntSlice("host-port")
 		customImage := cmd.Flags().Changed("image")
+		// Passed on only when given: an older image does not know the flag.
+		maxConcurrency := 0
+		if cmd.Flags().Changed("max-concurrency") {
+			if maxConcurrency, _ = cmd.Flags().GetInt("max-concurrency"); maxConcurrency < 1 {
+				return fmt.Errorf("--max-concurrency must be at least 1")
+			}
+		}
 		if browser && !customImage {
 			image = runnerBrowserImage
 		}
@@ -105,7 +118,7 @@ Chrome behind it is signed in to, so give it a Chrome profile of its own.`,
 		apiPort := localAPIPort()
 
 		_ = exec.Command("docker", "rm", "-f", runnerContainer).Run()
-		dockerArgs := runnerDockerArgs(home, image, port, apiPort, runnerMounts(home, extra), hostPorts)
+		dockerArgs := runnerDockerArgs(home, image, port, apiPort, runnerMounts(home, extra), hostPorts, maxConcurrency)
 		out, err := exec.Command("docker", dockerArgs...).CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("docker run: %v: %s", err, strings.TrimSpace(string(out)))
@@ -116,7 +129,7 @@ Chrome behind it is signed in to, so give it a Chrome profile of its own.`,
 			logs, _ := exec.Command("docker", "logs", "--tail", "20", runnerContainer).CombinedOutput()
 			return fmt.Errorf("%v\n%s", err, logs)
 		}
-		started := mywant.MRSRunnerConfig{URL: url, Image: image, CustomImage: customImage, Browser: browser, HostPorts: hostPorts}
+		started := mywant.MRSRunnerConfig{URL: url, Image: image, CustomImage: customImage, Browser: browser, HostPorts: hostPorts, MaxConcurrency: maxConcurrency}
 		data, _ := json.MarshalIndent(started, "", "  ")
 		if err := os.WriteFile(runnerFile(), append(data, '\n'), 0o644); err != nil {
 			return err
@@ -208,7 +221,7 @@ func runnerMounts(home string, extra []string) []string {
 	return dirs
 }
 
-func runnerDockerArgs(home, image string, port, apiPort int, mounts []string, hostPorts []int) []string {
+func runnerDockerArgs(home, image string, port, apiPort int, mounts []string, hostPorts []int, maxConcurrency int) []string {
 	mywantDir := filepath.Join(home, ".mywant")
 	args := []string{"run", "-d", "--name", runnerContainer, "--restart", "unless-stopped",
 		"-p", fmt.Sprintf("127.0.0.1:%d:%d", port, runnerDefaultPort),
@@ -235,6 +248,9 @@ func runnerDockerArgs(home, image string, port, apiPort int, mounts []string, ho
 	}
 	for _, p := range hostPorts {
 		args = append(args, "--relay", fmt.Sprintf("%d=host.docker.internal:%d", p, p))
+	}
+	if maxConcurrency > 0 {
+		args = append(args, "--max-concurrency", fmt.Sprint(maxConcurrency))
 	}
 	return args
 }
@@ -384,12 +400,14 @@ func init() {
 	runnerServeCmd.Flags().String("api-url", "", "MYWANT_URL as seen from inside the runner")
 
 	runnerServeCmd.Flags().StringArray("relay", nil, "PORT=HOST:PORT, a port of the runner's localhost passed on (repeatable)")
+	runnerServeCmd.Flags().Int("max-concurrency", mywant.MRSRunnerMaxConcurrency, "Plugin scripts running at once; the rest wait their turn")
 
 	runnerStartCmd.Flags().Bool("browser", false, "For plugins that drive a browser: an image with Playwright, and this machine's Chrome (port 9222) relayed")
 	runnerStartCmd.Flags().IntSlice("host-port", nil, "A port of this machine plugins find on their localhost (repeatable)")
 	runnerStartCmd.Flags().String("image", runnerDefaultImage, "Image to run (one with this mywant in it)")
 	runnerStartCmd.Flags().Int("port", runnerDefaultPort, "Port on this machine for the runner")
 	runnerStartCmd.Flags().StringArray("expose", nil, "Another directory plugin scripts may read (repeatable)")
+	runnerStartCmd.Flags().Int("max-concurrency", mywant.MRSRunnerMaxConcurrency, "Plugin scripts running at once; the rest wait their turn")
 
 	RunnerCmd.AddCommand(runnerServeCmd, runnerStartCmd, runnerStopCmd, runnerStatusCmd)
 }

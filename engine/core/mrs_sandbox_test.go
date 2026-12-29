@@ -274,6 +274,104 @@ print(json.dumps({"pid": os.getpid(), "arg": sys.argv[1], "secret": os.environ.g
 	}
 }
 
+// No more than MaxConcurrency calls run at once, residents among them; the rest
+// wait and then run. One that waits too long, or that the engine gives up on,
+// is never run, and gives no slot away that it did not have.
+func TestMRSRunner_MaxConcurrency(t *testing.T) {
+	mrsNeedPython(t)
+	home := mrsSandboxHome(t)
+	mrsStartRunner(t, RunnerOptions{Host: "127.0.0.1", NoJail: true, MaxConcurrency: 2})
+	script := mrsTestScript(t, filepath.Join(home, ".mywant", "custom-types", "demo"), `import json, sys, time
+start = time.time()
+if len(sys.argv) > 2:
+    open(sys.argv[2], "w").write("x")
+time.sleep(float(sys.argv[1]))
+print(json.dumps({"start": start, "end": time.time()}))
+`)
+	type span struct {
+		start, end float64
+		err        error
+	}
+	burst := func() {
+		t.Helper()
+		const calls = 6
+		done := make(chan span, calls)
+		for i := range calls {
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer cancel()
+				r, err := RunMRSScript(ctx, script, MRSRunOptions{Args: []string{"0.4"}, Serve: i%2 == 0})
+				done <- span{mrsFloat(r["start"]), mrsFloat(r["end"]), err}
+			}()
+		}
+		var spans []span
+		for range calls {
+			s := <-done
+			if s.err != nil {
+				t.Fatal(s.err)
+			}
+			spans = append(spans, s)
+		}
+		most := 0
+		for _, a := range spans {
+			n := 0
+			for _, b := range spans {
+				if b.start <= a.start && a.start < b.end {
+					n++
+				}
+			}
+			most = max(most, n)
+		}
+		if most != 2 {
+			t.Errorf("%d calls ran at once, want 2", most)
+		}
+	}
+	burst()
+
+	// Both slots taken for a while.
+	busy := make(chan error, 2)
+	for i := range 2 {
+		up := filepath.Join(home, fmt.Sprintf("up%d", i))
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			_, err := RunMRSScript(ctx, script, MRSRunOptions{Args: []string{"4", up}})
+			busy <- err
+		}()
+		for tries := 0; ; tries++ {
+			if _, err := os.Stat(up); err == nil {
+				break
+			}
+			if tries > 500 {
+				t.Fatal("the slots were never taken")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	late, gone := filepath.Join(home, "late"), filepath.Join(home, "gone")
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	if _, err := RunMRSScript(ctx, script, MRSRunOptions{Args: []string{"0", late}}); err == nil || !strings.Contains(err.Error(), "busy") {
+		t.Errorf("a call that waited too long: %v", err)
+	}
+	ctx, cancel = context.WithCancel(context.Background())
+	time.AfterFunc(300*time.Millisecond, cancel)
+	if _, err := RunMRSScript(ctx, script, MRSRunOptions{Args: []string{"0", gone}}); err == nil {
+		t.Error("a cancelled call answered")
+	}
+	for range 2 {
+		if err := <-busy; err != nil {
+			t.Error(err)
+		}
+	}
+	burst() // both slots are back, and no more than both
+	for _, f := range []string{late, gone} {
+		if _, err := os.Stat(f); err == nil {
+			t.Errorf("%s ran after it was given up on", filepath.Base(f))
+		}
+	}
+}
+
 // The jail itself: Linux, as root (the runner's container). Run with
 // `sudo -E go test ./core -run Jail` on a Linux machine.
 func TestMRSRunner_Jail(t *testing.T) {

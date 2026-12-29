@@ -16,12 +16,18 @@ func TestRelayedPorts(t *testing.T) {
 			t.Errorf("port %d was taken", p)
 		}
 	}
-	args := strings.Join(runnerDockerArgs("/h", "img", 8090, 8080, nil, got), " ")
+	args := strings.Join(runnerDockerArgs("/h", "img", 8090, 8080, nil, got, 0), " ")
 	if !strings.HasSuffix(args, "--relay 7100=host.docker.internal:7100 --relay 9222=host.docker.internal:9222") {
 		t.Errorf("args = %s", args)
 	}
+	if strings.Contains(args, "--max-concurrency") {
+		t.Errorf("a flag not given was passed on: %s", args)
+	}
+	if args := strings.Join(runnerDockerArgs("/h", "img", 8090, 8080, nil, nil, 3), " "); !strings.HasSuffix(args, "--max-concurrency 3") {
+		t.Errorf("args = %s", args)
+	}
 	// Nothing is relayed unasked, nor an older image given a flag it lacks.
-	if got, _ := relayedPorts(nil, false); len(got) != 0 || strings.Contains(strings.Join(runnerDockerArgs("/h", "img", 8090, 8080, nil, got), " "), "--relay") {
+	if got, _ := relayedPorts(nil, false); len(got) != 0 || strings.Contains(strings.Join(runnerDockerArgs("/h", "img", 8090, 8080, nil, got, 0), " "), "--relay") {
 		t.Errorf("relayed without being asked: %v", got)
 	}
 }

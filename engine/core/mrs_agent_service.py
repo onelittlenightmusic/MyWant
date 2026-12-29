@@ -31,6 +31,7 @@ stdout is {"port": n}; after that nothing is written there.
 """
 
 import builtins
+import collections
 import http.server
 import io
 import json
@@ -367,6 +368,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 # old (_RESIDENT_LIFE), never more than _RESIDENT_MAX. On fly a spotify want
 # polling every second through one-off children was most of the Machine's CPU
 # (2026-11-02), as starting python3 every 300ms had been before the runner.
+#
+# At most --max-concurrency calls run at once, of every kind together; the rest
+# wait their turn in the order they came (_Slots).
 
 _runner = None
 
@@ -374,6 +378,7 @@ _RESIDENT_IDLE = 300      # seconds unused before a resident is let go
 _RESIDENT_LIFE = 1800     # seconds a resident serves at most, leaks and all
 _RESIDENT_MAX = 6         # residents at once; the least recently used goes
 _RESIDENT_CPU = 3600      # its CPU limit: a resident adds up its calls'
+_MAX_CONCURRENCY = 10     # calls running at once, unless --max-concurrency says
 
 _WARM = ("json", "re", "datetime", "pathlib", "urllib.request", "urllib.parse",
          "http.client", "ssl", "hashlib", "base64", "subprocess", "colorsys",
@@ -472,8 +477,56 @@ class _Resident:
         self.born = self.used = time.monotonic()
 
 
+class _Slots:
+    """How many calls may run at once. A call that finds none free waits on a
+    pipe of its own, so that it hears both its turn and the engine hanging up."""
+
+    def __init__(self, n):
+        self.n = n
+        self._free = n
+        self._waiting = collections.deque()  # the write end of each one's pipe
+        self._lock = threading.Lock()
+
+    def take(self, conn, seconds):
+        """"ok" with a slot taken; without one, "late" after that many seconds
+        or "gone" when nobody waits for the call any more."""
+        import select
+        with self._lock:
+            if self._free > 0:
+                self._free -= 1
+                return "ok"
+            rfd, wfd = os.pipe()
+            self._waiting.append(wfd)
+        try:
+            deadline = time.monotonic() + seconds
+            while True:
+                ready = select.select([rfd, conn], [], [], max(deadline - time.monotonic(), 0))[0]
+                if rfd in ready:
+                    return "ok"
+                if not ready or _hung_up(conn):
+                    with self._lock:
+                        given = wfd not in self._waiting
+                        if not given:
+                            self._waiting.remove(wfd)
+                    if given:
+                        self.give()  # its turn came just as it left
+                    return "gone" if ready else "late"
+        finally:
+            os.close(rfd)
+            os.close(wfd)
+
+    def give(self):
+        """A slot back: to the call that has waited longest, if any has."""
+        with self._lock:
+            if self._waiting:
+                os.write(self._waiting.popleft(), b"x")
+            else:
+                self._free += 1
+
+
 class _Runner:
-    def __init__(self, jail, expose, api_url):
+    def __init__(self, jail, expose, api_url, max_concurrency=_MAX_CONCURRENCY):
+        self.slots = _Slots(max_concurrency)
         self.jail = jail
         self.expose = [os.path.abspath(os.path.expanduser(p)) for p in expose]
         self.api_url = api_url
@@ -534,6 +587,28 @@ class _Runner:
     # ── the server's side of a call ──
 
     def execute(self, params, send, conn):
+        """Run a call when there is a slot for it. The wait comes out of the
+        call's own timeout, which the engine is counting too; it is given up a
+        little early, for the reason to reach the engine before that ends."""
+        timeout = float(params.get("timeout") or 120)
+        came = time.monotonic()
+        got = self.slots.take(conn, timeout * 0.9)
+        waited = time.monotonic() - came
+        if waited > 1:
+            what = params.get("script") or "an inline script"
+            print(f"[runner] {what} waited {waited:.1f}s for a slot ({self.slots.n} at once): {got}",
+                  file=sys.stderr, flush=True)
+        if got == "late":
+            send({"status": "failed", "error": f"not run: the runner was busy for {waited:.0f}s "
+                  f"with {self.slots.n} other calls (mywant runner start --max-concurrency)"})
+        if got != "ok":
+            return
+        try:
+            self._execute(dict(params, timeout=timeout - waited), send, conn)
+        finally:
+            self.slots.give()
+
+    def _execute(self, params, send, conn):
         """Hand a call to the zygote and pass on what its child writes. The
         child is killed when its time is up or the engine hangs up — what it
         would still do, nobody is waiting for."""
@@ -1159,11 +1234,15 @@ def main():
     ap.add_argument("--expose", action="append", default=[], help="a directory main calls may also read")
     ap.add_argument("--api-url", default="", help="MYWANT_URL as seen from inside the runner")
     ap.add_argument("--relay", action="append", default=[], help="PORT=HOST:PORT, a localhost port passed on")
+    ap.add_argument("--max-concurrency", type=int, default=_MAX_CONCURRENCY, help="runner calls at once; the rest wait")
     opts = ap.parse_args()
+    if opts.max_concurrency < 1:
+        ap.error("--max-concurrency must be at least 1")
 
     global _runner
     if opts.runner:
-        _runner = _Runner(jail=not opts.no_jail, expose=opts.expose, api_url=opts.api_url)
+        _runner = _Runner(jail=not opts.no_jail, expose=opts.expose, api_url=opts.api_url,
+                          max_concurrency=opts.max_concurrency)
         _runner.start_zygote()  # before the server's first thread
     for spec in opts.relay:
         _start_relay(spec)

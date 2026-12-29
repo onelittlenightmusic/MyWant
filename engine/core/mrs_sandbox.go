@@ -46,7 +46,13 @@ type MRSRunnerConfig struct {
 	CustomImage bool   `json:"custom_image,omitempty"` // --image, not one of ours
 	Browser     bool   `json:"browser,omitempty"`
 	HostPorts   []int  `json:"host_ports,omitempty"`
+	// MaxConcurrency is --max-concurrency, 0 when it was not given.
+	MaxConcurrency int `json:"max_concurrency,omitempty"`
 }
+
+// MRSRunnerMaxConcurrency is how many calls a runner runs at once when not told
+// (mrs_agent_service.py's _MAX_CONCURRENCY).
+const MRSRunnerMaxConcurrency = 10
 
 // mrsRunnerDefaultTimeout is sent when the caller set no deadline: the runner
 // kills a child that runs longer.
@@ -174,6 +180,9 @@ type RunnerOptions struct {
 	// "9222=host.docker.internal:9222": a plugin that looks for a server on
 	// localhost finds the one of the machine the container runs on.
 	Relays []string
+	// MaxConcurrency is how many calls run at once; the rest wait their turn.
+	// 0 → MRSRunnerMaxConcurrency.
+	MaxConcurrency int
 }
 
 // RunnerArgs is the service's command line for o, after the script's path.
@@ -190,6 +199,9 @@ func (o RunnerOptions) RunnerArgs() []string {
 	}
 	for _, r := range o.Relays {
 		args = append(args, "--relay", r)
+	}
+	if o.MaxConcurrency != 0 {
+		args = append(args, "--max-concurrency", fmt.Sprint(o.MaxConcurrency))
 	}
 	return args
 }
