@@ -15,10 +15,20 @@ import (
 	"gopkg.in/yaml.v3"
 
 	mywant "mywant/engine/core"
+
+	ws "github.com/onelittlenightmusic/want-spec"
 )
 
-// maxNotifications caps the on-disk notice log. Oldest entries are dropped first.
+// maxNotifications caps the robot-bubble log kept (entries with no Kind).
+// Oldest entries are dropped first.
 const maxNotifications = 500
+
+// maxToldNotices caps the rest — alerts and the notices told to the devices
+// and the murmurs and questions (about sixteen notices a day here, 1,173
+// murmurs, 2026-12) — kept apart from the bubble log so a
+// busy GUI does not push out what a rating, the mute offer (thirty days back,
+// muteOfferAfter) and the murmur measures read.
+const maxToldNotices = 10000
 
 // noticeResultMax: an alert's answer larger than this (as JSON) is kept in the
 // notice by its id only, the answer itself left to the want's own history,
@@ -89,7 +99,52 @@ type NotificationEntry struct {
 	// a timing its event (timings, trigger, condition, output_id), for an
 	// answer heard the murmur it answers (reply_to, from_want_id).
 	Labels map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
+
+	// Notice: what a notice told to the devices keeps (Kind "notice" when it
+	// is that alone, no alert on a tile) — once notices.jsonl and the ratings
+	// beside it, now its row here: a murmur and its notice share an id.
+	Notice *noticeFacts `json:"notice,omitempty" yaml:"notice,omitempty"`
+	// Reads: when it was first read each way (opened, dismissed, rated, list,
+	// near, answered) — once notice-reads.jsonl.
+	Reads map[string]string `json:"reads,omitempty" yaml:"reads,omitempty"`
+	// Ask: what a want asked of the person (Kind "ask", ask_rows.go).
+	Ask *askFacts `json:"ask,omitempty" yaml:"ask,omitempty"`
+	// Murmur: what was said on the board (murmurs.go) — Kind "murmur" when
+	// it is that alone; a want's murmur at a timing shares its alert's id.
+	Murmur *ws.Murmur `json:"murmur,omitempty" yaml:"murmur,omitempty"`
+
+	// Trace: the trace it was born in (a traceparent), kept from when it is
+	// first written (row_trace.go). Links: what it is joined to. Readers:
+	// who read it, how, on which device.
+	Trace   string      `json:"trace,omitempty"   yaml:"trace,omitempty"`
+	Links   []rowLink   `json:"links,omitempty"   yaml:"links,omitempty"`
+	Readers []rowReader `json:"readers,omitempty" yaml:"readers,omitempty"`
 }
+
+// murmurKind is the Kind of a murmur kept with no alert.
+const murmurKind = "murmur"
+
+// noticeFacts is a notice as it was told to the devices, and its rating now.
+type noticeFacts struct {
+	WantID   string `json:"wantId,omitempty"   yaml:"wantId,omitempty"`
+	Want     string `json:"want,omitempty"     yaml:"want,omitempty"`
+	WantType string `json:"wantType,omitempty" yaml:"wantType,omitempty"`
+	// Character: the character it is from, when it is a character's.
+	Character string          `json:"character,omitempty" yaml:"character,omitempty"`
+	Moment    string          `json:"moment,omitempty"    yaml:"moment,omitempty"`
+	Timings   []string        `json:"timings,omitempty"   yaml:"timings,omitempty"`
+	News      *decisionAnswer `json:"news,omitempty"      yaml:"news,omitempty"`
+	Hearers   []string        `json:"hearers,omitempty"   yaml:"hearers,omitempty"`
+	// The last rating given (up | down | none: taken back), when, by which
+	// character, on which device.
+	Rating  string `json:"rating,omitempty"  yaml:"rating,omitempty"`
+	RatedAt string `json:"ratedAt,omitempty" yaml:"ratedAt,omitempty"`
+	RatedBy string `json:"ratedBy,omitempty" yaml:"ratedBy,omitempty"`
+	RatedOn string `json:"ratedOn,omitempty" yaml:"ratedOn,omitempty"`
+}
+
+// noticeKind is the Kind of a notice told to the devices with no alert.
+const noticeKind = "notice"
 
 // NotificationStore appends notices to ~/.mywant/notifications.yaml.
 // Mirrors ThingEventStore: load-modify-save under a mutex, newest last on disk,
@@ -104,7 +159,11 @@ type NotificationStore struct {
 	mu   sync.Mutex
 
 	cached []NotificationEntry
-	stamp  fileStamp
+	// onChange is told each entry written (added or changed), after the
+	// write, outside the lock — the one place what is kept is handed on
+	// (notice_slots.go).
+	onChange func(NotificationEntry)
+	stamp    fileStamp
 
 	// table keeps them, a row each, in ~/.mywant/state.db (core
 	// memory_db.go): a notice or a read writes the rows that changed, not
@@ -143,42 +202,52 @@ func (n *NotificationStore) open() {
 		log.Printf("[NOTIFICATIONS] taking in notifications.yaml: %v", err)
 	}
 	var entries []NotificationEntry
-	_ = t.Each(func(_ string, data []byte) error {
+	var strays []string
+	_ = t.Each(func(id string, data []byte) error {
 		var e NotificationEntry
-		if json.Unmarshal(data, &e) == nil {
+		if json.Unmarshal(data, &e) == nil && e.ID == id {
 			e.Output = slimOutput(e.Output)
 			entries = append(entries, e)
+		} else {
+			strays = append(strays, id) // a second of one ID, kept as ID#n before
 		}
 		return nil
 	})
+	if len(strays) > 0 {
+		_ = t.Delete(strays...)
+	}
 	n.table, n.cached = t, entries
+	n.takeInNotices()
 }
 
+// notificationRows is the log as rows, one an ID — the newest of an ID.
 func notificationRows(entries []NotificationEntry) ([]mywant.KeptRow, error) {
-	rows := make([]mywant.KeptRow, 0, len(entries))
-	seen := make(map[string]int, len(entries))
+	last := make(map[string]int, len(entries))
 	for i := range entries {
+		last[entries[i].ID] = i
+	}
+	rows := make([]mywant.KeptRow, 0, len(entries))
+	for i := range entries {
+		if last[entries[i].ID] != i {
+			continue
+		}
 		b, err := json.Marshal(&entries[i])
 		if err != nil {
 			return nil, err
 		}
-		// The log has held two notices of one ID (2 of 500 here): each its
-		// own row, the second and after named by their count.
-		id := entries[i].ID
-		if k := seen[id]; k > 0 {
-			id = fmt.Sprintf("%s#%d", id, k)
-		}
-		seen[entries[i].ID]++
-		rows = append(rows, mywant.KeptRow{ID: id, Data: b})
+		rows = append(rows, mywant.KeptRow{ID: entries[i].ID, Data: b})
 	}
 	return rows, nil
 }
 
-// load is the log, oldest first — a copy, since callers edit it and save it back.
+// load is the log, oldest first — the store's own, under n.mu: read it, or
+// edit it in place through edit. Not copied: it runs to thousands of rows
+// with the murmurs, and a copy each call is what a notice, a read or a
+// poll of the unread would pay.
 func (n *NotificationStore) load() []NotificationEntry {
 	n.open()
 	if n.table != nil {
-		return append([]NotificationEntry(nil), n.cached...)
+		return n.cached
 	}
 	if !n.stamp.matches(n.path) {
 		stamp := stampOf(n.path) // before reading: a write in between reads again next time
@@ -195,7 +264,7 @@ func (n *NotificationStore) load() []NotificationEntry {
 		}
 		n.cached, n.stamp = entries, stamp
 	}
-	return append([]NotificationEntry(nil), n.cached...)
+	return n.cached
 }
 
 func (n *NotificationStore) save(entries []NotificationEntry) error {
@@ -253,14 +322,114 @@ func (n *NotificationStore) Record(entry NotificationEntry) error {
 
 	entry.Output = slimOutput(entry.Output)
 
-	n.mu.Lock()
-	defer n.mu.Unlock()
-
-	entries := append(n.load(), entry)
-	if len(entries) > maxNotifications {
-		entries = entries[len(entries)-maxNotifications:]
+	if entry.Trace == "" {
+		entry.Trace = takeBornIn(entry.ID)
 	}
-	return n.save(entries)
+	return n.edit(func(entries []NotificationEntry) ([]NotificationEntry, []int) {
+		if i := entryAt(entries, entry.ID); i >= 0 { // said again under its id: the row
+			carryOver(&entry, entries[i])
+			entries[i] = entry
+			return entries, []int{i}
+		}
+		return append(entries, entry), []int{len(entries)}
+	})
+}
+
+// keepLog says which entries stay: the newest maxNotifications of the bubble
+// log, and the newest maxToldNotices of the rest.
+func keepLog(entries []NotificationEntry) []bool {
+	keep := make([]bool, len(entries))
+	bubbles, told := 0, 0
+	for i := len(entries) - 1; i >= 0; i-- {
+		if entries[i].Kind == murmurKind { // kept to maxMurmurs by murmurs.go
+			keep[i] = entries[i].Murmur != nil
+		} else if entries[i].Kind == "" && entries[i].Notice == nil {
+			bubbles++
+			keep[i] = bubbles <= maxNotifications
+		} else {
+			told++
+			keep[i] = told <= maxToldNotices
+		}
+	}
+	return keep
+}
+
+// write keeps entries — the cached log with the entries at changed edited or
+// added after it — under n.mu: in the table, each changed row Put (its ID,
+// the row) and the rows let go (keepLog) deleted, nothing else; in a file,
+// the whole log. It returns the entries written, for onChange.
+func (n *NotificationStore) write(entries []NotificationEntry, changed map[int]bool) ([]NotificationEntry, error) {
+	keep := keepLog(entries)
+	var written []NotificationEntry
+	var gone []string
+	for i := range entries {
+		if !keep[i] {
+			gone = append(gone, entries[i].ID) // one never written: no row, nothing deleted
+			continue
+		}
+		if changed[i] {
+			written = append(written, entries[i])
+			if n.table != nil {
+				b, err := json.Marshal(&entries[i])
+				if err != nil {
+					return nil, err
+				}
+				if err := n.table.Put(entries[i].ID, b); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	out := entries
+	if len(gone) > 0 || len(written) < len(changed) {
+		out = make([]NotificationEntry, 0, len(entries))
+		for i := range entries {
+			if keep[i] {
+				out = append(out, entries[i])
+			}
+		}
+	}
+	if n.table == nil {
+		return written, n.save(out)
+	}
+	if len(gone) > 0 {
+		if err := n.table.Delete(gone...); err != nil {
+			return nil, err
+		}
+	}
+	n.cached = out
+	return written, nil
+}
+
+// edit changes the log under the lock — fn returns it with the indexes it
+// changed or added — writes those, and tells onChange of them after.
+func (n *NotificationStore) edit(fn func(entries []NotificationEntry) ([]NotificationEntry, []int)) error {
+	n.mu.Lock()
+	entries, idx := fn(n.load())
+	var written []NotificationEntry
+	var err error
+	if len(idx) > 0 {
+		changed := make(map[int]bool, len(idx))
+		for _, i := range idx {
+			changed[i] = true
+		}
+		written, err = n.write(entries, changed)
+	}
+	hook := n.onChange
+	n.mu.Unlock()
+	if hook != nil {
+		for _, e := range written {
+			hook(e)
+		}
+	}
+	return err
+}
+
+// OnChange sets what is told of each entry written.
+func (n *NotificationStore) OnChange(fn func(NotificationEntry)) {
+	n.mu.Lock()
+	n.onChange = fn
+	n.mu.Unlock()
 }
 
 // All returns every notice, most-recent first, capped at limit (0 = no cap).
@@ -274,16 +443,357 @@ func (n *NotificationStore) All(limit int) []NotificationEntry {
 		if limit > 0 && len(reversed) >= limit {
 			break
 		}
-		reversed = append(reversed, entries[i])
+		if k := entries[i].Kind; k == noticeKind || k == askKind || k == murmurKind { // GET /notices, the asks, the murmurs: not this log
+			continue
+		}
+		reversed = append(reversed, outward(entries[i]))
 	}
 	return reversed
+}
+
+// outward is e as the log's lists give it: without what the row keeps for
+// itself — the murmur it is (GET /murmurs), the notice's and the ask's facts
+// (GET /notices, the asks) — which made 50 alerts 600 KB.
+func outward(e NotificationEntry) NotificationEntry {
+	e.Murmur, e.Notice, e.Ask = nil, nil, nil
+	return e
 }
 
 // Clear drops every stored notice.
 func (n *NotificationStore) Clear() error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.save([]NotificationEntry{})
+	// The notices told to the devices stay, for their ratings (GET /notices):
+	// only what they raised on the board goes.
+	var kept []NotificationEntry
+	for _, e := range n.load() {
+		if e.Kind == murmurKind {
+			kept = append(kept, e)
+			continue
+		}
+		if e.Notice != nil {
+			e.Kind, e.Read, e.ReadBy, e.Output = noticeKind, false, "", nil
+			kept = append(kept, e)
+		}
+	}
+	return n.save(kept)
+}
+
+// ── notices told to the devices ─────────────────────────────────────────────
+
+// Tell keeps a notice told to the devices: on the alert of its id when there
+// is one (a murmur and its notice are one), else a row of its own.
+func (n *NotificationStore) Tell(r noticeRecord) error {
+	if r.At == "" {
+		r.At = time.Now().Format(time.RFC3339)
+	}
+	return n.edit(func(entries []NotificationEntry) ([]NotificationEntry, []int) {
+		i := entryAt(entries, r.ID)
+		entries = tellInto(entries, i, r)
+		if i < 0 {
+			i = len(entries) - 1
+		}
+		return entries, []int{i}
+	})
+}
+
+// entryAt is the newest entry of this id, or -1.
+func entryAt(entries []NotificationEntry, id string) int {
+	if id == "" {
+		return -1
+	}
+	for i := len(entries) - 1; i >= 0; i-- {
+		if entries[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// tellInto puts r on entries[i], or adds it when i < 0.
+func tellInto(entries []NotificationEntry, i int, r noticeRecord) []NotificationEntry {
+	facts := &noticeFacts{WantID: r.WantID, Want: r.Want, WantType: r.WantType, Character: r.Character,
+		Moment: r.Moment, Timings: r.Timings, News: r.News, Hearers: r.Hearers}
+	if i < 0 {
+		if r.ID == "" {
+			r.ID = "notice-" + time.Now().UTC().Format("20060102T150405.000000000")
+		}
+		e := NotificationEntry{ID: r.ID, At: r.At, Message: r.Text, Kind: noticeKind,
+			Labels: r.Labels, Notice: facts, Trace: r.Trace}
+		addLinks(&e, r.Links)
+		return append(entries, e)
+	}
+	e := &entries[i]
+	if e.Trace == "" {
+		e.Trace = r.Trace
+	}
+	addLinks(e, r.Links)
+	if old := e.Notice; old != nil { // told again: its rating stays
+		facts.Rating, facts.RatedAt, facts.RatedBy, facts.RatedOn = old.Rating, old.RatedAt, old.RatedBy, old.RatedOn
+	}
+	e.Notice = facts
+	if e.Labels == nil {
+		e.Labels = r.Labels
+	}
+	if e.Message == "" {
+		e.Message = r.Text
+	}
+	return entries
+}
+
+// Notice is the notice told of this id.
+func (n *NotificationStore) Notice(id string) (noticeRecord, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	entries := n.load()
+	if i := entryAt(entries, id); i >= 0 && entries[i].Notice != nil {
+		return entries[i].noticeRecord(), true
+	}
+	return noticeRecord{}, false
+}
+
+// Notices is the notices told, oldest first.
+func (n *NotificationStore) Notices() []NotificationEntry {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	var out []NotificationEntry
+	for _, e := range n.load() {
+		if e.Notice != nil {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// allRows is every entry kept, oldest first — notices told alone too — a copy.
+func (n *NotificationStore) allRows() []NotificationEntry {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]NotificationEntry(nil), n.load()...)
+}
+
+// eachRow calls fn with every entry, oldest first, under the lock (fn must
+// not call the store); false from fn stops.
+func (n *NotificationStore) eachRow(fn func(e *NotificationEntry) bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	entries := n.load()
+	for i := range entries {
+		if !fn(&entries[i]) {
+			return
+		}
+	}
+}
+
+// noticeRecord is the notice as GET /notices tells it.
+func (e NotificationEntry) noticeRecord() noticeRecord {
+	f := e.Notice
+	if f == nil {
+		f = &noticeFacts{}
+	}
+	return noticeRecord{ID: e.ID, At: e.At, WantID: f.WantID, Want: f.Want, WantType: f.WantType,
+		Character: f.Character, Text: e.Message, Moment: f.Moment, Timings: f.Timings, Labels: e.Labels, News: f.News,
+		Hearers: f.Hearers}
+}
+
+// Rate keeps the rating given to a notice — the last stands.
+func (n *NotificationStore) Rate(id, rating, at, by, device string) error {
+	found := false
+	err := n.edit(func(entries []NotificationEntry) ([]NotificationEntry, []int) {
+		i := entryAt(entries, id)
+		if i < 0 || entries[i].Notice == nil {
+			return entries, nil
+		}
+		found = true
+		f := *entries[i].Notice
+		f.Rating, f.RatedAt, f.RatedBy, f.RatedOn = rating, at, by, device
+		entries[i].Notice = &f
+		return entries, []int{i}
+	})
+	if err == nil && !found {
+		err = fmt.Errorf("notice %s not kept", id)
+	}
+	return err
+}
+
+// NoteRead keeps when the entry of this id was first read this way.
+func (n *NotificationStore) NoteRead(id, by string) error {
+	return n.edit(func(entries []NotificationEntry) ([]NotificationEntry, []int) {
+		i := entryAt(entries, id)
+		if i < 0 || !noteReadOn(&entries[i], by, time.Now().Format(time.RFC3339)) {
+			return entries, nil
+		}
+		return entries, []int{i}
+	})
+}
+
+// NoteReads is NoteRead for these ids, in one write.
+func (n *NotificationStore) NoteReads(ids []string, by string) error {
+	return n.NoteReadsBy(ids, rowReader{How: by})
+}
+
+// NoteReadsBy keeps who read these, how, on which device — each first
+// reading this way, and the reader beside it.
+func (n *NotificationStore) NoteReadsBy(ids []string, r rowReader) error {
+	if r.At == "" {
+		r.At = time.Now().Format(time.RFC3339)
+	}
+	return n.edit(func(entries []NotificationEntry) ([]NotificationEntry, []int) {
+		var idx []int
+		for _, id := range ids {
+			i := entryAt(entries, id)
+			if i < 0 {
+				continue
+			}
+			first := noteReadOn(&entries[i], r.How, r.At)
+			added := false
+			if r.Device != "" || r.Character != "" {
+				dup := false
+				for _, h := range entries[i].Readers {
+					if h.How == r.How && h.Device == r.Device && h.Character == r.Character {
+						dup = true
+						break
+					}
+				}
+				if !dup {
+					entries[i].Readers = append(append([]rowReader(nil), entries[i].Readers...), r)
+					added = true
+				}
+			}
+			if first || added {
+				idx = append(idx, i)
+			}
+		}
+		return entries, idx
+	})
+}
+
+// LinkRow joins a row to more (rowLink), when not already.
+func (n *NotificationStore) LinkRow(id string, ls ...rowLink) error {
+	return n.edit(func(entries []NotificationEntry) ([]NotificationEntry, []int) {
+		if i := entryAt(entries, id); i >= 0 && addLinks(&entries[i], ls) {
+			return entries, []int{i}
+		}
+		return entries, nil
+	})
+}
+
+// RowTrace is the trace a row is in (its own, worked out, when it kept none).
+func (n *NotificationStore) RowTrace(id string) string {
+	tp := ""
+	n.eachRow(func(e *NotificationEntry) bool {
+		if e.ID == id {
+			tp = rowTraceparent(*e)
+		}
+		return true
+	})
+	return tp
+}
+
+func noteReadOn(e *NotificationEntry, by, at string) bool {
+	if _, had := e.Reads[by]; had {
+		return false
+	}
+	reads := make(map[string]string, len(e.Reads)+1)
+	for k, v := range e.Reads {
+		reads[k] = v
+	}
+	reads[by] = at
+	e.Reads = reads
+	return true
+}
+
+// FirstRead is how it was first read: its alert's way (opened, when it says
+// none), else the earliest kept in Reads; "" when unread.
+func (e NotificationEntry) FirstRead() string {
+	if e.Kind == "alert" && e.Read {
+		if e.ReadBy == "" {
+			return "opened"
+		}
+		return e.ReadBy
+	}
+	by, at := "", ""
+	for k, v := range e.Reads {
+		if at == "" || v < at || (v == at && k < by) {
+			by, at = k, v
+		}
+	}
+	return by
+}
+
+// takeInNotices takes notices.jsonl, notice-ratings.jsonl and
+// notice-reads.jsonl into the log, once, and renames them .imported: each
+// notice onto the alert of its id, or a row of its own, in the order told.
+func (n *NotificationStore) takeInNotices() {
+	path := noticesFile()
+	entries := n.load()
+	took := false
+	if _, err := os.Stat(path); err == nil {
+		took = true
+		readJSONLines(path, func(r noticeRecord) {
+			entries = tellInto(entries, entryAt(entries, r.ID), r)
+		})
+		readJSONLines(noticeRatingsFile(), func(r noticeRating) {
+			if i := entryAt(entries, r.ID); i >= 0 && entries[i].Notice != nil {
+				f := *entries[i].Notice
+				f.Rating, f.RatedAt, f.RatedBy, f.RatedOn = r.Rating, r.At, r.Character, r.Device
+				entries[i].Notice = &f
+			}
+		})
+		readJSONLines(noticeReadsFile(), func(r noticeRead) {
+			if i := entryAt(entries, r.ID); i >= 0 {
+				noteReadOn(&entries[i], r.By, r.At)
+			}
+		})
+	}
+	entries, tookAsks := takeInAsks(entries)
+	if !took && !tookAsks {
+		return
+	}
+	sortByAt(entries)
+	keep := keepLog(entries)
+	out := entries[:0]
+	for i := range entries {
+		if keep[i] {
+			out = append(out, entries[i])
+		}
+	}
+	if err := n.save(out); err != nil {
+		log.Printf("[NOTIFICATIONS] taking in the notices and asks: %v", err)
+		return
+	}
+	for _, p := range []string{path, noticeRatingsFile(), noticeReadsFile(), initiativeHomeFile(asksFile)} {
+		if _, err := os.Stat(p); err == nil {
+			_ = os.Rename(p, p+".imported")
+		}
+	}
+	log.Printf("[NOTIFICATIONS] took the notices and asks into the log (%d kept)", len(out))
+}
+
+// homeNotices is the log in ~/.mywant — the server's, and where a notice is
+// told from anywhere (noteNotice): one store, one cache. Made again when the
+// home changes (a test's HOME).
+var homeNotices struct {
+	sync.Mutex
+	dir   string
+	store *NotificationStore
+}
+
+// forgetNoticeStore drops the store (a test's restart).
+func forgetNoticeStore() {
+	homeNotices.Lock()
+	homeNotices.store = nil
+	homeNotices.Unlock()
+}
+
+func noticeStore() *NotificationStore {
+	dir := mywant.MyWantHomeDir()
+	homeNotices.Lock()
+	defer homeNotices.Unlock()
+	if homeNotices.store == nil || homeNotices.dir != dir {
+		homeNotices.store, homeNotices.dir = newNotificationStore(), dir
+	}
+	return homeNotices.store
 }
 
 // ── per-want alerts ─────────────────────────────────────────────────────────
@@ -371,11 +881,14 @@ func (n *NotificationStore) ForWant(id string, limit int) (entries []Notificatio
 		if e.TargetType != "want" || e.TargetID != id {
 			continue
 		}
+		if k := e.Kind; k == noticeKind || k == askKind || k == murmurKind {
+			continue
+		}
 		if e.Kind == "alert" && !e.Read {
 			unread++
 		}
 		if limit == 0 || len(entries) < limit {
-			entries = append(entries, e)
+			entries = append(entries, outward(e))
 		}
 	}
 	return entries, unread
@@ -419,21 +932,23 @@ func (n *NotificationStore) MarkReadIDs(ids []string, by string) ([]string, erro
 }
 
 func (n *NotificationStore) markRead(which func(*NotificationEntry) bool, by string) ([]string, error) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	entries := n.load()
 	var read []string
-	for i := range entries {
-		e := &entries[i]
-		if e.Kind == "alert" && e.TargetType == "want" && !e.Read && which(e) {
-			e.Read, e.ReadBy = true, by
-			read = append(read, e.ID)
+	err := n.edit(func(entries []NotificationEntry) ([]NotificationEntry, []int) {
+		var idx []int
+		for i := range entries {
+			e := &entries[i]
+			if e.Kind == "alert" && e.TargetType == "want" && !e.Read && which(e) {
+				e.Read, e.ReadBy = true, by
+				read = append(read, e.ID)
+				idx = append(idx, i)
+			}
 		}
-	}
+		return entries, idx
+	})
 	if len(read) == 0 {
-		return nil, nil
+		return nil, err
 	}
-	return read, n.save(entries)
+	return read, err
 }
 
 // ReadAlerts is how each read alert was read, by id: its ReadBy, or
@@ -480,4 +995,45 @@ func notificationsYAML(entries []NotificationEntry) ([]byte, error) {
 		out = append(out, piece...)
 	}
 	return out, nil
+}
+
+// ── murmurs ─────────────────────────────────────────────────────────────────
+
+// keepMurmurs writes these murmurs (said, heard or answered) onto their rows
+// — the alert of the same id, or a row of their own — and lets those of the
+// gone ids go: the row, when it was the murmur alone.
+func (n *NotificationStore) keepMurmurs(changed []ws.Murmur, gone []string) error {
+	return n.edit(func(entries []NotificationEntry) ([]NotificationEntry, []int) {
+		var idx []int
+		for _, id := range gone {
+			if i := entryAt(entries, id); i >= 0 && entries[i].Murmur != nil {
+				entries[i].Murmur = nil
+				idx = append(idx, i)
+			}
+		}
+		for k := range changed {
+			m := changed[k]
+			if i := entryAt(entries, m.Metadata.ID); i >= 0 {
+				entries[i].Murmur = &m
+				idx = append(idx, i)
+				continue
+			}
+			entries = append(entries, NotificationEntry{ID: m.Metadata.ID, At: m.Metadata.At, Message: m.Spec.Text,
+				Kind: murmurKind, Murmur: &m, Trace: takeBornIn(m.Metadata.ID)})
+			idx = append(idx, len(entries)-1)
+		}
+		return entries, idx
+	})
+}
+
+// keptMurmurs is the murmurs kept, oldest first.
+func (n *NotificationStore) keptMurmurs() []ws.Murmur {
+	var out []ws.Murmur
+	n.eachRow(func(e *NotificationEntry) bool {
+		if e.Murmur != nil {
+			out = append(out, *e.Murmur)
+		}
+		return true
+	})
+	return out
 }

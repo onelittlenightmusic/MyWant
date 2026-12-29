@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"go.opentelemetry.io/otel/attribute"
 	"log"
 	"strings"
 	"time"
@@ -57,6 +58,14 @@ func (s *Server) RegisterOutputCallback() {
 		if !tell.Murmur && !tell.Notify {
 			return
 		}
+		// Its saying, a trace of its own (linked to the want's): the advice,
+		// the line voiced, the murmur and the notice of it, and what came of
+		// them later — heard, asked, read (row_trace.go).
+		said, saySpan := mywant.SpanLinked("want.said", mywant.Ref{Kind: mywant.ActorWant, ID: w.Metadata.ID}, mywant.Ref{},
+			[]string{mywant.Traceparent(mywant.ContextFor(mywant.ActorWant, w.Metadata.ID))},
+			attribute.String(mywant.AttrWantID, w.Metadata.ID), attribute.String(mywant.AttrWantType, w.Metadata.Type),
+			attribute.Bool("tell.murmur", tell.Murmur), attribute.Bool("tell.notify", tell.Notify))
+		defer saySpan.End()
 		// Its type's advice on it (want_advice.go), told with it.
 		{
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -69,6 +78,8 @@ func (s *Server) RegisterOutputCallback() {
 		// want that heard it names in its answer, and what a rating of the
 		// notice is about.
 		murmurID := "notif-" + time.Now().UTC().Format("20060102T150405.000000000")
+		bornIn(murmurID, mywant.Traceparent(said))
+		saySpan.SetAttributes(attribute.String("row.id", murmurID))
 		ev := initiativeEvent{
 			Kind: initiativeOutput, WantID: w.Metadata.ID, WantName: w.Metadata.Name,
 			WantType: w.Metadata.Type, Message: msg, Moment: w.TimingMoments(tell.Timings),
@@ -133,18 +144,23 @@ func (s *Server) RegisterOutputCallback() {
 			if a, by, ok := s.outputNews(w, msg, ev.Moment); ok {
 				ev.News, ev.NewsBy = &a, by
 				push = !pushHeld(a, pushNewsThreshold())
+				if !push {
+					saySpan.SetAttributes(attribute.String("push.held_by", "laya"))
+				}
 			}
 		}
 		// Someone asleep in a bed (bed_quiet.go): nothing pushed to the devices
 		// — but what the bed hears, set to wake them (an alarm beside it).
 		if push && s.asleep() && !s.wakes(w, tell.Timings) {
 			push = false
+			saySpan.SetAttributes(attribute.String("push.held_by", "asleep"))
 		}
 		if tell.Notify {
 			ev.Push = "sent"
 			if !push {
 				ev.Push = "held"
 			}
+			saySpan.SetAttributes(attribute.String("push", ev.Push))
 		}
 		if tell.Murmur && !characterWantTypes[w.Metadata.Type] {
 			s.robotInitiativeNotify(ev)
@@ -156,18 +172,25 @@ func (s *Server) RegisterOutputCallback() {
 		if title == "" {
 			title = "MyWant"
 		}
-		s.sendWantPush(w.Metadata.ID, title, msg, "/w/"+w.Metadata.ID)
-		// And to every page open on it — a browser's tab, the app's — which
-		// shows it as the device's own notification while it is open: no
-		// push service to sign up to, nothing to set but the permission.
-		// Kept, for a rating of it (👍 / 👎, notices.go) to find what it was.
+		// To the devices, as what was heard by whoever is on it or carries
+		// it in their bag — no one, nothing told (notice_slots.go). Kept, and
+		// handed on from there: the pages show it as the device's own
+		// notification, their character's heard slot rewritten.
+		hearers := s.hearersOf(w)
+		if len(hearers) == 0 {
+			saySpan.SetAttributes(attribute.String("push", "no-hearers"))
+			return
+		}
+		saySpan.SetAttributes(attribute.StringSlice("hearers", hearers))
+		// Web Push too: shown under the want's subscription, as the first
+		// hearer's slot (its next words replace it).
+		_, pushSpan := mywant.Span(said, "push.web", mywant.Ref{Kind: mywant.ActorEngine, ID: "push"}, mywant.Ref{Kind: "slot", ID: heardSlot(hearers[0])})
+		s.sendWantPushIn(heardSlot(hearers[0]), w.Metadata.ID, title, msg, "/w/"+w.Metadata.ID)
+		pushSpan.End()
 		noteNotice(noticeRecord{
 			ID: murmurID, WantID: w.Metadata.ID, Want: w.Metadata.Name, WantType: w.Metadata.Type,
-			Text: msg, Moment: ev.Moment, Timings: tell.Timings, Labels: labels, News: ev.News,
-		})
-		broadcastSSE(noticeEvent, wantNotice{
-			ID: murmurID, WantID: w.Metadata.ID, WantType: w.Metadata.Type, Title: title, Body: msg,
-			Off: mywant.GetDeviceStore().Settings().NoticesOff, Labels: labels,
+			Text: msg, Moment: ev.Moment, Timings: tell.Timings, Labels: labels, News: ev.News, Hearers: hearers,
+			Trace: mywant.Traceparent(said),
 		})
 	}
 }
@@ -199,6 +222,19 @@ type wantNotice struct {
 	// picture (their photo, when they have one, is read from the character).
 	Avatar string `json:"avatar,omitempty"`
 	Color  string `json:"color,omitempty"`
+
+	// Slot: the device's notification it is shown as — a new notice of the
+	// slot replaces the last (notice_slots.go). For: whose slot, when it is
+	// what a character heard (heard:<character>): only that character's
+	// devices show it. Lines: what the slot holds, newest first (Body,
+	// joined). Ask and Choices: a question's, answered from the notification
+	// (POST /asks/answer). Quiet: shown without a sound (what was done).
+	Slot    string   `json:"slot,omitempty"`
+	For     string   `json:"for,omitempty"`
+	Lines   []string `json:"lines,omitempty"`
+	Ask     string   `json:"ask,omitempty"`
+	Choices []string `json:"choices,omitempty"`
+	Quiet   bool     `json:"quiet,omitempty"`
 }
 
 // newsVoice is a want's news said in its own voice (mywant.WantNewsVoice) —

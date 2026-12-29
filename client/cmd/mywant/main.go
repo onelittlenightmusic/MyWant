@@ -52,6 +52,7 @@ func main() {
 	rootCmd.AddCommand(commands.CharactersCmd)
 	rootCmd.AddCommand(commands.ActsCmd)
 	rootCmd.AddCommand(commands.StoryCmd)
+	rootCmd.AddCommand(commands.TracesCmd)
 	rootCmd.AddCommand(commands.PatternsCmd)
 
 	rootCmd.AddCommand(commands.AgentsCmd)

@@ -128,6 +128,12 @@ func (s *Server) pushUnsubscribe(w http.ResponseWriter, r *http.Request) {
 // wantID. Best-effort and asynchronous per subscription; a 404/410 from the
 // push service means the browser is gone, so the subscription is dropped.
 func (s *Server) sendWantPush(wantID, title, body, url string) {
+	s.sendWantPushIn("", wantID, title, body, url)
+}
+
+// sendWantPushIn is sendWantPush shown as slot's notification (sw.js's tag):
+// the slot's next words replace it.
+func (s *Server) sendWantPushIn(slot, wantID, title, body, url string) {
 	if !s.pushEnabled() {
 		return
 	}
@@ -142,6 +148,7 @@ func (s *Server) sendWantPush(wantID, title, body, url string) {
 		"body":       body,
 		"url":        url,
 		"wantId":     wantID,
+		"slot":       slot,
 		"badgeCount": unreadTotal,
 	})
 

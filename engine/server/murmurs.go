@@ -17,14 +17,13 @@ package server
 //	POST /api/v1/wants/{id}/reading-prompt                        ReadingPromptRequest → ReadingPrompt
 //
 // Every answer comes as YAML with ?format=yaml (or Accept: application/yaml).
-// Kept in ~/.mywant/murmurs.json, the newest maxMurmurs.
+// Kept as rows of the log in ~/.mywant/state.db, the newest maxMurmurs.
 
 import (
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
-	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"sort"
@@ -56,50 +55,50 @@ var (
 
 func murmursFile() string { return initiativeHomeFile("murmurs.json") }
 
-// murmurTable keeps them, a row each, in ~/.mywant/state.db (core
-// memory_db.go): a murmur said, heard or answered writes its row, not the
-// 3.7MB of them all as murmurs.json did. Nil when the database could not be
-// opened: then murmurs.json, as before.
-var murmurTable *mywant.KeptTable
+// The murmurs are kept as rows of the log (notification_store.go): a
+// murmur said, heard or answered writes its row — the alert's, when it is a
+// want's at a timing (one id) — not the 3.7MB of them all as murmurs.json did.
+// The table they had of their own (murmurs, 2026-12-25) and murmurs.json
+// before it are taken in once.
 
 func loadMurmursLocked() {
 	if murmursLoaded {
 		return
 	}
 	murmursLoaded = true
-	t, err := mywant.Table("murmurs")
-	if err != nil {
-		log.Printf("[MURMURS] the database: %v — kept in murmurs.json", err)
-		if b, err := os.ReadFile(murmursFile()); err == nil {
-			_ = json.Unmarshal(b, &murmurs)
+	store := noticeStore()
+	var old []ws.Murmur
+	if b, err := os.ReadFile(murmursFile()); err == nil {
+		if json.Unmarshal(b, &old) == nil {
+			_ = os.Rename(murmursFile(), murmursFile()+".imported")
 		}
-		return
 	}
-	murmurTable = t
-	if _, err := t.TakeIn(murmursFile(), func(b []byte) ([]mywant.KeptRow, error) {
-		var list []json.RawMessage
-		if err := json.Unmarshal(b, &list); err != nil {
-			return nil, err
-		}
-		rows := make([]mywant.KeptRow, 0, len(list))
-		for _, raw := range list {
+	if t, err := mywant.Table("murmurs"); err == nil {
+		var ids []string
+		_ = t.Each(func(id string, data []byte) error {
 			var m ws.Murmur
-			if err := json.Unmarshal(raw, &m); err != nil {
-				return nil, err
+			if json.Unmarshal(data, &m) == nil {
+				old = append(old, m)
 			}
-			rows = append(rows, mywant.KeptRow{ID: m.Metadata.ID, Data: raw})
+			ids = append(ids, id)
+			return nil
+		})
+		if len(old) > 0 {
+			if err := store.keepMurmurs(old, nil); err != nil {
+				log.Printf("[MURMURS] taking in the murmurs: %v", err)
+				murmurs = old
+				return
+			}
+			log.Printf("[MURMURS] took %d murmurs into the log", len(old))
 		}
-		return rows, nil
-	}); err != nil {
-		log.Printf("[MURMURS] taking in murmurs.json: %v", err)
+		if len(ids) > 0 {
+			_ = t.Delete(ids...)
+		}
+	} else if len(old) > 0 {
+		_ = store.keepMurmurs(old, nil)
 	}
-	_ = t.Each(func(_ string, data []byte) error {
-		var m ws.Murmur
-		if json.Unmarshal(data, &m) == nil {
-			murmurs = append(murmurs, m)
-		}
-		return nil
-	})
+	murmurs = store.keptMurmurs()
+	sort.SliceStable(murmurs, func(i, j int) bool { return murmurs[i].Metadata.At < murmurs[j].Metadata.At })
 }
 
 // saveMurmursLocked keeps what changed — the murmurs given, said or added
@@ -112,21 +111,8 @@ func saveMurmursLocked(changed ...ws.Murmur) {
 		}
 		murmurs = append([]ws.Murmur(nil), murmurs[len(murmurs)-maxMurmurs:]...)
 	}
-	if murmurTable == nil {
-		if b, err := json.Marshal(murmurs); err == nil {
-			_ = safefile.Write(murmursFile(), b, 0o644)
-		}
-		return
-	}
-	for _, m := range changed {
-		if b, err := json.Marshal(m); err == nil {
-			if err := murmurTable.Put(m.Metadata.ID, b); err != nil {
-				log.Printf("[MURMURS] keeping %s: %v", m.Metadata.ID, err)
-			}
-		}
-	}
-	if len(gone) > 0 {
-		_ = murmurTable.Delete(gone...)
+	if err := noticeStore().keepMurmurs(changed, gone); err != nil {
+		log.Printf("[MURMURS] keeping: %v", err)
 	}
 }
 

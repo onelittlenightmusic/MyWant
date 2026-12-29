@@ -19,6 +19,7 @@ package types
 import (
 	"context"
 	"fmt"
+	"go.opentelemetry.io/otel/attribute"
 	"strings"
 	"sync"
 	"time"
@@ -231,7 +232,15 @@ func mindStep(want *Want, m Mind) {
 // unless the turn failed (mindFail).
 func mindTurn(want *Want, m Mind, self string, t MindTurn) string {
 	StoreStateMulti(want, map[string]any{"mind_status": ws_thinking, "mind_doing": "", "last_error": ""})
+	// A turn, a trace of its own linked to its mouth's: who answered, with
+	// which mind, how long it took (words said only as text.*).
+	_, sp := SpanLinked("mind.turn", Ref{Kind: ActorCharacter, ID: self}, Ref{Kind: ActorWant, ID: want.Metadata.ID},
+		[]string{Traceparent(ContextFor(ActorWant, want.Metadata.ID))},
+		attribute.String(AttrCharacter, self), attribute.Bool("mind.chat", t.Chat),
+		attribute.String(TextAttrPrefix+"said", t.Text))
 	answer := strings.TrimSpace(m.Turn(want, self, t))
+	sp.SetAttributes(attribute.String("mind.status", GetCurrent(want, "mind_status", "")), attribute.String(TextAttrPrefix+"answer", answer))
+	sp.End()
 	if GetCurrent(want, "mind_status", "") != ws_failed {
 		StoreStateMulti(want, map[string]any{"mind_status": ws_idle, "mind_doing": ""})
 	}

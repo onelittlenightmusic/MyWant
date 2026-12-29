@@ -995,6 +995,25 @@ func (c *wantContextStore) standing(wantID, character string) bool {
 	return wc != nil && wc.Characters[character] != nil && wc.Characters[character].StandingSince != ""
 }
 
+// standingOn is the characters on want now.
+func (c *wantContextStore) standingOn(wantID string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.loadLocked()
+	wc := c.byWant[wantID]
+	if wc == nil {
+		return nil
+	}
+	var out []string
+	for id, b := range wc.Characters {
+		if b != nil && b.StandingSince != "" {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // suggestQuiet: whether want keeps quiet with character (suggest_quiet).
 func (c *wantContextStore) suggestQuiet(wantID, character string, now time.Time) bool {
 	c.mu.Lock()

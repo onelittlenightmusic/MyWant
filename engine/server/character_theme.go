@@ -397,9 +397,8 @@ func (s *Server) themeGo(c mywant.Character, person string, w themeWord, rec the
 func (s *Server) tellThemeNotice(c mywant.Character, w themeWord) string {
 	id := "notif-" + time.Now().UTC().Format("20060102T150405.000000000")
 	labels := map[string]string{"reason": "theme", "timing": w.Kind, "character": c.ID}
+	// Kept, and handed on from there: c's slot rewritten (notice_slots.go).
 	noteNotice(noticeRecord{ID: id, Character: c.ID, Text: w.Text, Moment: w.Kind, Timings: []string{w.Kind}, Labels: labels})
-	broadcastSSE(noticeEvent, wantNotice{ID: id, WantType: "character:" + c.ID, Title: c.Name, Body: w.Text, Character: c.ID,
-		Avatar: c.Avatar, Color: c.Color, Off: mywant.GetDeviceStore().Settings().NoticesOff, Labels: labels})
 	return id
 }
 

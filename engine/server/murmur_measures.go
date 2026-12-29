@@ -140,23 +140,6 @@ func murmurMeasures(since time.Time) []*murmurMeasure {
 	}
 	murmursMu.Unlock()
 
-	noticesMu.Lock()
-	defer noticesMu.Unlock()
-	readJSONLines(noticesFile(), func(n noticeRecord) {
-		if n.WantID == "" || n.Character != "" || !recent(n.At) {
-			return
-		}
-		// An offer to who stands on it is no murmur (want_suggest.go).
-		if why := n.Labels["reason"]; why != "" && why != "timing" {
-			return
-		}
-		x := by[n.ID]
-		if x == nil {
-			x = &murmurMeasure{ID: n.ID, WantID: n.WantID, WantType: n.WantType, At: n.At, Timings: n.Timings}
-			by[n.ID] = x
-		}
-		x.Pushed = true
-	})
 	first := func(m *map[string]string, key, at string) {
 		if *m == nil {
 			*m = map[string]string{}
@@ -165,22 +148,38 @@ func murmurMeasures(since time.Time) []*murmurMeasure {
 			(*m)[key] = at
 		}
 	}
-	readJSONLines(noticeReadsFile(), func(r noticeRead) {
-		if x := by[r.ID]; x != nil {
-			first(&x.Reads, r.By, r.At)
+	rows := noticeStore().allRows()
+	for _, e := range rows {
+		n := e.noticeRecord()
+		if e.Notice == nil || n.WantID == "" || n.Character != "" || !recent(n.At) {
+			continue
 		}
-	})
+		// An offer to who stands on it is no murmur (want_suggest.go).
+		if why := n.Labels["reason"]; why != "" && why != "timing" {
+			continue
+		}
+		x := by[n.ID]
+		if x == nil {
+			x = &murmurMeasure{ID: n.ID, WantID: n.WantID, WantType: n.WantType, At: n.At, Timings: n.Timings}
+			by[n.ID] = x
+		}
+		x.Pushed = true
+	}
+	for _, e := range rows {
+		x := by[e.ID]
+		if x == nil {
+			continue
+		}
+		for way, at := range e.Reads {
+			first(&x.Reads, way, at)
+		}
+		if f := e.Notice; f != nil && f.Rating != "none" {
+			x.Rating = f.Rating
+		}
+	}
 	readJSONLines(noticeShownFile(), func(v noticeShown) {
 		if x := by[v.ID]; x != nil {
 			first(&x.Shown, v.Where, v.At)
-		}
-	})
-	readJSONLines(noticeRatingsFile(), func(r noticeRating) {
-		if x := by[r.ID]; x != nil {
-			x.Rating = r.Rating
-			if r.Rating == "none" {
-				x.Rating = ""
-			}
 		}
 	})
 	out := make([]*murmurMeasure, 0, len(by))

@@ -28,6 +28,8 @@ package server
 import (
 	"context"
 	"fmt"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"log"
 	"strings"
 	"time"
@@ -67,6 +69,9 @@ type errand struct {
 	asker    string // who sent it (a character id), when known
 	expected *Memory
 	at       time.Time
+	// trace: the errand as one — asked, walked, the want run again, waited
+	// for, judged, reported, its notice and its reading (row_trace.go).
+	trace string
 }
 
 // robotRunsAgain: the tool's run had the want answer again — an errand.
@@ -93,6 +98,17 @@ func (s *Server) startErrand(b robotBody, wantID, question, asker string, expect
 		detail["heard_at"] = expected.At
 	}
 	story.add(ws.StoryEvent{Character: b.Character, Kind: storyKindErrandExpect, To: s.storyWant(wantID), Detail: detail})
+	if mywant.TracingOn() {
+		// A trace of its own, linked to the want's: what it waits for is in
+		// it; the want goes on beyond it.
+		ctx, sp := mywant.SpanLinked("errand.asked", mywant.Ref{Kind: mywant.ActorCharacter, ID: b.Character}, mywant.Ref{Kind: mywant.ActorWant, ID: wantID},
+			[]string{mywant.Traceparent(mywant.ContextFor(mywant.ActorWant, wantID))},
+			attribute.String(mywant.AttrCharacter, b.Character), attribute.String(mywant.AttrWantID, wantID),
+			attribute.String("errand.asker", asker), attribute.Bool("errand.expected", expected != nil),
+			attribute.String(mywant.TextAttrPrefix+"question", question))
+		sp.End()
+		e.trace = mywant.Traceparent(ctx)
+	}
 	go s.finishErrand(e)
 }
 
@@ -110,10 +126,26 @@ func rememberedOf(character, wantID string) *Memory {
 // finishErrand waits for the want's answer, compares it with what was
 // expected, and reports.
 func (s *Server) finishErrand(e errand) {
+	var sp trace.Span
+	if e.trace != "" {
+		var ctx context.Context
+		ctx, sp = mywant.Span(mywant.ContextOf(e.trace), "errand", mywant.Ref{Kind: mywant.ActorCharacter, ID: e.body.Character}, mywant.Ref{Kind: mywant.ActorWant, ID: e.wantID},
+			attribute.String(mywant.AttrCharacter, e.body.Character), attribute.String(mywant.AttrWantID, e.wantID))
+		defer sp.End()
+		e.trace = mywant.Traceparent(ctx)
+	}
+	_, wait := mywant.Span(mywant.ContextOf(e.trace), "errand.wait", mywant.Ref{Kind: mywant.ActorCharacter, ID: e.body.Character}, mywant.Ref{Kind: mywant.ActorWant, ID: e.wantID})
 	w := s.waitForAnswer(e.wantID)
 	if w == nil {
+		wait.SetAttributes(attribute.String("errand.end", "no-answer"))
+		wait.End()
+		if sp != nil {
+			sp.SetAttributes(attribute.String("errand.end", "no-answer"))
+		}
 		return
 	}
+	wait.SetAttributes(attribute.String("want.status", string(w.Status)))
+	wait.End()
 	say, mood := s.standingWords(w)
 	if strings.TrimSpace(say) == "" {
 		return
@@ -124,7 +156,14 @@ func (s *Server) finishErrand(e errand) {
 	// Heard, as any asking is (and kept, if it moves them).
 	s.heardBy(e.body.Character, w, say, mood, 0, memories.now())
 
+	_, judge := mywant.Span(mywant.ContextOf(e.trace), "errand.judge", mywant.Ref{Kind: mywant.ActorCharacter, ID: e.body.Character}, mywant.Ref{Kind: mywant.ActorWant, ID: e.wantID},
+		attribute.String(mywant.TextAttrPrefix+"found", say))
 	verdict, why, report := s.judgeErrand(e, w, say)
+	judge.SetAttributes(attribute.String("errand.verdict", verdict), attribute.String(mywant.TextAttrPrefix+"report", report))
+	judge.End()
+	if sp != nil {
+		sp.SetAttributes(attribute.String("errand.verdict", verdict))
+	}
 	story.add(ws.StoryEvent{Character: e.body.Character, Kind: storyKindErrandFind, To: storyWantPlace(w),
 		Detail: map[string]string{"found": say, "verdict": verdict, "why": why}})
 	cards := s.robotAnswerCards(robotTurn{Steps: []robotStep{{Card: &robotCard{Kind: "want", ID: w.Metadata.ID, Name: w.Metadata.Name}}}})
@@ -140,7 +179,8 @@ func (s *Server) finishErrand(e errand) {
 		ws.CharacterStateErrandVerdict:   verdict,
 		ws.CharacterStateErrandDifferent: verdict == errandDifferent,
 		ws.CharacterStateErrandReport:    report,
-	}, &characterAbout{wantID: w.Metadata.ID, wantName: w.Metadata.Name, wantType: w.Metadata.Type})
+	}, &characterAbout{wantID: w.Metadata.ID, wantName: w.Metadata.Name, wantType: w.Metadata.Type, trace: e.trace,
+		links: []rowLink{{Rel: relCausedBy, Kind: "errand", ID: e.wantID}}})
 	log.Printf("[errand] %s at %s: %s — %s", e.body.Character, w.Metadata.Name, verdict, report)
 }
 
@@ -175,7 +215,7 @@ func (s *Server) judgeErrand(e errand, w *mywant.Want, found string) (verdict, w
 	if strings.TrimSpace(e.expected.Say) == strings.TrimSpace(found) {
 		return errandSame, "同じことば", fmt.Sprintf("%s見てきました。%sは前と同じでした：%s", to, w.Metadata.Name, found)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), errandModelWait)
+	ctx, cancel := context.WithTimeout(mywant.ContextOf(e.trace), errandModelWait)
 	defer cancel()
 	verdict = errandUnknown
 	text, _, err := generateText(ctx, errandPrompt(e, name, w, found), false, errandModelWait)

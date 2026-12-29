@@ -52,6 +52,13 @@ type askSet struct {
 	Step    int
 	Picking []string
 	At      time.Time
+	// Restored: asked again on start (restoreAsks), the pages its choices
+	// open not kept — a want asking the same gives them anew.
+	Restored bool
+	// Trace: the trace it was asked in (the murmur it heard); Links: the
+	// murmur and its speaker, and the wants its answer changed or made.
+	Trace string
+	Links []rowLink
 }
 
 var personAsks struct {
@@ -82,21 +89,35 @@ func sameAsk(a *askSet, topic string, ps []mywant.Proposal) bool {
 // askPerson queues the want's questions — in place of what it asked before —
 // and shows them when nothing else is being asked.
 func (s *Server) askPerson(w *mywant.Want, topic string, ps []mywant.Proposal) {
+	s.askPersonHeard(w, topic, ps, nil)
+}
+
+// askPersonHeard is askPerson for what the want heard (its murmur: the
+// question is in its trace, and joined to it and its speaker).
+func (s *Server) askPersonHeard(w *mywant.Want, topic string, ps []mywant.Proposal, heard *mywant.HeardMurmur) {
 	personAsks.Lock()
+	var replaced *askSet
 	for i, a := range personAsks.queue {
 		if a.WantID != w.Metadata.ID {
 			continue
 		}
-		if sameAsk(a, topic, ps) {
+		if sameAsk(a, topic, ps) && !a.Restored {
 			personAsks.Unlock()
 			return
 		}
 		personAsks.queue = append(personAsks.queue[:i], personAsks.queue[i+1:]...)
+		replaced = a
 		break
 	}
 	set := &askSet{
 		ID: fmt.Sprintf("%s%d", askOfferPrefix, time.Now().UnixNano()), WantID: w.Metadata.ID, WantName: w.Metadata.Name,
 		Topic: topic, Chosen: map[int][]string{}, Left: map[int]bool{}, Learned: map[int]bool{}, Step: -1, At: time.Now(),
+	}
+	set.Trace, set.Links = askBorn(w, heard)
+	if replaced != nil && replaced.Restored && sameAsk(replaced, topic, ps) {
+		// The same, asked again after a restart: its row goes on, the pages
+		// its choices open given anew.
+		set.ID, set.At, replaced = replaced.ID, replaced.At, nil
 	}
 	// What the person usually answers, recommended in place of the type's
 	// own (asks_learn.go).
@@ -115,6 +136,10 @@ func (s *Server) askPerson(w *mywant.Want, topic string, ps []mywant.Proposal) {
 	first := personAsks.queue[0] == set
 	v, say := set.view()
 	personAsks.Unlock()
+	if replaced != nil {
+		keepAsk(replaced, w.Metadata.Type, askReplaced, "")
+	}
+	keepAsk(set, w.Metadata.Type, askWaiting, "")
 	// Asked from outside (A2A): what it waits on now is the person (a2a.go).
 	a2aAsking(w.Metadata.ID, say, v)
 	if first {
@@ -126,14 +151,19 @@ func (s *Server) askPerson(w *mywant.Want, topic string, ps []mywant.Proposal) {
 func (s *Server) withdrawAsk(w *mywant.Want) {
 	personAsks.Lock()
 	shown := false
+	var took *askSet
 	for i, a := range personAsks.queue {
 		if a.WantID == w.Metadata.ID {
 			shown = i == 0
+			took = a
 			personAsks.queue = append(personAsks.queue[:i], personAsks.queue[i+1:]...)
 			break
 		}
 	}
 	personAsks.Unlock()
+	if took != nil {
+		keepAsk(took, w.Metadata.Type, askWithdrawn, "")
+	}
 	if shown {
 		s.takeDownAsk()
 		s.presentAsk()
@@ -144,12 +174,19 @@ func (s *Server) withdrawAsk(w *mywant.Want) {
 // went are dropped).
 func (s *Server) currentAsk() *askSet {
 	personAsks.Lock()
-	defer personAsks.Unlock()
+	var gone []*askSet
+	defer func() {
+		personAsks.Unlock()
+		for _, a := range gone {
+			keepAsk(a, "", askGone, "")
+		}
+	}()
 	for len(personAsks.queue) > 0 {
 		a := personAsks.queue[0]
 		if s.globalBuilder == nil || s.findWantByIDInAll(a.WantID) != nil {
 			return a
 		}
+		gone = append(gone, a)
 		personAsks.queue = personAsks.queue[1:]
 	}
 	return nil
@@ -284,6 +321,7 @@ func (s *Server) presentAsk() {
 	personAsks.Unlock()
 	s.showAsk(v, say)
 	s.sayAsk(v, say)
+	askShown(a.ID)
 }
 
 // showAsk puts the question in the robot's bubble (its robot_offer).
@@ -413,8 +451,8 @@ func (s *Server) askReply(said string) (string, bool) {
 	}
 	personAsks.Unlock()
 	s.takeDownAsk()
-	recordAnswers(a, s.wantTypeOf(a.WantID))
 	done := s.carryOutAsk(a)
+	keepAsk(a, s.wantTypeOf(a.WantID), askDone, done)
 	// What was done, the answer of a task from outside that waited on it.
 	a2aAskAnswered(a.WantID, done)
 	go func() {
@@ -528,7 +566,7 @@ func (s *Server) carryOutAsk(a *askSet) string {
 				if c.Label != label || c.Action == "" {
 					continue
 				}
-				if err := s.carryOut(w, c.Act()); err != nil {
+				if err := s.carryOut(w, c.Act(), &a.Links); err != nil {
 					log.Printf("[ask] %s: %s → %s: %v", a.WantName, p.Ask, label, err)
 					failed = append(failed, label)
 				} else {

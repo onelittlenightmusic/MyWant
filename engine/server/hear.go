@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"go.opentelemetry.io/otel/attribute"
 	"math"
 	"net/http"
 	"regexp"
@@ -202,6 +203,13 @@ func canvasCell(w *mywant.Want) (float64, float64, bool) {
 // heard is then let go.
 func (s *Server) answerHeard(id string, m mywant.HeardMurmur) {
 	defer mywant.TakeHeard(id)
+	// In the murmur's trace: who heard it, and what came of it.
+	if mywant.TracingOn() {
+		_, sp := mywant.Span(mywant.ContextOf(noticeStore().RowTrace(m.MurmurID)), "murmur.heard",
+			mywant.Ref{Kind: mywant.ActorWant, ID: id}, mywant.Ref{Kind: "murmur", ID: m.MurmurID},
+			attribute.String(mywant.AttrWantID, id), attribute.String("heard.from", m.FromID))
+		defer sp.End()
+	}
 	w := s.findWantByIDInAll(id)
 	if w == nil {
 		return
@@ -250,7 +258,7 @@ func (s *Server) answerHeard(id string, m mywant.HeardMurmur) {
 			if topic == "" && m.FromName != "" {
 				topic = "「" + m.FromName + "」から聞いたこと"
 			}
-			s.askPerson(w, topic, out.Proposals)
+			s.askPersonHeard(w, topic, out.Proposals, &m)
 		}
 		if out.Say != "" || len(out.Proposals) > 0 || len(out.Do) > 0 {
 			return
@@ -526,9 +534,15 @@ func (s *Server) actOn(w *mywant.Want, a mywant.Act) {
 }
 
 // carryOut does a proposal the person said yes to, for the hearer that made it.
-func (s *Server) carryOut(hearer *mywant.Want, p mywant.Proposal) error {
+func (s *Server) carryOut(hearer *mywant.Want, p mywant.Proposal, links ...*[]rowLink) error {
+	did := func(rel, id string) {
+		for _, l := range links {
+			*l = append(*l, rowLink{Rel: rel, Kind: mywant.ActorWant, ID: id})
+		}
+	}
 	switch p.Action {
 	case mywant.ProposeAppend:
+		did(relChanged, hearer.Metadata.ID)
 		return mywant.AppendTo(hearer, p)
 	case mywant.ProposeCreateWant:
 		name := p.Want.Name
@@ -547,7 +561,19 @@ func (s *Server) carryOut(hearer *mywant.Want, p mywant.Proposal) error {
 			},
 			"spec": map[string]any{"params": p.Want.Params},
 		}
-		return s.backend("POST", "/api/v1/wants", want, nil)
+		var made struct {
+			ID  string   `json:"id"`
+			IDs []string `json:"want_ids"`
+		}
+		if err := s.backend("POST", "/api/v1/wants", want, &made); err != nil {
+			return err
+		}
+		for _, id := range append(made.IDs, made.ID) {
+			if id != "" {
+				did(relMade, id)
+			}
+		}
+		return nil
 	case mywant.ProposeDeleteWants:
 		var ids []string
 		for _, w := range s.globalBuilder.GetWants() {
@@ -563,6 +589,7 @@ func (s *Server) carryOut(hearer *mywant.Want, p mywant.Proposal) error {
 		s.globalBuilder.DeleteWantsAsyncWithTracking(ids)
 		for _, id := range ids {
 			boardWantsChanged(id)
+			did(relChanged, id)
 		}
 		return nil
 	case mywant.ProposePostWebhook:
@@ -596,12 +623,14 @@ func (s *Server) carryOut(hearer *mywant.Want, p mywant.Proposal) error {
 	case mywant.ProposeSetParam:
 		// The param set through PATCH, as the GUI sets it — which runs the
 		// want again with it.
+		did(relChanged, hearer.Metadata.ID)
 		patch := map[string]any{"spec": map[string]any{"params": map[string]any{p.Field: p.Value}}}
 		if err := s.backend("PATCH", "/api/v1/wants/"+hearer.Metadata.ID, patch, nil); err != nil {
 			return err
 		}
 		return s.globalBuilder.RestartWant(hearer.Metadata.ID)
 	case mywant.ProposeRestart:
+		did(relChanged, hearer.Metadata.ID)
 		return s.globalBuilder.RestartWant(hearer.Metadata.ID)
 	}
 	return fmt.Errorf("できない提案です: %s", p.Action)

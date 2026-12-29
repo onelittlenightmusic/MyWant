@@ -22,7 +22,8 @@ func TestRecentDownsResetByUp(t *testing.T) {
 		{ID: "e", At: at(time.Hour), WantID: "w", Timings: []string{"soon"}, Rating: "down"},
 		{ID: "f", At: at(time.Hour), WantID: "x", Timings: []string{"booked"}, Rating: "down"},
 	} {
-		if err := appendJSONLine(noticeRatingsFile(), r); err != nil {
+		noteNotice(noticeRecord{ID: r.ID, WantID: r.WantID, Text: r.ID, Timings: r.Timings})
+		if err := noticeStore().Rate(r.ID, r.Rating, r.At, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}

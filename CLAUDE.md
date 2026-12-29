@@ -8,7 +8,7 @@
 
 ## Documentation
 
-[Want System](docs/want-system.md) • [Agent System](docs/agent-system.md) • [Execution Modes](docs/AgentExecutionModes.md) • [Developer Guide](docs/WantDeveloperGuide.md) • [Want Card Plugin System](docs/WantCardPluginSystem.md) • [Robot Request Pipeline](docs/robot-request-pipeline.md) • [Agent Catalog](AGENTS.md) • [CLI Usage](docs/MYWANT_CLI_USAGE.md) • [CLI Reference](cli-docs/) (generated: `cd cli-docs && npm run docs:dev`) • [Auth / Remote Backends](docs/auth.md) • [Examples](docs/agent-examples.md) • [Webhook (Teams/Slack)](docs/TEAMS_WEBHOOK_SPEC.md) • [Shortcuts](web/SHORTCUTS_AND_MCP_TESTING.md)
+[Want System](docs/want-system.md) • [Agent System](docs/agent-system.md) • [Execution Modes](docs/AgentExecutionModes.md) • [Developer Guide](docs/WantDeveloperGuide.md) • [Want Card Plugin System](docs/WantCardPluginSystem.md) • [Robot Request Pipeline](docs/robot-request-pipeline.md) • [Agent Catalog](AGENTS.md) • [CLI Usage](docs/MYWANT_CLI_USAGE.md) • [CLI Reference](cli-docs/) (generated: `cd cli-docs && npm run docs:dev`) • [Auth / Remote Backends](docs/auth.md) • [Examples](docs/agent-examples.md) • [Webhook (Teams/Slack)](docs/TEAMS_WEBHOOK_SPEC.md) • [通知の枠・Slack](docs/notice-slots.md) • [トレース（SQLite と OpenTelemetry）](docs/tracing.md) • [Shortcuts](web/SHORTCUTS_AND_MCP_TESTING.md)
 
 ## Core Architecture
 
@@ -108,6 +108,7 @@ make release                                        # Build CLI only
 # System
 ./bin/mywant types/agents/capabilities list
 ./bin/mywant logs
+./bin/mywant traces list [--since 2h] [--want ID] [--character ID] | get <trace-id>   # what happened, kept in ~/.mywant/trace/<month>.db; an OTel receiver is only an exit (docs/tracing.md)
 ```
 
 **Make Commands:**

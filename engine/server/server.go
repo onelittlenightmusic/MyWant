@@ -374,7 +374,7 @@ func New(config Config) *Server {
 		thingStore:            newThingStore(),
 		thingEvents:           newThingEventStore(),
 		thingReads:            newThingReadStore(),
-		notifications:         newNotificationStore(),
+		notifications:         noticeStore(),
 		pushStore:             newPushStore(),
 		vapid:                 loadVAPIDKeys(),
 		thingLabels:           newThingLabelStore(),
@@ -607,6 +607,14 @@ func (s *Server) Start() error {
 
 	// Every new answer a want arrives at becomes that want's alert.
 	s.RegisterOutputCallback()
+
+	// What is kept is handed on to the devices from the log, slot by slot
+	// (notice_slots.go)…
+	seedRowsSeen()
+	s.notifications.OnChange(s.noticeChanged)
+	// …and the questions still waiting when it stopped are asked again
+	// (ask_rows.go).
+	go s.restoreAsks()
 
 	// The wants already answered enter their characters' ask ledgers; from
 	// now on each does as it first answers (character_home.go).

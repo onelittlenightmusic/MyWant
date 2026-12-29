@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+	mywant "mywant/engine/core"
 	"net/http"
 	"os"
 	"strings"
@@ -178,6 +181,19 @@ const (
 // from a device that took the job is that device's; it is not done again here,
 // as a web errand that failed in a browser is not run again elsewhere.
 func runModelJob(ctx context.Context, op string, input any, opts modelJobOptions) (json.RawMessage, modelBy, error) {
+	// In a trace (an errand's judging): a span of it, and who answered.
+	if trace.SpanContextFromContext(ctx).IsValid() && mywant.TracingOn() {
+		var sp trace.Span
+		ctx, sp = mywant.Span(ctx, "model."+op, mywant.Ref{Kind: mywant.ActorEngine, ID: "model"}, mywant.Ref{}, attribute.String("model.op", op))
+		out, by, err := runModelJobIn(ctx, op, input, opts)
+		sp.SetAttributes(attribute.String("model.by", string(by)))
+		mywant.EndSpan(sp, err)
+		return out, by, err
+	}
+	return runModelJobIn(ctx, op, input, opts)
+}
+
+func runModelJobIn(ctx context.Context, op string, input any, opts modelJobOptions) (json.RawMessage, modelBy, error) {
 	raw, err := json.Marshal(input)
 	if err != nil {
 		return nil, "", err

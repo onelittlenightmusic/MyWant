@@ -22,9 +22,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -70,6 +73,27 @@ type MRSRunOptions struct {
 // "_progress" are progress reports and are forwarded to OnProgress; the last
 // object without one is the result.
 func RunMRSScript(ctx context.Context, scriptPath string, opt MRSRunOptions) (map[string]any, error) {
+	// A call made in a trace (an errand, a request traced) is a span of it,
+	// and the script is handed the trace (TRACEPARENT). Calls in none — a
+	// want's every tick — are not kept.
+	if trace.SpanContextFromContext(ctx).IsValid() && TracingOn() {
+		var sp trace.Span
+		ctx, sp = Span(ctx, "plugin.run", Ref{Kind: ActorEngine, ID: "mrs"}, Ref{Kind: "plugin", ID: filepath.Base(scriptPath)},
+			attribute.String("plugin.script", scriptPath))
+		c := make(map[string]any, len(opt.Context)+1)
+		for k, v := range opt.Context {
+			c[k] = v
+		}
+		c["traceparent"] = Traceparent(ctx)
+		opt.Context = c
+		res, err := runMRSScript(ctx, scriptPath, opt)
+		EndSpan(sp, err)
+		return res, err
+	}
+	return runMRSScript(ctx, scriptPath, opt)
+}
+
+func runMRSScript(ctx context.Context, scriptPath string, opt MRSRunOptions) (map[string]any, error) {
 	if opt.CacheTTL > 0 {
 		if cached, ok := mrsCacheGet(scriptPath, opt.Args, opt.CacheTTL); ok {
 			return cached, nil

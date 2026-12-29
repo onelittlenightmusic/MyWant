@@ -18,6 +18,7 @@ import (
 func (s *Server) setupRoutes() {
 	s.router.Use(corsMiddleware)
 	s.router.Use(routeUsageMiddleware) // route_usage.go
+	s.router.Use(traceMiddleware)      // http_trace.go
 
 	api := s.router.PathPrefix("/api/v1").Subrouter()
 	// ?token-limit= on any GET, and the ledger of measured sizes it decides
@@ -613,6 +614,10 @@ func (s *Server) setupRoutes() {
 	api.HandleFunc("/hear/outside", s.listOutsideHearers).Methods("GET", "OPTIONS")
 	// Who can answer an inquiry put in words (inquiry.go).
 	api.HandleFunc("/answerers", s.listAnswerers).Methods("GET", "OPTIONS")
+	// What was kept of what happened (handlers_traces.go).
+	api.HandleFunc("/traces", s.listTraces).Methods("GET", "OPTIONS")
+	api.HandleFunc("/traces/files", s.listTraceFiles).Methods("GET", "OPTIONS")
+	api.HandleFunc("/traces/{id}", s.getTrace).Methods("GET", "OPTIONS")
 	api.HandleFunc("/murmurs", s.listMurmurs).Methods("GET", "OPTIONS")
 	api.HandleFunc("/murmurs", s.postMurmur).Methods("POST")
 	// What became of each murmur, and where it was shown (murmur_measures.go).
@@ -624,6 +629,7 @@ func (s *Server) setupRoutes() {
 	api.HandleFunc("/murmurs/{id}", s.getMurmur).Methods("GET", "OPTIONS")
 	api.HandleFunc("/openapi.yaml", s.getOpenAPI).Methods("GET")
 	api.HandleFunc("/notices/{id}/mute", s.muteNotice).Methods("POST", "OPTIONS")
+	api.HandleFunc("/asks/answer", s.postAskAnswer).Methods("POST", "OPTIONS")
 
 	// Health check
 	s.router.HandleFunc("/health", s.healthCheck).Methods("GET")

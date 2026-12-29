@@ -174,6 +174,10 @@ func mrsContextEnv(c map[string]any) []string {
 			env = append(env, "MYWANT_URL="+u)
 		}
 	}
+	// The trace the call is in (trace.go), as OpenTelemetry's SDKs read it.
+	if tp := str("traceparent"); tp != "" {
+		env = append(env, "TRACEPARENT="+tp)
+	}
 	return env
 }
 

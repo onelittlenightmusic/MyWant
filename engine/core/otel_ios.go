@@ -4,13 +4,11 @@ package mywant
 
 import (
 	"context"
-
-	"go.opentelemetry.io/otel/attribute"
-	otellog "go.opentelemetry.io/otel/log"
-	"go.opentelemetry.io/otel/trace"
+	"time"
 )
 
-// iOS stub: OTEL/gRPC exporting is disabled on iOS.
+// iOS: nothing kept, nothing sent; the calls in trace.go are OpenTelemetry's
+// no-ops.
 
 type OTELShutdownFunc func(context.Context) error
 
@@ -18,13 +16,22 @@ func InitOTEL(_ context.Context, _ string) (OTELShutdownFunc, error) {
 	return func(context.Context) error { return nil }, nil
 }
 
+func TracingOn() bool     { return false }
 func IsOTELEnabled() bool { return false }
 
-func otelTracer() trace.Tracer { return nil }
+func traceKeepsState(string) bool { return false }
 
-func (n *Want) otelOnStatusChange(_, _ WantStatus)           {}
-func (n *Want) otelEmitWantInfo(_ string)                    {}
-func (n *Want) otelEmitWantLog(_ otellog.Severity, _ string) {}
-func (n *Want) otelEmitStateChange(_ string, _ any)          {}
+type TraceFilter struct {
+	Since, Until time.Time
+	WantID       string
+	Character    string
+	Limit        int
+}
+type TraceSummary struct{}
+type TraceDetail struct {
+	TraceID string `json:"traceId"`
+}
 
-func otelEmitLog(_ context.Context, _ otellog.Severity, _ string, _ ...attribute.KeyValue) {}
+func ListTraces(TraceFilter) ([]TraceSummary, error) { return nil, nil }
+func GetTrace(id string) (TraceDetail, error)        { return TraceDetail{TraceID: id}, nil }
+func TraceFiles() []string                           { return nil }

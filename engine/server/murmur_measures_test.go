@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +14,7 @@ import (
 // device (the first time of each), read near the person or opened, rated.
 func TestMurmurMeasures(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	s := &Server{notifications: &NotificationStore{path: filepath.Join(t.TempDir(), "notifications.yaml")}}
+	s := &Server{notifications: noticeStore()}
 	now := time.Now().Format(time.RFC3339)
 	old := time.Now().Add(-60 * 24 * time.Hour).Format(time.RFC3339)
 	for _, e := range []NotificationEntry{

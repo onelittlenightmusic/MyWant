@@ -227,6 +227,7 @@ func (e *WebhookExecutor) executeSyncWebhook(ctx context.Context, agent Agent, w
 	if e.config.AuthToken != "" {
 		req.Header.Set("Authorization", "Bearer "+e.config.AuthToken)
 	}
+	InjectHTTP(ctx, req.Header) // the trace it is called in, if any
 	log.Printf("[WEBHOOK] Executing DoAgent %s at %s", agent.GetName(), url)
 	resp, err := e.httpClient.Do(req)
 	if err != nil {
@@ -281,6 +282,7 @@ func (e *WebhookExecutor) executeMonitorWithSync(ctx context.Context, agent Agen
 	if e.config.AuthToken != "" {
 		req.Header.Set("Authorization", "Bearer "+e.config.AuthToken)
 	}
+	InjectHTTP(ctx, req.Header) // the trace it is called in, if any
 	log.Printf("[WEBHOOK] Executing MonitorAgent %s at %s (state fields: %d)", agent.GetName(), url, len(latestState))
 	resp, err := e.httpClient.Do(req)
 	if err != nil {

@@ -1,7 +1,7 @@
 package server
 
 // What the person answered the questions wants put to them (asks.go), kept —
-// ~/.mywant/asks.jsonl, one answer a line — and read back as their usual
+// in the ask's row of the log (ask_rows.go; once asks.jsonl, taken in) — and read back as their usual
 // answer: a question asked again (by its id, of the same want type) is
 // recommended what they have chosen for it, in place of what the type
 // recommends. Only what they chose counts: an answer left to お任せ took the
@@ -11,7 +11,6 @@ package server
 import (
 	"sort"
 	"strings"
-	"time"
 
 	mywant "mywant/engine/core"
 )
@@ -26,7 +25,7 @@ const (
 	usualMin = 2
 )
 
-// askAnswer is one question answered.
+// askAnswer is one question answered, as a line of asks.jsonl (taken in).
 type askAnswer struct {
 	At          string   `json:"at"`
 	WantType    string   `json:"want_type"`
@@ -50,38 +49,13 @@ func (s *Server) wantTypeOf(id string) string {
 	return ""
 }
 
-// recordAnswers keeps each answer of the set.
-func recordAnswers(a *askSet, wantType string) {
-	now := time.Now().Format(time.RFC3339)
-	for i, p := range a.Proposals {
-		var labels []string
-		for _, c := range p.Options() {
-			labels = append(labels, c.Label)
-		}
-		how := "chose"
-		if a.Left[i] {
-			how = "left"
-		}
-		_ = appendJSONLine(initiativeHomeFile(asksFile), askAnswer{
-			At: now, WantType: wantType, Want: a.WantName, Topic: a.Topic, QuestionID: p.ID, Ask: p.Ask,
-			Choices: labels, Multi: p.Multi, Recommended: p.Recommended, Learned: a.Learned[i],
-			Chosen: a.Chosen[i], How: how,
-		})
-	}
-}
-
 // usualAnswer is what the person has usually chosen for the question (its id,
 // of the want type) — choices it still offers, one for a question of one.
 func usualAnswer(wantType string, p mywant.Proposal) ([]string, bool) {
 	if p.ID == "" || wantType == "" {
 		return nil, false
 	}
-	var chose [][]string
-	readJSONLines(initiativeHomeFile(asksFile), func(a askAnswer) {
-		if a.WantType == wantType && a.QuestionID == p.ID && a.How == "chose" && len(a.Chosen) > 0 {
-			chose = append(chose, a.Chosen)
-		}
-	})
+	chose := answeredAsks(wantType, p.ID)
 	if len(chose) > usualOf {
 		chose = chose[len(chose)-usualOf:]
 	}

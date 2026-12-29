@@ -159,6 +159,10 @@ func (s *Server) readNotice(w http.ResponseWriter, r *http.Request) {
 	id := mux.Vars(r)["id"]
 	var body struct {
 		How string `json:"how"`
+		// Who read it: the device (its id, handlers_devices.go) and the
+		// character it was read as — kept on the row (row_trace.go).
+		Device    string `json:"device"`
+		Character string `json:"character"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	by := "dismissed"
@@ -171,14 +175,22 @@ func (s *Server) readNotice(w http.ResponseWriter, r *http.Request) {
 		// In view in the app's notices for a moment: read, not news.
 		by = "seen"
 	}
+	kept := by
+	if kept == "" {
+		kept = "opened"
+	}
+	// What a character heard is read as one: the rest its slot showed too —
+	// first, so the slot goes once, not shown again without this one.
+	reader := rowReader{How: kept, Device: body.Device, Character: body.Character}
+	if body.How != "seen" {
+		readHeardWithBy(id, reader)
+	} else if reader.Device != "" || reader.Character != "" {
+		_ = s.notifications.NoteReadsBy([]string{id}, reader)
+	}
 	ids, err := s.notifications.MarkReadIDs([]string{id}, by)
 	if err != nil {
 		s.JSONError(w, r, http.StatusInternalServerError, "failed to mark read", err.Error())
 		return
-	}
-	kept := by
-	if kept == "" {
-		kept = "opened"
 	}
 	noteNoticeRead(id, kept)
 	s.themeNoticeRead(id, kept)

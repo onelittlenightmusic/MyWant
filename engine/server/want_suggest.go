@@ -323,10 +323,11 @@ func (g *wantSuggester) notice(sg *suggestion) {
 			wantType = w.Metadata.Type
 		}
 	}
+	_ = title
+	// Heard by its visitor, standing on it: kept, and handed on from there —
+	// their heard slot (notice_slots.go).
 	noteNotice(noticeRecord{ID: sg.ID, WantID: sg.Want, Want: sg.WantName, WantType: wantType,
-		Text: sg.Say, Moment: "visitor-offer", Labels: labels})
-	broadcastSSE(noticeEvent, wantNotice{ID: sg.ID, WantID: sg.Want, WantType: wantType, Title: title, Body: sg.Say,
-		Off: mywant.GetDeviceStore().Settings().NoticesOff, Labels: labels})
+		Text: sg.Say, Moment: "visitor-offer", Labels: labels, Hearers: []string{sg.Character}})
 }
 
 // noticeAnswered: answered somewhere, its notification goes everywhere — said

@@ -15,7 +15,6 @@ import (
 	"time"
 
 	want_spec "github.com/onelittlenightmusic/want-spec"
-	"go.opentelemetry.io/otel/trace"
 	"gopkg.in/yaml.v3"
 )
 
@@ -467,10 +466,6 @@ type Want struct {
 	// Retry mechanism for failed phases
 	PhaseRetryCount map[string]int `json:"phase_retry_count,omitempty" yaml:"phase_retry_count,omitempty"`
 	LastPhaseError  string         `json:"last_phase_error,omitempty" yaml:"last_phase_error,omitempty"`
-
-	// OpenTelemetry: lifecycle span for this want (started on first non-idle status, ended at terminal)
-	otelSpan    trace.Span      `json:"-" yaml:"-"`
-	otelSpanCtx context.Context `json:"-" yaml:"-"`
 }
 
 // MarshalYAML handles custom YAML marshalling for the Want struct.

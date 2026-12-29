@@ -49,6 +49,13 @@ type noticeRecord struct {
 	Timings   []string          `json:"timings,omitempty"`
 	Labels    map[string]string `json:"labels,omitempty"`
 	News      *decisionAnswer   `json:"news,omitempty"` // what Laya thought of it, when asked
+	// Hearers: who heard it — on its want, or carrying it in their bag
+	// (notice_slots.go: their heard slot).
+	Hearers []string `json:"hearers,omitempty"`
+	// Trace: the trace it was born in; Links: what it is joined to
+	// (row_trace.go). Kept on its row, not said in the list.
+	Trace string    `json:"-"`
+	Links []rowLink `json:"-"`
 }
 
 // noticeRating is one rating given.
@@ -68,8 +75,11 @@ type noticeRating struct {
 // offering to mute it.
 const muteOfferAfter = 30 * 24 * time.Hour
 
+// noticesMu: the rating's two writes (its label for Laya, its row) as one.
 var noticesMu sync.Mutex
 
+// The files the notices were kept in before they were rows of the log
+// (notification_store.go), taken in from them once.
 func noticesFile() string       { return initiativeHomeFile("notices.jsonl") }
 func noticeRatingsFile() string { return initiativeHomeFile("notice-ratings.jsonl") }
 func noticeReadsFile() string   { return initiativeHomeFile("notice-reads.jsonl") }
@@ -77,7 +87,8 @@ func noticeReadsFile() string   { return initiativeHomeFile("notice-reads.jsonl"
 // noticeRead is a notice read, and how: opened (its notification pressed),
 // dismissed (swept away), rated, list (pressed in the notices tab), near (its
 // words said near the person on the board). A want's notice is read on its
-// alert too (the board's "♪"); a character's has only this.
+// alert too (the board's "♪"); a character's has only this. Kept in the
+// log's row (Reads); this is the line notice-reads.jsonl held.
 type noticeRead struct {
 	ID string `json:"id"`
 	At string `json:"at"`
@@ -88,29 +99,15 @@ func noteNoticeRead(id, by string) {
 	if id == "" {
 		return
 	}
-	noticesMu.Lock()
-	defer noticesMu.Unlock()
-	_ = appendJSONLine(noticeReadsFile(), noticeRead{ID: id, At: time.Now().Format(time.RFC3339), By: by})
+	_ = noticeStore().NoteRead(id, by)
 }
 
 func noteNotice(n noticeRecord) {
-	if n.At == "" {
-		n.At = time.Now().Format(time.RFC3339)
-	}
-	noticesMu.Lock()
-	defer noticesMu.Unlock()
-	_ = appendJSONLine(noticesFile(), n)
+	_ = noticeStore().Tell(n)
 }
 
 func findNotice(id string) (noticeRecord, bool) {
-	var found noticeRecord
-	ok := false
-	readJSONLines(noticesFile(), func(n noticeRecord) {
-		if n.ID == id {
-			found, ok = n, true
-		}
-	})
-	return found, ok
+	return noticeStore().Notice(id)
 }
 
 // timingReasonLabels say why an answer was told: at which timings, the
@@ -176,8 +173,7 @@ func (s *Server) rateNotice(w http.ResponseWriter, r *http.Request) {
 	noticesMu.Lock()
 	err := appendJSONLine(initiativeHomeFile("robot-initiative-labels.jsonl"), l)
 	if err == nil {
-		err = appendJSONLine(noticeRatingsFile(), noticeRating{ID: id, At: l.At, WantID: n.WantID, Timings: n.Timings,
-			Rating: body.Rating, Device: body.Device, Character: body.Character})
+		err = noticeStore().Rate(id, body.Rating, l.At, body.Character, body.Device)
 	}
 	noticesMu.Unlock()
 	if err != nil {
@@ -282,19 +278,29 @@ func (s *Server) muteOffer(n noticeRecord) map[string]any {
 // lately (muteOfferAfter) since the last 👍.
 func recentDowns(wantID string, timings []string, now time.Time) int {
 	since := now.Add(-muteOfferAfter)
-	downs := 0
-	readJSONLines(noticeRatingsFile(), func(r noticeRating) {
-		at, err := time.Parse(time.RFC3339, r.At)
-		if err != nil || at.Before(since) || r.WantID != wantID || !sharesTiming(r.Timings, timings) {
-			return
+	type rated struct {
+		at     time.Time
+		rating string
+	}
+	var all []rated
+	for _, e := range noticeStore().Notices() {
+		f := e.Notice
+		at, err := time.Parse(time.RFC3339, f.RatedAt)
+		if err != nil || at.Before(since) || f.WantID != wantID || !sharesTiming(f.Timings, timings) {
+			continue
 		}
-		switch r.Rating {
+		all = append(all, rated{at, f.Rating})
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
+	downs := 0
+	for _, r := range all {
+		switch r.rating {
 		case "up":
 			downs = 0 // a 👍 since: start again
 		case "down":
 			downs++
 		}
-	})
+	}
 	return downs
 }
 
@@ -360,23 +366,7 @@ func (s *Server) listNotices(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 && v <= 1000 {
 		limit = v
 	}
-	last := map[string]noticeRating{}
-	readJSONLines(noticeRatingsFile(), func(x noticeRating) { last[x.ID] = x })
-	// How each was read: its alert's (the board, a device) first, else the
-	// first read kept here.
-	read := map[string]string{}
-	readJSONLines(noticeReadsFile(), func(x noticeRead) {
-		if _, ok := read[x.ID]; !ok {
-			read[x.ID] = x.By
-		}
-	})
-	if s.notifications != nil {
-		for id, by := range s.notifications.ReadAlerts() {
-			read[id] = by
-		}
-	}
-	var all []noticeRecord
-	readJSONLines(noticesFile(), func(n noticeRecord) { all = append(all, n) })
+	all := noticeStore().Notices()
 	// ?character=<id>: only the notices from that character.
 	from := r.URL.Query().Get("character")
 	// ?ids=a,b: only those — a device asking which of the notifications it
@@ -393,20 +383,31 @@ func (s *Server) listNotices(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []noticeListItem{}
 	for i := len(all) - 1; i >= 0 && len(out) < limit; i-- {
-		if from != "" && all[i].Character != from {
+		e, f := all[i], all[i].Notice
+		if from != "" && f.Character != from {
 			continue
 		}
-		if only != nil && !only[all[i].ID] {
+		if only != nil && !only[e.ID] {
 			continue
 		}
-		item := noticeListItem{noticeRecord: all[i]}
-		if x, ok := last[all[i].ID]; ok && x.Rating != "none" {
-			item.Rating, item.RatedBy, item.RatedAt = x.Rating, x.Character, x.At
+		item := noticeListItem{noticeRecord: e.noticeRecord()}
+		if f.Rating != "" && f.Rating != "none" {
+			item.Rating, item.RatedBy, item.RatedAt = f.Rating, f.RatedBy, f.RatedAt
 		}
-		if by, ok := read[all[i].ID]; ok {
+		if by := e.FirstRead(); by != "" {
 			item.Read, item.ReadBy = true, by
 		}
 		out = append(out, item)
+	}
+	// A slot asked by its name (a device shows its notification under it,
+	// notice_slots.go): read when there is nothing in it now.
+	for id := range only {
+		if !isSlotName(id) {
+			continue
+		}
+		if _, shown := s.composeSlot(id); !shown {
+			out = append(out, noticeListItem{noticeRecord: noticeRecord{ID: id}, Read: true, ReadBy: "slot-empty"})
+		}
 	}
 	s.JSONResponse(w, http.StatusOK, map[string]any{"notices": out, "count": len(out)})
 }

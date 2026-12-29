@@ -2,242 +2,456 @@
 
 package mywant
 
+// otel.go — OpenTelemetry set up: every span and log kept in SQLite first
+// (trace_store.go), and sent on to a receiver run elsewhere when one is set.
+//
+// The receiver is OpenTelemetry's standard settings, read as they are:
+//
+//	OTEL_EXPORTER_OTLP_ENDPOINT   http://host:4317 (config's otel_endpoint is
+//	                              the same; host:port alone is taken as http://)
+//	OTEL_EXPORTER_OTLP_PROTOCOL   grpc (default) / http/protobuf
+//	OTEL_EXPORTER_OTLP_HEADERS    Authorization=… (emptied in a backup)
+//	OTEL_EXPORTER_OTLP_CERTIFICATE, _INSECURE, _TIMEOUT, _COMPRESSION
+//	OTEL_SERVICE_NAME             mywant by default
+//	OTEL_RESOURCE_ATTRIBUTES      added to every span and log
+//	OTEL_TRACES_SAMPLER(_ARG)     all by default
+//
+// What is sent is read from the files (otlpForwarder): from where it was up
+// to, so nothing is lost while the receiver is down, and a receiver set
+// later is sent what came before.
+
 import (
 	"context"
-	"encoding/json"
+	"database/sql"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	otellog "go.opentelemetry.io/otel/log"
-	"go.opentelemetry.io/otel/log/global"
-	"go.opentelemetry.io/otel/sdk/log"
+	"go.opentelemetry.io/otel/sdk/instrumentation"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdkresource "go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 	"go.opentelemetry.io/otel/trace"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-)
-
-const otelInstrumentationName = "mywant"
-
-var (
-	globalOTELMu      sync.RWMutex
-	globalOTELEnabled bool
-	globalTracer      trace.Tracer
-	globalOTELLogger  otellog.Logger
 )
 
 // OTELShutdownFunc is returned by InitOTEL and must be called on server shutdown.
 type OTELShutdownFunc func(context.Context) error
 
-// InitOTEL initialises a TracerProvider and LoggerProvider, both exporting via
-// OTLP/gRPC to endpoint (e.g. "localhost:4317").
-// If endpoint is empty the function checks the OTEL_EXPORTER_OTLP_ENDPOINT env var.
-// Returns a no-op if neither is set.
-func InitOTEL(ctx context.Context, endpoint string) (OTELShutdownFunc, error) {
+var tracingOn struct {
+	sync.RWMutex
+	on        bool
+	keepState string
+}
+
+// traceKeepsState: a change of this state field is kept (KeepState).
+func traceKeepsState(key string) bool {
+	tracingOn.RLock()
+	defer tracingOn.RUnlock()
+	switch tracingOn.keepState {
+	case "all":
+		return true
+	case "off":
+		return false
+	}
+	return answerStateKeys[key]
+}
+
+// TracingOn: spans and logs are being kept.
+func TracingOn() bool {
+	tracingOn.RLock()
+	defer tracingOn.RUnlock()
+	return tracingOn.on
+}
+
+// IsOTELEnabled is TracingOn (its old name).
+func IsOTELEnabled() bool { return TracingOn() }
+
+// OTLPEndpoint is the receiver's address: endpoint (config's otel_endpoint),
+// else OTEL_EXPORTER_OTLP_ENDPOINT; host:port taken as http://host:port.
+func OTLPEndpoint(endpoint string) string {
 	if endpoint == "" {
 		endpoint = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
 	}
-	if endpoint == "" {
-		// No endpoint configured — disable silently.
-		return func(context.Context) error { return nil }, nil
+	endpoint = strings.TrimSpace(endpoint)
+	if endpoint != "" && !strings.Contains(endpoint, "://") {
+		endpoint = "http://" + endpoint
 	}
+	return endpoint
+}
 
-	conn, err := grpc.NewClient(endpoint,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("otel: grpc dial %s: %w", endpoint, err)
-	}
+// InitOTEL keeps spans and logs in ~/.mywant/trace (unless MYWANT_TRACE=off)
+// and, when a receiver is set (endpoint, or OTEL_EXPORTER_OTLP_ENDPOINT),
+// sends them on.
+func InitOTEL(ctx context.Context, endpoint string) (OTELShutdownFunc, error) {
+	return initTracing(ctx, filepath.Join(MyWantHomeDir(), "trace"), endpoint, TraceSettingsFromEnv())
+}
 
-	// ── Shared resource (service.name label used by Tempo and Loki) ─────────
-	res, err := sdkresource.New(ctx,
-		sdkresource.WithAttributes(
-			semconv.ServiceName("mywant"),
-		),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("otel: resource: %w", err)
+func traceResource(ctx context.Context) *sdkresource.Resource {
+	base := sdkresource.NewSchemaless(semconv.ServiceName("mywant"))
+	env, err := sdkresource.New(ctx, sdkresource.WithFromEnv(), sdkresource.WithHost())
+	if err != nil || env == nil {
+		return base
 	}
+	res, err := sdkresource.Merge(base, env)
+	if err != nil {
+		return base
+	}
+	return res
+}
 
-	// ── Trace provider ──────────────────────────────────────────────────────
-	traceExp, err := otlptracegrpc.New(ctx, otlptracegrpc.WithGRPCConn(conn))
-	if err != nil {
-		return nil, fmt.Errorf("otel: trace exporter: %w", err)
+func initTracing(ctx context.Context, dir, endpoint string, set TraceSettings) (OTELShutdownFunc, error) {
+	noop := func(context.Context) error { return nil }
+	if !set.On {
+		return noop, nil
 	}
+	shards := newTraceShards(dir, set.Shard)
+	res := traceResource(ctx)
+
 	tp := sdktrace.NewTracerProvider(
-		sdktrace.WithBatcher(traceExp),
-		sdktrace.WithSampler(sdktrace.AlwaysSample()),
+		sdktrace.WithBatcher(&sqliteSpanExporter{shards: shards}, sdktrace.WithBatchTimeout(set.Flush)),
 		sdktrace.WithResource(res),
 	)
-	otel.SetTracerProvider(tp)
-
-	// ── Log provider ────────────────────────────────────────────────────────
-	logExp, err := otlploggrpc.New(ctx, otlploggrpc.WithGRPCConn(conn))
-	if err != nil {
-		return nil, fmt.Errorf("otel: log exporter: %w", err)
-	}
-	lp := log.NewLoggerProvider(
-		log.WithProcessor(log.NewBatchProcessor(logExp)),
-		log.WithResource(res),
+	lp := sdklog.NewLoggerProvider(
+		sdklog.WithProcessor(sdklog.NewBatchProcessor(&sqliteLogExporter{shards: shards}, sdklog.WithExportInterval(set.Flush))),
+		sdklog.WithResource(res),
 	)
-	global.SetLoggerProvider(lp)
+	otel.SetTracerProvider(tp)
+	otel.SetLoggerProvider(lp)
 
-	// Store references for use inside Want
-	globalOTELMu.Lock()
-	globalOTELEnabled = true
-	globalTracer = tp.Tracer(otelInstrumentationName)
-	globalOTELLogger = lp.Logger(otelInstrumentationName)
-	globalOTELMu.Unlock()
+	traceRT.Lock()
+	traceRT.shards, traceRT.settings = shards, set
+	traceRT.Unlock()
+	tracingOn.Lock()
+	tracingOn.on, tracingOn.keepState = true, set.KeepState
+	tracingOn.Unlock()
 
-	InfoLog("[OTEL] Initialised — exporting to %s", endpoint)
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	// Old files go, as kept (MYWANT_TRACE_KEEP): now and every hour.
+	if gone := shards.prune(set.Keep, time.Now()); len(gone) > 0 {
+		InfoLog("[TRACE] removed %v", gone)
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		tick := time.NewTicker(time.Hour)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				shards.prune(set.Keep, time.Now())
+			}
+		}
+	}()
 
-	shutdown := func(ctx context.Context) error {
-		var errs []error
+	var fwd *otlpForwarder
+	if ep := OTLPEndpoint(endpoint); ep != "" {
+		f, err := newOTLPForwarder(ctx, ep, shards, res, set)
+		if err != nil {
+			ErrorLog("[TRACE] not sending to %s: %v", ep, err)
+		} else {
+			fwd = f
+			wg.Add(1)
+			go func() { defer wg.Done(); fwd.run(stop) }()
+			InfoLog("[TRACE] keeping in %s, sending to %s", dir, ep)
+		}
+	}
+	if fwd == nil {
+		InfoLog("[TRACE] keeping in %s", dir)
+	}
+
+	return func(ctx context.Context) error {
+		var errs []string
 		if err := tp.Shutdown(ctx); err != nil {
-			errs = append(errs, fmt.Errorf("trace provider shutdown: %w", err))
+			errs = append(errs, err.Error())
 		}
 		if err := lp.Shutdown(ctx); err != nil {
-			errs = append(errs, fmt.Errorf("log provider shutdown: %w", err))
+			errs = append(errs, err.Error())
 		}
+		close(stop)
+		wg.Wait()
+		if fwd != nil {
+			fwd.pass(ctx) // what was written as it stopped
+			fwd.shutdown(ctx)
+		}
+		tracingOn.Lock()
+		tracingOn.on = false
+		tracingOn.Unlock()
+		traceRT.Lock()
+		traceRT.shards = nil
+		traceRT.Unlock()
+		shards.close()
 		if len(errs) > 0 {
-			return fmt.Errorf("otel shutdown errors: %v", errs)
+			return fmt.Errorf("trace shutdown: %s", strings.Join(errs, "; "))
 		}
 		return nil
-	}
-	return shutdown, nil
+	}, nil
 }
 
-// IsOTELEnabled returns true when an OTLP endpoint has been configured.
-func IsOTELEnabled() bool {
-	globalOTELMu.RLock()
-	defer globalOTELMu.RUnlock()
-	return globalOTELEnabled
+// ── Sending on: from the files to the receiver ──────────────────────────────
+
+// otlpForwarder reads what was kept after its marks and sends it.
+type otlpForwarder struct {
+	shards   *traceShards
+	res      *sdkresource.Resource
+	set      TraceSettings
+	spans    sdktrace.SpanExporter
+	logExp   sdklog.Exporter
+	logs     *sdklog.LoggerProvider
+	interval time.Duration
+	batch    int
 }
 
-// otelTracer returns the global tracer (nil-safe).
-func otelTracer() trace.Tracer {
-	globalOTELMu.RLock()
-	defer globalOTELMu.RUnlock()
-	return globalTracer
-}
+// The mark names, per file.
+const (
+	markSpans = "otlp.spans"
+	markLogs  = "otlp.logs"
+)
 
-// otelOnStatusChange manages the OTEL lifecycle span for a want.
-//   - First active status (idle → anything) → start a new span
-//   - Every status change → add a span event
-//   - Terminal status → end the span
-func (n *Want) otelOnStatusChange(oldStatus, newStatus WantStatus) {
-	if !IsOTELEnabled() {
-		return
+func newOTLPForwarder(ctx context.Context, endpoint string, shards *traceShards, res *sdkresource.Resource, set TraceSettings) (*otlpForwarder, error) {
+	// The exporters read the standard settings themselves (headers, TLS,
+	// timeout, compression); the endpoint is given as read here.
+	os.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)
+	f := &otlpForwarder{shards: shards, res: res, set: set, interval: 5 * time.Second, batch: 500}
+	if f.set.Flush > f.interval {
+		f.interval = f.set.Flush
 	}
-
-	terminalStatuses := map[WantStatus]bool{
-		WantStatusAchieved:            true,
-		WantStatusAchievedWithWarning: true,
-		WantStatusFailed:              true,
-		WantStatusCancelled:           true,
-		WantStatusTerminated:          true,
-	}
-
-	if n.otelSpan == nil && oldStatus == WantStatusIdle {
-		tracer := otelTracer()
-		if tracer != nil {
-			ctx, span := tracer.Start(context.Background(), "want/"+n.Metadata.Name,
-				trace.WithAttributes(
-					attribute.String("want.name", n.Metadata.Name),
-					attribute.String("want.type", n.Metadata.Type),
-					attribute.String("want.id", n.Metadata.ID),
-				),
-			)
-			n.otelSpan = span
-			n.otelSpanCtx = ctx
+	switch p := strings.ToLower(os.Getenv("OTEL_EXPORTER_OTLP_PROTOCOL")); p {
+	case "", "grpc":
+		se, err := otlptracegrpc.New(ctx)
+		if err != nil {
+			return nil, err
 		}
+		le, err := otlploggrpc.New(ctx)
+		if err != nil {
+			return nil, err
+		}
+		f.spans, f.logExp = se, le
+	default:
+		exp, err := newOTLPHTTP(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		f.spans, f.logExp = exp.spans, exp.logs
 	}
-
-	if n.otelSpan == nil {
-		return
-	}
-
-	n.otelSpan.AddEvent("status_change", trace.WithAttributes(
-		attribute.String("want.status.old", string(oldStatus)),
-		attribute.String("want.status.new", string(newStatus)),
-	))
-
-	if terminalStatuses[newStatus] {
-		n.otelSpan.End()
-		n.otelSpan = nil
-		n.otelSpanCtx = nil
-	}
-}
-
-// otelEmitWantInfo emits an Info-level log record with the want's identity attributes.
-// Use this from non-otel files to avoid importing otellog severity constants.
-func (n *Want) otelEmitWantInfo(body string) {
-	n.otelEmitWantLog(otellog.SeverityInfo, body)
-}
-
-// otelEmitWantLog emits a log record with the want's identity attributes attached.
-func (n *Want) otelEmitWantLog(severity otellog.Severity, body string) {
-	ctx := n.otelSpanCtx
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	otelEmitLog(ctx, severity, body,
-		attribute.String("want.name", n.Metadata.Name),
-		attribute.String("want.type", n.Metadata.Type),
-		attribute.String("want.status", string(n.Status)),
+	// Logs are sent through a provider of their own, so they carry the
+	// resource (service.name) the receiver sorts by.
+	f.logs = sdklog.NewLoggerProvider(
+		sdklog.WithProcessor(sdklog.NewBatchProcessor(f.logExp, sdklog.WithExportInterval(time.Hour), sdklog.WithMaxQueueSize(f.batch*4), sdklog.WithExportMaxBatchSize(f.batch))),
+		sdklog.WithResource(res),
 	)
+	return f, nil
 }
 
-// otelEmitStateChange records a single state key/value pair as a span event (traces)
-// and as a JSON log line (Loki), so Grafana can filter and unwrap any field by name.
-func (n *Want) otelEmitStateChange(key string, value any) {
-	if !IsOTELEnabled() {
-		return
-	}
-	if n.otelSpan != nil {
-		valStr := fmt.Sprintf("%v", value)
-		if len(valStr) > 256 {
-			valStr = valStr[:256] + "…"
+func (f *otlpForwarder) run(stop <-chan struct{}) {
+	tick := time.NewTicker(f.interval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+			f.pass(context.Background())
 		}
-		n.otelSpan.AddEvent("state_change", trace.WithAttributes(
-			attribute.String("state.key", key),
-			attribute.String("state.value", valStr),
-		))
 	}
-	valJSON, err := json.Marshal(value)
-	var body string
-	if err != nil || len(valJSON) > 512 {
-		body = fmt.Sprintf(`{"event":"state","key":%q,"value":%q}`, key, fmt.Sprintf("%v", value))
-	} else {
-		body = fmt.Sprintf(`{"event":"state","key":%q,"value":%s}`, key, string(valJSON))
-	}
-	n.otelEmitWantLog(otellog.SeverityDebug, body)
 }
 
-// otelEmitLog emits a single log record via the OTEL LoggerProvider.
-// attrs is a flat list of key, value pairs (both string).
-func otelEmitLog(ctx context.Context, severity otellog.Severity, body string, attrs ...attribute.KeyValue) {
-	globalOTELMu.RLock()
-	logger := globalOTELLogger
-	enabled := globalOTELEnabled
-	globalOTELMu.RUnlock()
-
-	if !enabled || logger == nil {
-		return
+// pass sends what each file holds past its marks, oldest file first; it
+// stops at the first failure, to try again next time from there.
+func (f *otlpForwarder) pass(ctx context.Context) {
+	for _, p := range f.shards.periods() {
+		d, err := f.shards.db(p)
+		if err != nil {
+			continue
+		}
+		for {
+			n, err := f.sendSpans(ctx, d)
+			if err != nil {
+				ErrorLog("[TRACE] sending spans of %s: %v", p, err)
+				return
+			}
+			if n < f.batch {
+				break
+			}
+		}
+		for {
+			n, err := f.sendLogs(ctx, d)
+			if err != nil {
+				ErrorLog("[TRACE] sending logs of %s: %v", p, err)
+				return
+			}
+			if n < f.batch {
+				break
+			}
+		}
 	}
+}
 
-	var r otellog.Record
-	r.SetTimestamp(time.Now())
-	r.SetSeverity(severity)
-	r.SetBody(attribute.StringValue(body))
-	r.AddAttributes(attrs...)
-	logger.Emit(ctx, r)
+func mark(d *sql.DB, name string) int64 {
+	var n int64
+	_ = d.QueryRow(`SELECT n FROM marks WHERE name = ?`, name).Scan(&n)
+	return n
+}
+
+func setMark(d *sql.DB, name string, n int64) error {
+	_, err := d.Exec(`INSERT INTO marks(name, n) VALUES(?, ?) ON CONFLICT(name) DO UPDATE SET n = excluded.n`, name, n)
+	return err
+}
+
+// outAttrs is what of a span's or log's attributes goes out: words said only
+// when MYWANT_OTEL_TEXT=on.
+func (f *otlpForwarder) outAttrs(kvs []attribute.KeyValue) []attribute.KeyValue {
+	if f.set.Text {
+		return kvs
+	}
+	out := kvs[:0]
+	for _, kv := range kvs {
+		if !strings.HasPrefix(string(kv.Key), TextAttrPrefix) {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
+func (f *otlpForwarder) sendSpans(ctx context.Context, d *sql.DB) (int, error) {
+	from := mark(d, markSpans)
+	rows, err := d.Query(`SELECT rowid, trace_id, span_id, parent_id, name, kind, start_ns, end_ns, status, status_msg, attrs, links, events
+FROM spans WHERE rowid > ? ORDER BY rowid LIMIT ?`, from, f.batch)
+	if err != nil {
+		return 0, err
+	}
+	var stubs tracetest.SpanStubs
+	last := from
+	for rows.Next() {
+		var rowid, a, b int64
+		var kind, status int
+		var tid, sid string
+		var parent, name, msg, attrs, links, events sql.NullString
+		if err := rows.Scan(&rowid, &tid, &sid, &parent, &name, &kind, &a, &b, &status, &msg, &attrs, &links, &events); err != nil {
+			continue
+		}
+		last = rowid
+		st := tracetest.SpanStub{
+			Name:                 name.String,
+			SpanContext:          trace.NewSpanContext(trace.SpanContextConfig{TraceID: parseTraceID(tid), SpanID: parseSpanID(sid), TraceFlags: trace.FlagsSampled}),
+			SpanKind:             trace.SpanKind(kind),
+			StartTime:            time.Unix(0, a),
+			EndTime:              time.Unix(0, b),
+			Attributes:           f.outAttrs(decodeAttrs(attrs.String)),
+			Status:               sdktrace.Status{Code: codes.Code(status), Description: msg.String},
+			Resource:             f.res,
+			InstrumentationScope: instrumentation.Scope{Name: traceScope},
+		}
+		if parent.String != "" {
+			st.Parent = trace.NewSpanContext(trace.SpanContextConfig{TraceID: parseTraceID(tid), SpanID: parseSpanID(parent.String), TraceFlags: trace.FlagsSampled})
+		}
+		var kl []keptLink
+		_ = jsonUnmarshal(links.String, &kl)
+		for _, l := range kl {
+			st.Links = append(st.Links, sdktrace.Link{SpanContext: trace.NewSpanContext(trace.SpanContextConfig{TraceID: parseTraceID(l.Trace), SpanID: parseSpanID(l.Span), TraceFlags: trace.FlagsSampled})})
+		}
+		var ke []keptEvent
+		_ = jsonUnmarshal(events.String, &ke)
+		for _, e := range ke {
+			st.Events = append(st.Events, sdktrace.Event{Name: e.Name, Time: time.Unix(0, e.At), Attributes: f.outAttrs(decodeAttrs(e.Attrs))})
+		}
+		stubs = append(stubs, st)
+	}
+	rows.Close()
+	if len(stubs) == 0 {
+		return 0, nil
+	}
+	if err := f.spans.ExportSpans(ctx, stubs.Snapshots()); err != nil {
+		return 0, err
+	}
+	return len(stubs), setMark(d, markSpans, last)
+}
+
+// stateSent: a want's state change goes out (MYWANT_OTEL_STATE): all, or
+// only its answer.
+func (f *otlpForwarder) stateSent(event string, attrs []attribute.KeyValue) bool {
+	if event != "want.state" || f.set.State == "all" {
+		return true
+	}
+	for _, kv := range attrs {
+		if string(kv.Key) == "state.key" {
+			return answerStateKeys[kv.Value.AsString()]
+		}
+	}
+	return false
+}
+
+// answerStateKeys: the state fields a want's answer is in.
+var answerStateKeys = map[string]bool{"say": true, "answer": true, "final_result": true, "result": true}
+
+func (f *otlpForwarder) sendLogs(ctx context.Context, d *sql.DB) (int, error) {
+	from := mark(d, markLogs)
+	rows, err := d.Query(`SELECT rowid, trace_id, span_id, at_ns, severity, body, event, attrs FROM logs WHERE rowid > ? ORDER BY rowid LIMIT ?`, from, f.batch)
+	if err != nil {
+		return 0, err
+	}
+	type kept struct {
+		tid, sid, body, event string
+		at                    int64
+		sev                   int
+		attrs                 []attribute.KeyValue
+	}
+	var list []kept
+	last := from
+	n := 0
+	for rows.Next() {
+		var rowid, at int64
+		var sev int
+		var tid, sid, body, event, attrs sql.NullString
+		if err := rows.Scan(&rowid, &tid, &sid, &at, &sev, &body, &event, &attrs); err != nil {
+			continue
+		}
+		last, n = rowid, n+1
+		kv := decodeAttrs(attrs.String)
+		if !f.stateSent(event.String, kv) {
+			continue
+		}
+		list = append(list, kept{tid.String, sid.String, body.String, event.String, at, sev, f.outAttrs(kv)})
+	}
+	rows.Close()
+	if n == 0 {
+		return 0, nil
+	}
+	logger := f.logs.Logger(traceScope)
+	for _, k := range list {
+		c := context.Background()
+		if tid := parseTraceID(k.tid); tid.IsValid() {
+			sc := trace.NewSpanContext(trace.SpanContextConfig{TraceID: tid, SpanID: parseSpanID(k.sid), TraceFlags: trace.FlagsSampled, Remote: true})
+			c = trace.ContextWithRemoteSpanContext(c, sc)
+		}
+		var r otellog.Record
+		r.SetTimestamp(time.Unix(0, k.at))
+		r.SetSeverity(otellog.Severity(k.sev))
+		r.SetBody(attribute.StringValue(k.body))
+		r.SetEventName(k.event)
+		r.AddAttributes(k.attrs...)
+		logger.Emit(c, r)
+	}
+	if err := f.logs.ForceFlush(ctx); err != nil {
+		return 0, err
+	}
+	return n, setMark(d, markLogs, last)
+}
+
+func (f *otlpForwarder) shutdown(ctx context.Context) {
+	_ = f.spans.Shutdown(ctx)
+	_ = f.logs.Shutdown(ctx)
 }

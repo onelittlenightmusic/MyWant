@@ -75,6 +75,9 @@ func (s *Server) characterState(c mywant.Character, now map[string]any) map[stri
 // one they heard from last.
 type characterAbout struct {
 	wantID, wantName, wantType string
+	// trace: the trace it happened in (an errand's), for its notice's row.
+	trace string
+	links []rowLink
 }
 
 // characterMoment reads a character's timings now that something happened to
@@ -170,16 +173,15 @@ func (s *Server) tellCharacterNotice(c mywant.Character, d ws.TimingDef, text st
 	// drawn by the device), not a character in its title.
 	title := c.Name
 	labels := map[string]string{"reason": "character-timing", "timing": d.Name, "character": c.ID}
+	_ = title
 	rec := noticeRecord{ID: id, Character: c.ID, Text: text, Moment: d.Description, Timings: []string{d.Name}, Labels: labels}
-	n := wantNotice{ID: id, WantType: "character:" + c.ID, Title: title, Body: text, Character: c.ID,
-		Avatar: c.Avatar, Color: c.Color,
-		Off: mywant.GetDeviceStore().Settings().NoticesOff, Labels: labels}
 	if about != nil {
 		rec.WantID, rec.Want, rec.WantType = about.wantID, about.wantName, about.wantType
-		n.WantID = about.wantID
+		rec.Trace, rec.Links = about.trace, about.links
 	}
+	// Kept, and handed on from there: the character's slot rewritten
+	// (notice_slots.go).
 	noteNotice(rec)
-	broadcastSSE(noticeEvent, n)
 }
 
 // ── A character as a document ───────────────────────────────────────────────
