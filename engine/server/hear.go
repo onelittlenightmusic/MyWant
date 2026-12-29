@@ -174,7 +174,7 @@ func amongNearest(src, hearer *mywant.Want, wants []*mywant.Want, typ string, n 
 		}
 		d := math.Inf(1)
 		if x, y, ok := canvasCell(w); ok {
-			d = math.Hypot(x-hx, y-hy)
+			d = cellDistance(x, y, hx, hy)
 		}
 		if d > HearRadiusCells {
 			continue // out of earshot

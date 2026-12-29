@@ -15,7 +15,7 @@ package server
 // goes round the tiles, not over them: a tile stepped on answers (a button is
 // pressed).
 //
-// Its words carry themeVoice cells. Coming within that of somebody who is not
+// Its words carry hearingCells. Coming within that of somebody who is not
 // at the board, it is a notice (a device's notification); beside them, it is a
 // visit, kept with the way it came, until their board has shown it — played
 // back there, then said — and they have answered. Then it goes back to where
@@ -53,8 +53,6 @@ const (
 
 	themeTick   = 30 * time.Second
 	themePerDay = 3
-	// themeVoice: how far, in cells, its words carry.
-	themeVoice = 5.0
 	// themeShownStay: shown and not answered, it goes back after this.
 	themeShownStay = time.Minute
 	// themeUnseenAfter: come to somebody taken to be at the board and shown on
@@ -376,8 +374,9 @@ func (s *Server) themeGo(c mywant.Character, person string, w themeWord, rec the
 	v.Path = [][2]int{{from.x, from.y}}
 	arrived := s.themeWalk(c.ID, func() (themeSpot, bool) { return s.personSpot(person) }, 1, func(at themeSpot) bool {
 		v.Path = append(v.Path, [2]int{at.x, at.y})
-		p, ok := s.personSpot(person)
-		return !ok || math.Hypot(float64(p.x-at.x), float64(p.y-at.y)) > themeVoice || tell()
+		// Within hearing of them: the neighborhood's come (neighborhood.go).
+		_, ok := s.personSpot(person)
+		return !ok || !nearNow(c.ID, person) || tell()
 	})
 	if !told && (!arrived || !tell()) {
 		return

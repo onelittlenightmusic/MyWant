@@ -651,7 +651,7 @@ func (s *Server) Start() error {
 	}
 	wantSuggests = newWantSuggester(s, wantContexts)
 	if n := wantSuggests.endOffersAway(); n > 0 {
-		log.Printf("[notices] %d offers ended: their visitor is no longer on the want", n)
+		log.Printf("[notices] %d offers ended: their visitor is out of hearing of the want", n)
 	}
 
 	// The robot acting on events, not only when spoken to (off unless asked).

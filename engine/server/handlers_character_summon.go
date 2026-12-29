@@ -126,7 +126,7 @@ func (s *Server) summonCharacter(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Gone to by name (i go): walked there a cell at a time, saying what they
-	// were given to say on the way (passingRule hears it).
+	// were given to say on the way (passingListener hears it).
 	// What they heard on the way, the other way round: what the wants they
 	// came near said, and their answers to what they said
 	// (handlers_character_overhear.go).

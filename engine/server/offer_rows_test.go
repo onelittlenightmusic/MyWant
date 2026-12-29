@@ -1,6 +1,10 @@
 package server
 
-import "testing"
+import (
+	"testing"
+
+	mywant "mywant/engine/core"
+)
 
 func offerRecord(id, want, capability, text string) noticeRecord {
 	return noticeRecord{ID: id, WantID: want, Want: want, Text: text, Moment: "visitor-offer", Hearers: []string{"me"},
@@ -42,6 +46,30 @@ func TestSupersedeOffersOnStart(t *testing.T) {
 }
 
 func ptr(e NotificationEntry) *NotificationEntry { return &e }
+
+// Its offers end when the visitor goes out of hearing of the want (the
+// shared reach, hearingCells — five cells), not as they step off it.
+func TestOffersEndOutOfHearing(t *testing.T) {
+	slotTestServer(t)
+	resetButtonOccupancy()
+	was := wantSuggests
+	wantSuggests = &wantSuggester{}
+	t.Cleanup(func() { wantSuggests = was })
+	_ = noticeStore().tellOffer(offerRecord("g1", "golf", "goto", "空いてる"))
+	all := []*mywant.Want{wantAt("golf", "smartgolf", 10, 10)}
+	walk := func(x, y float64) {
+		applyIntersections(nil, mover{moverCharacter, "me"}, x, y, all, isButtonType)
+	}
+	walk(10, 10) // on it
+	walk(13, 13) // off it, about 4.2 cells: still near
+	if !unread(ptr(rowOf("g1"))) {
+		t.Fatal("ended within hearing")
+	}
+	walk(14, 14) // about 5.7 cells: out of hearing
+	if rowOf("g1").FirstRead() != offerLeft {
+		t.Fatalf("not ended out of hearing: %v", rowOf("g1").Reads)
+	}
+}
 
 // Stepped off a want, its offers to them end; another's, or another want's,
 // stay.

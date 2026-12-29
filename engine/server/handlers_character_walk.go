@@ -17,8 +17,8 @@ import (
 // handed the murmur, woken, answering in its own words. `mywant-guiex i say
 // "Nakanoの天気を探している"` and walk past Nakano's weather, and it says how
 // the sky is. However they move — walked by `i go`, dragged, driven, set —
-// it is one more intersection rule (passingRule), entered when a move brings a
-// want within passingRadiusCells. `i go nakano --saying …` says it as it sets
+// it is one more intersection rule (passingListener), entered when a move brings a
+// want within hearingCells. `i go nakano --saying …` says it as it sets
 // off and again on the way, so it is up the whole walk. The same words said
 // again are the same murmur; each want hears it once.
 //
@@ -28,9 +28,6 @@ import (
 // Nakano's weather, not 戸塚's.
 
 const (
-	// passingRadiusCells: how near a want hears what is said going by — the
-	// distance the board shows a bubble's words at (GUI NEAR_CELLS).
-	passingRadiusCells = 5.0
 	// walkSpeechSource: the speech source of words said on an `i go` walk.
 	walkSpeechSource = "walk"
 	// walkStep: how long each cell of an `i go` walk takes.
@@ -43,23 +40,20 @@ const (
 	walkMaxCells = 80
 )
 
-// passingRule: a want coming within reach of a character whose words are
+// passingListener: a want coming within reach of a character whose words are
 // still up hears them, when they are about it.
-var passingRule = intersectionRule{
-	name:  "passing",
-	quiet: true,
-	reach: passingRadiusCells,
-	applies: func(ctx intersectionContext, w *mywant.Want, m mover) bool {
-		return ctx.s != nil && m.kind == moverCharacter && w != nil &&
-			!characterWantTypes[w.Metadata.Type] && !w.Metadata.IsSystemWant && passingNow(m.id) != ""
-	},
-	enter: func(ctx intersectionContext, w *mywant.Want, m mover) {
+var passingListener = nearListener{
+	name: "passing",
+	on: func(ctx intersectionContext, ev nearEvent) {
+		if ev.Kind != nearCome || ctx.s == nil || !aboutAWant(ev) || passingNow(ev.Character) == "" {
+			return
+		}
 		// Off the intersection lock: what it is about is read off the things.
 		// Counted as under way at once, so whoever waits for it (i go) does.
-		hearingStarted(m.id)
+		hearingStarted(ev.Character)
 		go func() {
-			defer hearingDone(m.id)
-			ctx.s.hearPassing(m.id, w)
+			defer hearingDone(ev.Character)
+			ctx.s.hearPassing(ev.Character, ev.Want, func() { ev.cause("passing") })
 		}()
 	},
 }
@@ -99,11 +93,7 @@ func (s *Server) heardWhereTheyStand(characterID string) {
 	if !ok {
 		return
 	}
-	intersectionMu.Lock()
-	if byReach := intersectionNear[mover{moverCharacter, characterID}.key()]; byReach != nil {
-		delete(byReach, passingRadiusCells)
-	}
-	intersectionMu.Unlock()
+	forgetNearWants(characterID)
 	s.syncButtonOccupancy(characterID, x, y)
 }
 
@@ -119,7 +109,7 @@ func passingNow(characterID string) string {
 
 // hearPassing hands what the character said to w, if it is still up, about w,
 // and not heard by w yet.
-func (s *Server) hearPassing(characterID string, w *mywant.Want) {
+func (s *Server) hearPassing(characterID string, w *mywant.Want, heard func()) {
 	text := passingNow(characterID)
 	c, ok := mywant.GetCharacter(characterID)
 	if text == "" || !ok || !s.wantIsAbout(w, text) {
@@ -132,6 +122,9 @@ func (s *Server) hearPassing(characterID string, w *mywant.Want) {
 		return
 	}
 	pm.heard[w.Metadata.ID] = true
+	if heard != nil {
+		heard() // the neighborhood's trace: this coming made it heard
+	}
 	if pm.id == "" {
 		kept := keepMurmur(ws.Murmur{
 			Metadata: ws.MurmurMetadata{Labels: map[string]string{ws.MurmurLabelReason: ws.MurmurReasonTiming}},
@@ -235,7 +228,7 @@ func (s *Server) characterCell(characterID string) (float64, float64, bool) {
 }
 
 // walkTo walks a character to (toX, toY) a cell at a time — each cell a move
-// like any other, its intersections (passingRule among them) worked out —
+// like any other, its intersections (passingListener among them) worked out —
 // saying `saying` as they set off and again on the way, when given.
 func (s *Server) walkTo(characterID string, toX, toY float64, saying string) {
 	say := func() {

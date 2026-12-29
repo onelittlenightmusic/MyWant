@@ -84,7 +84,7 @@ const offerLeft = "left"
 
 // endOffers keeps read as "left" the unread offers that end: a want's to a
 // visitor who stepped off it — its buttons went with them (want_suggest.go).
-func (n *NotificationStore) endOffers(ends func(want, character string) bool) int {
+func (n *NotificationStore) endOffers(ends func(want, character string) bool, cause ...rowLink) int {
 	at := time.Now().Format(time.RFC3339)
 	count := 0
 	_ = n.edit(func(entries []NotificationEntry) ([]NotificationEntry, []int) {
@@ -95,6 +95,7 @@ func (n *NotificationStore) endOffers(ends func(want, character string) bool) in
 				continue
 			}
 			if noteReadOn(e, offerLeft, at) {
+				addLinks(e, cause) // why it ended: the neighborhood's go (neighborhood.go)
 				idx = append(idx, j)
 			}
 		}
@@ -146,4 +147,14 @@ func (n *NotificationStore) answerRow(id, answer string, who rowReader) error {
 		}
 		return entries, []int{i}
 	})
+}
+
+// hasOffers: the want has unread offers to the character.
+func (n *NotificationStore) hasOffers(want, character string) bool {
+	found := false
+	n.eachRow(func(e *NotificationEntry) bool {
+		found = offerOrigin(e) != "" && unread(e) && e.Notice != nil && e.Notice.WantID == want && e.Labels["character"] == character
+		return !found
+	})
+	return found
 }

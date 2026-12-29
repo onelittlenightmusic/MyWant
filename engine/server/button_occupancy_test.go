@@ -59,6 +59,8 @@ func isButtonType(typeName string) bool { return typeName == "direction" }
 func resetButtonOccupancy() {
 	intersectionMu.Lock()
 	intersectionOn = map[string][]string{}
+	nearWants = map[string]map[string]bool{}
+	nearPeople = map[string]map[string]bool{}
 	intersectionMu.Unlock()
 }
 

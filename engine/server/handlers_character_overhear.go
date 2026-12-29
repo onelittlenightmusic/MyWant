@@ -17,18 +17,14 @@ import (
 // story, their timings read. `i go` tells what was heard on the way, so a
 // mind walking somewhere comes back with it.
 
-// overhearRule: a want coming within reach of a character is heard saying
+// overhearListener: a want coming within hearing of a character is heard saying
 // what it last said.
-var overhearRule = intersectionRule{
-	name:  "overhear",
-	quiet: true,
-	reach: passingRadiusCells,
-	applies: func(ctx intersectionContext, w *mywant.Want, m mover) bool {
-		return ctx.s != nil && m.kind == moverCharacter && w != nil &&
-			!characterWantTypes[w.Metadata.Type] && !w.Metadata.IsSystemWant
-	},
-	enter: func(ctx intersectionContext, w *mywant.Want, m mover) {
-		go ctx.s.overhear(m.id, w)
+var overhearListener = nearListener{
+	name: "overhear",
+	on: func(ctx intersectionContext, ev nearEvent) {
+		if ev.Kind == nearCome && ctx.s != nil && aboutAWant(ev) {
+			go ctx.s.overhear(ev.Character, ev.Want, func() { ev.cause("overhear") })
+		}
 	},
 }
 
@@ -52,8 +48,8 @@ var (
 )
 
 // overhear is a character coming near w: they hear what it last said, unless
-// they already have.
-func (s *Server) overhear(characterID string, w *mywant.Want) {
+// they already have. heard is told when they do (the neighborhood's trace).
+func (s *Server) overhear(characterID string, w *mywant.Want, heard func()) {
 	say := strings.TrimSpace(mywant.GetCurrent(w, "last_murmur", ""))
 	at := mywant.GetCurrent(w, "last_murmur_at", "")
 	if say == "" {
@@ -71,6 +67,9 @@ func (s *Server) overhear(characterID string, w *mywant.Want) {
 	}
 	said[w.Metadata.ID] = at + "\x00" + say
 	overheardMu.Unlock()
+	if heard != nil {
+		heard()
+	}
 	mood := mywant.GetCurrent(w, "mood", "")
 	s.heardSaying(characterID, w, say, mood)
 }
@@ -84,10 +83,10 @@ func (s *Server) heardSaying(characterID string, w *mywant.Want, say, mood strin
 	if mood == "" {
 		mood = "calm"
 	}
-	dist := passingRadiusCells
+	dist := hearingCells
 	if cx, cy, ok := s.characterCell(characterID); ok {
 		if wx, wy, ok := canvasCell(w); ok {
-			dist = math.Max(math.Abs(cx-wx), math.Abs(cy-wy))
+			dist = cellDistance(cx, cy, wx, wy)
 		}
 	}
 	s.heardBy(characterID, w, say, mood, int(math.Round(dist)), memories.now())

@@ -14,6 +14,7 @@ OpenTelemetry の受け手（Jaeger、Grafana Tempo、Honeycomb など）は、�
 | `push.web` | 区間 | Web Push を送った |
 | `notice.slot` / `notice.slack` | 区間 | 通知の枠を作り直して SSE に送った / Slack を更新した |
 | `murmur.heard` | 区間 | want がつぶやきを聞いた（つぶやきのトレースの中） |
+| `near.come` / `near.go` | 区間（それだけのトレース、want のトレースにつなぐ） | キャラクターが want やほかのキャラクターの 5 マス（言葉の届く距離）に近づいた・遠ざかった（`server/neighborhood.go`）。受け手が何かをしたときだけ残し、何をしたかを `near.acted`（`near.listener`: offer-end / overhear / passing）として中に書く |
 | `ask.asked` | 区間 | want が人に聞いた（聞いたつぶやきのトレースの中。なければ自分のトレース） |
 | `errand.asked` → `errand` → `errand.wait` / `errand.judge` / `model.generate` | 区間 | キャラクターのおつかい。頼まれてから、待って、判定して、報告し、通知が読まれるまでが 1 つのトレースになる |
 | `mind.turn` | 区間 | キャラクターの心が 1 回答えた |
@@ -27,7 +28,7 @@ OpenTelemetry の受け手（Jaeger、Grafana Tempo、Honeycomb など）は、�
 通知の記録の行には、次の 3 つが入る。受け手がなくても、ここから読める。
 
 - `trace`：生まれたトレース
-- `links`：つながり。`heard_from`（聞いたつぶやき）、`said_by`（言った want）、`changed` / `made`（答えで変えた・作った want）、`caused_by`（おつかい）がある
+- `links`：つながり。`heard_from`（聞いたつぶやき）、`said_by`（言った want）、`changed` / `made`（答えで変えた・作った want）、`caused_by`（おつかい、または近傍：kind `near`、id はその `near.*` のトレース ID。勧めが遠ざかって終わったとき）がある
 - `readers`：読んだ人。どう読んだか、いつ、どの端末で、どのキャラクターとしてか
 
 ## 読む

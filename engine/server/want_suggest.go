@@ -33,6 +33,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -151,11 +152,6 @@ func (g *wantSuggester) note(ev ws.StoryEvent) {
 		return
 	}
 	k := suggestKey{p.ID, ev.Character}
-	if ev.Kind == ws.StoryKindWantLeave {
-		// Stepped off: the want's offers to them end, their notifications
-		// with them (offer_rows.go) — after the lock, the log written apart.
-		defer g.endOffersOf(k)
-	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.now()
@@ -394,17 +390,58 @@ func (g *wantSuggester) takenLocked(k suggestKey, v *suggestVisit) {
 	}
 }
 
+// offerEndListener: a visitor gone out of hearing of a want (hearingCells,
+// the distance its words are heard at) ends its offers to them — their
+// notifications on every device with them (offer_rows.go).
+var offerEndListener = nearListener{
+	name: "offer-end",
+	on: func(_ intersectionContext, ev nearEvent) {
+		if ev.Kind != nearGo || ev.Want == nil || wantSuggests == nil || !wantSuggests.hasOffersOf(ev.Want.Metadata.ID, ev.Character) {
+			return
+		}
+		_, cause := ev.cause("offer-end")
+		wantSuggests.endOffersOf(suggestKey{ev.Want.Metadata.ID, ev.Character}, cause)
+	},
+}
+
 // endOffersOf ends the offers of k's want to k's character in the log.
-func (g *wantSuggester) endOffersOf(k suggestKey) {
+func (g *wantSuggester) endOffersOf(k suggestKey, cause ...rowLink) {
 	if g.noticeFn != nil { // a test's notices are not kept
 		return
 	}
-	noticeStore().endOffers(func(want, character string) bool { return want == k.want && character == k.character })
+	noticeStore().endOffers(func(want, character string) bool { return want == k.want && character == k.character }, cause...)
 }
 
-// endOffersAway ends, on start, the offers to visitors no longer on the want.
+// hasOffersOf: the want has unread offers to the character in the log.
+func (g *wantSuggester) hasOffersOf(want, character string) bool {
+	if g.noticeFn != nil {
+		return true
+	}
+	return noticeStore().hasOffers(want, character)
+}
+
+// endOffersAway ends, on start, the offers to visitors out of hearing of
+// the want (hearingCells), or nowhere on the board.
 func (g *wantSuggester) endOffersAway() int {
-	return noticeStore().endOffers(func(want, character string) bool { return !g.standing(want, character) })
+	cells := characterCells()
+	var wants []*mywant.Want
+	if g.s != nil && g.s.globalBuilder != nil {
+		wants = g.s.globalBuilder.GetWants()
+	}
+	return noticeStore().endOffers(func(want, character string) bool {
+		c, ok := cells[character]
+		x, errX := strconv.ParseFloat(c[0], 64)
+		y, errY := strconv.ParseFloat(c[1], 64)
+		if !ok || errX != nil || errY != nil {
+			return true
+		}
+		for _, w := range wantsWithin(x, y, hearingCells, wants) {
+			if w.Metadata.ID == want {
+				return false
+			}
+		}
+		return true
+	})
 }
 
 // decline is "no" pressed: let go at once, as one not taken up.
