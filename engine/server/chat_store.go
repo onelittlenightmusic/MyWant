@@ -39,7 +39,9 @@ const (
 	chatSideLabel  = "chat"
 	chatSideReset  = "reset"
 	chatFieldEntry = "chat"
-	capabilityLbl  = "capability"
+	// chatMurmurKey: a chat entry's id in the store, when chosen ahead.
+	chatMurmurKey = "murmur"
+	capabilityLbl = "capability"
 )
 
 // keepQuietly keeps a line in the store with no bubble on the board: the
@@ -99,6 +101,9 @@ func (s *Server) keepChatLine(w *mywant.Want, side string, entry map[string]any)
 		if t, err := time.Parse(time.RFC3339, at); err == nil {
 			m.Metadata.At = t.Format(time.RFC3339)
 		}
+	}
+	if id, _ := entry[chatMurmurKey].(string); id != "" {
+		m.Metadata.ID = id
 	}
 	self := wantParty(w)
 	if side == mywant.ChatMessage {

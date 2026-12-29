@@ -143,14 +143,14 @@ func TestWatchWord(t *testing.T) {
 func TestWatchItemsAt(t *testing.T) {
 	list := func(at string) []any { return []any{map[string]any{"time": at}} }
 	at := testAt("2026-12-25 04:08")
-	items, seen := watchItems([]mywant.ResultHistoryEntry{
-		{Timestamp: at.Add(-time.Hour), Result: list("15:00")},
-		{Timestamp: at, Result: list("16:00")},
-		{Timestamp: at.Add(8 * time.Hour), Result: list("16:00")},
+	items, seen, id := watchItems([]mywant.ResultHistoryEntry{
+		{ID: "out-1", Timestamp: at.Add(-time.Hour), Result: list("15:00")},
+		{ID: "out-2", Timestamp: at, Result: list("16:00")},
+		{ID: "out-3", Timestamp: at.Add(8 * time.Hour), Result: list("16:00")},
 		{Timestamp: at.Add(9 * time.Hour), Status: "failed"},
 	})
-	if len(items) != 1 || items[0]("time") != "16:00" || !seen.Equal(at) {
-		t.Errorf("%d items seen %v", len(items), seen)
+	if len(items) != 1 || items[0]("time") != "16:00" || !seen.Equal(at) || id != "out-2" {
+		t.Errorf("%d items seen %v id %q", len(items), seen, id)
 	}
 }
 
@@ -179,5 +179,15 @@ func TestThemeAwake(t *testing.T) {
 	}
 	if themeAwake(mywant.CharacterWatch{Hours: "9-12"}, testAt("2026-12-26 13:00")) {
 		t.Error("past its hours")
+	}
+}
+
+// The tell's conditions, in a line, as its YAML names them.
+func TestTellRule(t *testing.T) {
+	got := tellRule(mywant.CapabilityTell{Each: true, At: "{date} {time}", From: "1h", Within: "12h", If: "available",
+		Like: &ws.TellHabit{WantType: "smartgolf_check_reserved", Same: "store", Hour: "2h"}})
+	want := "each at={date} {time} from=1h within=12h if=available like=smartgolf_check_reserved(same=store hour=2h)"
+	if got != want {
+		t.Errorf("rule\n got %q\nwant %q", got, want)
 	}
 }

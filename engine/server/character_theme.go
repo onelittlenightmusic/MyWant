@@ -33,6 +33,7 @@ package server
 // theme-tells.jsonl, what kind, when, to whom, what became of it — not the words.
 
 import (
+	"context"
 	"encoding/json"
 	"hash/fnv"
 	"log"
@@ -47,6 +48,8 @@ import (
 
 	"github.com/gorilla/mux"
 	ws "github.com/onelittlenightmusic/want-spec"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -82,6 +85,13 @@ type themeWord struct {
 	WantID string `json:"wantId,omitempty"`
 	// Until: not worth telling after this.
 	Until time.Time `json:"until"`
+	// What it was told by: the want type, the answer (its result history
+	// entry, whose trace it is told in), the tell's conditions (tellRule),
+	// and when the thing told of is.
+	WantType string    `json:"wantType,omitempty"`
+	Answer   string    `json:"answer,omitempty"`
+	Rule     string    `json:"rule,omitempty"`
+	At       time.Time `json:"at,omitzero"`
 }
 
 // themeVisit is a character come to tell a person something.
@@ -99,6 +109,8 @@ type themeVisit struct {
 	Notice string    `json:"notice,omitempty"`
 	Read   bool      `json:"read,omitempty"`
 	Shown  time.Time `json:"shown,omitzero"`
+	// Trace: the trace it is told in (traceparent, character_theme_trace.go).
+	Trace string `json:"trace,omitempty"`
 }
 
 const themeVisitEvent = "theme_visit"
@@ -257,7 +269,7 @@ func (s *Server) themesStep(now time.Time) {
 		}
 		if how == "" && v.unseen(now) && !s.asleep() {
 			v.Here = false
-			v.Notice = s.tellThemeNotice(c, v.Word)
+			v.Notice = s.tellThemeNotice(c, v.Word, v.Trace)
 			keepVisits()
 		}
 		themes.Unlock()
@@ -308,6 +320,8 @@ func (s *Server) themeTell(c mywant.Character, person string, w themeWord, now t
 	case themeHoldTrial:
 		rec.Held = true
 		_ = appendJSONLine(themeTellsFile(), rec)
+		_, sp := themeSpan(c, person, w, themeHoldTrial)
+		sp.End()
 		return false
 	default:
 		return false
@@ -321,7 +335,8 @@ func (s *Server) themeTell(c mywant.Character, person string, w themeWord, now t
 		return false
 	}
 	themes.away[c.ID] = true
-	go s.themeGo(c, person, w, rec)
+	ctx, sp := themeSpan(c, person, w, "")
+	go s.themeGo(ctx, sp, c, person, w, rec)
 	return true
 }
 
@@ -333,14 +348,18 @@ func themeKept() []themeTold {
 
 // themeGo walks c up to person, its notice sent once its words carry to them,
 // and leaves it there as a visit. Not got to, nothing is told: it is tried
-// again.
-func (s *Server) themeGo(c mywant.Character, person string, w themeWord, rec themeTold) {
+// again. sp: its theme.tell, ended here, how it came out on it.
+func (s *Server) themeGo(ctx context.Context, sp trace.Span, c mywant.Character, person string, w themeWord, rec themeTold) {
+	outcome := "not reached"
 	defer func() {
+		sp.SetAttributes(attribute.String("theme.outcome", outcome))
+		sp.End()
 		lockThemes()
 		delete(themes.away, c.ID)
 		themes.Unlock()
 	}()
-	v := &themeVisit{ID: "visit-" + time.Now().UTC().Format("20060102T150405.000000000"), Character: c.ID, Person: person, Word: w}
+	tp := mywant.Traceparent(ctx)
+	v := &themeVisit{ID: "visit-" + time.Now().UTC().Format("20060102T150405.000000000"), Character: c.ID, Person: person, Word: w, Trace: tp}
 	told := false
 	tell := func() bool {
 		if told {
@@ -356,41 +375,51 @@ func (s *Server) themeGo(c mywant.Character, person string, w themeWord, rec the
 		v.Here = time.Since(themes.here[person]) < themeHere
 		themes.Unlock()
 		if !v.Here {
-			v.Notice = s.tellThemeNotice(c, w)
+			v.Notice = s.tellThemeNotice(c, w, tp)
 		}
 		return true
 	}
 	from, ok := s.themeStart(c.ID, person)
 	if !ok {
+		outcome = "no start"
 		return
 	}
 	v.Path = [][2]int{{from.x, from.y}}
+	_, walk := mywant.Span(ctx, "theme.walk", mywant.Ref{Kind: mywant.ActorCharacter, ID: c.ID}, mywant.Ref{Kind: mywant.ActorCharacter, ID: person})
 	arrived := s.themeWalk(c.ID, func() (themeSpot, bool) { return s.personSpot(person) }, 1, func(at themeSpot) bool {
 		v.Path = append(v.Path, [2]int{at.x, at.y})
 		// Within hearing of them: the neighborhood's come (neighborhood.go).
 		_, ok := s.personSpot(person)
 		return !ok || !nearNow(c.ID, person) || tell()
 	})
+	walk.SetAttributes(attribute.Int("walk.steps", len(v.Path)-1), attribute.Bool("walk.arrived", arrived))
+	walk.End()
 	if !told && (!arrived || !tell()) {
 		return
+	}
+	outcome = "told"
+	if !v.Here {
+		outcome = "noticed"
 	}
 	v.At = time.Now()
 	lockThemes()
 	themes.visits[c.ID] = v
 	keepVisits()
 	themes.Unlock()
-	s.appendToCharacterChat(c.ID, w.Text)
+	s.appendToCharacterChatIn(c.ID, w.Text, tp)
+	themeEvent(tp, "theme.visit", c.ID, person, attribute.String("visit.id", v.ID), attribute.Bool("visit.here", v.Here),
+		attribute.String("visit.notice", v.Notice))
 	broadcastSSE(themeVisitEvent, map[string]string{"person": person, "id": v.ID})
 	log.Printf("[theme] %s came to %s: %s (here %v)", c.ID, person, w.Kind, v.Here)
 }
 
 // tellThemeNotice sends w as c's notice. It names no want: pressed, the app
-// opens where they stand, c beside them.
-func (s *Server) tellThemeNotice(c mywant.Character, w themeWord) string {
+// opens where they stand, c beside them. Born in the trace traceparent names.
+func (s *Server) tellThemeNotice(c mywant.Character, w themeWord, traceparent string) string {
 	id := "notif-" + time.Now().UTC().Format("20060102T150405.000000000")
 	labels := map[string]string{"reason": "theme", "timing": w.Kind, "character": c.ID}
 	// Kept, and handed on from there: c's slot rewritten (notice_slots.go).
-	noteNotice(noticeRecord{ID: id, Character: c.ID, Text: w.Text, Moment: w.Kind, Timings: []string{w.Kind}, Labels: labels})
+	noteNotice(noticeRecord{ID: id, Character: c.ID, Text: w.Text, Moment: w.Kind, Timings: []string{w.Kind}, Labels: labels, Trace: traceparent})
 	return id
 }
 
@@ -434,6 +463,8 @@ func (s *Server) themeLeave(id, how string) bool {
 	}
 	_ = appendJSONLine(themeTellsFile(), themeTold{At: time.Now().Format(time.RFC3339), Character: v.Character,
 		Person: v.Person, Kind: v.Word.Kind, Key: v.Word.Key, How: how})
+	from, to := visitBy(v, how)
+	themeEvent(v.Trace, "visit."+how, from, to, attribute.String("visit.id", v.ID))
 	if v.Notice != "" {
 		noticesRead("", []string{v.Notice})
 	}
@@ -478,6 +509,7 @@ func (s *Server) answerThemeVisit(w http.ResponseWriter, r *http.Request) {
 	ok := false
 	switch body.How {
 	case "shown":
+		var shown *themeVisit
 		lockThemes()
 		for _, v := range themes.visits {
 			if v.ID != id {
@@ -489,9 +521,14 @@ func (s *Server) answerThemeVisit(w http.ResponseWriter, r *http.Request) {
 				keepVisits()
 				_ = appendJSONLine(themeTellsFile(), themeTold{At: v.Shown.Format(time.RFC3339), Character: v.Character,
 					Person: v.Person, Kind: v.Word.Kind, Key: v.Word.Key, How: "shown"})
+				c := *v
+				shown = &c
 			}
 		}
 		themes.Unlock()
+		if shown != nil {
+			themeEvent(shown.Trace, "visit.shown", shown.Person, shown.Character, attribute.String("visit.id", shown.ID))
+		}
 	case "yes", "later":
 		ok = s.themeLeave(id, body.How)
 	default:

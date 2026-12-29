@@ -89,6 +89,26 @@ func SpanLinked(name string, actor, target Ref, links []string, attrs ...attribu
 	return otel.Tracer(traceScope).Start(context.Background(), name, opts...)
 }
 
+// SpanIn is Span in ctx's trace, linked to other traces too (links:
+// traceparents) — what belongs to one trace and was made by another.
+func SpanIn(ctx context.Context, name string, actor, target Ref, links []string, attrs ...attribute.KeyValue) (context.Context, trace.Span) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	opts := []trace.SpanStartOption{trace.WithAttributes(refAttrs(actor, target, attrs)...)}
+	for _, tp := range links {
+		if sc := SpanContextOf(tp); sc.IsValid() {
+			opts = append(opts, trace.WithLinks(trace.Link{SpanContext: sc}))
+		}
+	}
+	return otel.Tracer(traceScope).Start(ctx, name, opts...)
+}
+
+// AnswerContext is a context in the trace of a want's answer (its result
+// history entry's id): where it came, where it was said, and what was told of
+// it later — a character come to tell it — worked out from the id alone.
+func AnswerContext(id string) context.Context { return ContextFor("output", id) }
+
 func refAttrs(actor, target Ref, attrs []attribute.KeyValue) []attribute.KeyValue {
 	out := make([]attribute.KeyValue, 0, len(attrs)+4)
 	if actor.Kind != "" {

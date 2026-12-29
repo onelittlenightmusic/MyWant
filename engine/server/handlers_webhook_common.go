@@ -11,7 +11,10 @@ type webhookMessage struct {
 	// Own: said by the character whose chat this is (a person's own words, a
 	// mind's answer) — not said to them. Only these are murmured as theirs
 	// (character_chat's new_message timing: if cc_latest_message.own).
-	Own       bool   `json:"own,omitempty"`
+	Own bool `json:"own,omitempty"`
+	// Murmur: the id its line in the store is kept under, chosen ahead so that
+	// the line is born in a trace (bornIn). Empty: one is made.
+	Murmur    string `json:"-"`
 	Sender    string `json:"sender"`
 	Text      string `json:"text"`
 	Timestamp string `json:"timestamp"`
@@ -52,6 +55,9 @@ func storeWebhookMessage(want *mywant.Want, msg webhookMessage, cfg webhookState
 	}
 	if msg.Own {
 		msgMap["own"] = true
+	}
+	if msg.Murmur != "" {
+		msgMap[chatMurmurKey] = msg.Murmur
 	}
 	messageCount := mywant.GetState(want, cfg.MessageCountKey, 0)
 	messageCount++

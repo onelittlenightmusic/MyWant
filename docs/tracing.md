@@ -10,7 +10,10 @@ OpenTelemetry の受け手（Jaeger、Grafana Tempo、Honeycomb など）は、�
 
 | 名前 | 種類 | 何か |
 |---|---|---|
-| `want.said` | 区間 | want が答えを言った。そのつぶやきと通知の行は、このトレースで生まれる |
+| `want.answered` / `want.failed` | 区間（答えのトレース） | want に新しい答えが出た・失敗した。答えのトレースは答えの ID（result history の `out-…`）から決まり（`AnswerContext`）、want のトレースにつなぐ。答えた言葉は `text.answer` |
+| `want.said` | 区間（答えのトレース） | want が答えを言った。そのつぶやきと通知の行は、このトレースで生まれる。答えに ID がなければ、それだけのトレース |
+| `theme.tell` → `theme.walk` | 区間（答えのトレース） | テーマを受け持つキャラクターが、トリガ（`spec.watch.triggers`）の型の tell に合った答えを、人に伝えに行くことにした（`server/character_theme.go`）。`tell.capability`、`tell.rule`（YAML の条件を 1 行で）、`tell.at`（伝えることの時刻）、`output.id`、`text.say`、終わり方は `theme.outcome`（told / noticed / not reached / no start）。お試しの静かな日に控えたものは `theme.held: trial`。毎回の見回りは残さず、出かけたときだけ残す。`theme.walk` は歩いた道（`walk.steps`、`walk.arrived`） |
+| `theme.visit`、`visit.shown` / `visit.yes` / `visit.later` / `visit.dismissed` / `visit.ignored` / `visit.expired` | ログ（答えのトレース） | 伝えた（`visit.here`：画面の前でそばに来た／通知で）、そのあと画面に出た・答えた・通知を払った・答えずに帰った・時間切れ。チャットの一言と通知の行も、このトレースで生まれる |
 | `push.web` | 区間 | Web Push を送った |
 | `notice.slot` / `notice.slack` | 区間 | 通知の枠を作り直して SSE に送った / Slack を更新した |
 | `murmur.heard` | 区間 | want がつぶやきを聞いた（つぶやきのトレースの中） |

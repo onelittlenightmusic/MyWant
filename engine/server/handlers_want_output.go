@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"log"
 	"strings"
 	"time"
@@ -39,6 +40,11 @@ func (s *Server) RegisterOutputCallback() {
 		if w == nil || w.Metadata.ID == "" {
 			return
 		}
+		// A new answer (or the want failing) begins the answer's own trace,
+		// linked to the want's: where it is said, and what a character comes to
+		// tell of it later (character_theme.go), go in there too.
+		answerCtx := s.answerContext(w, out)
+		traceAnswer(answerCtx, w, out)
 		// Its first answer enters it in its character's ask ledger.
 		s.noteHomeAsk(w)
 		if s.notifications == nil {
@@ -61,10 +67,17 @@ func (s *Server) RegisterOutputCallback() {
 		// Its saying, a trace of its own (linked to the want's): the advice,
 		// the line voiced, the murmur and the notice of it, and what came of
 		// them later — heard, asked, read (row_trace.go).
-		said, saySpan := mywant.SpanLinked("want.said", mywant.Ref{Kind: mywant.ActorWant, ID: w.Metadata.ID}, mywant.Ref{},
-			[]string{mywant.Traceparent(mywant.ContextFor(mywant.ActorWant, w.Metadata.ID))},
-			attribute.String(mywant.AttrWantID, w.Metadata.ID), attribute.String(mywant.AttrWantType, w.Metadata.Type),
-			attribute.Bool("tell.murmur", tell.Murmur), attribute.Bool("tell.notify", tell.Notify))
+		// In the answer's trace when the answer has an id.
+		sayAttrs := []attribute.KeyValue{attribute.String(mywant.AttrWantID, w.Metadata.ID), attribute.String(mywant.AttrWantType, w.Metadata.Type),
+			attribute.Bool("tell.murmur", tell.Murmur), attribute.Bool("tell.notify", tell.Notify)}
+		wantTrace := []string{mywant.Traceparent(mywant.ContextFor(mywant.ActorWant, w.Metadata.ID))}
+		var said context.Context
+		var saySpan trace.Span
+		if out.ID != "" {
+			said, saySpan = mywant.SpanIn(answerCtx, "want.said", mywant.Ref{Kind: mywant.ActorWant, ID: w.Metadata.ID}, mywant.Ref{}, wantTrace, sayAttrs...)
+		} else {
+			said, saySpan = mywant.SpanLinked("want.said", mywant.Ref{Kind: mywant.ActorWant, ID: w.Metadata.ID}, mywant.Ref{}, wantTrace, sayAttrs...)
+		}
 		defer saySpan.End()
 		// Its type's advice on it (want_advice.go), told with it.
 		{
@@ -267,6 +280,52 @@ func (s *Server) newsVoiceLine(w *mywant.Want, ev mywant.VoiceEvent, plain strin
 // A string answer is its own sentence. A structured one says it with the
 // fields people name things by, and only falls back to its JSON when it has
 // none of them.
+// answerContext is the trace a want's answer goes in: its own (worked out
+// from its id), or — a character's mouth answering with a line said for it in
+// a trace (a character come to tell something: the line's murmur, born there)
+// — that one, so that what is said of it and who read it are told there too.
+func (s *Server) answerContext(w *mywant.Want, out mywant.ResultHistoryEntry) context.Context {
+	if s.notifications != nil && w.Metadata.Type == characterChatWantType {
+		latest := mywant.GetState[map[string]any](w, ccStateCfg.LatestMessageKey, nil)
+		if id, _ := latest[chatMurmurKey].(string); id != "" {
+			if tp := s.notifications.RowTrace(id); tp != "" {
+				return mywant.ContextOf(tp)
+			}
+		}
+	}
+	return mywant.AnswerContext(out.ID)
+}
+
+// traceAnswer marks a want's new answer in the answer's trace (ctx):
+// want.answered (want.failed for a failure told), with what it is. An answer
+// told again at a timing (the same entry, no answer timing) is not marked
+// twice.
+func traceAnswer(ctx context.Context, w *mywant.Want, out mywant.ResultHistoryEntry) {
+	if out.ID == "" || !mywant.TracingOn() {
+		return
+	}
+	name := ""
+	for _, t := range out.Timings {
+		switch t {
+		case mywant.AnswerTiming:
+			name = "want.answered"
+		case mywant.FailedTiming:
+			if name == "" {
+				name = "want.failed"
+			}
+		}
+	}
+	if name == "" {
+		return
+	}
+	_, sp := mywant.SpanIn(ctx, name, mywant.Ref{Kind: mywant.ActorWant, ID: w.Metadata.ID}, mywant.Ref{},
+		[]string{mywant.Traceparent(mywant.ContextFor(mywant.ActorWant, w.Metadata.ID))},
+		attribute.String(mywant.AttrWantID, w.Metadata.ID), attribute.String(mywant.AttrWantType, w.Metadata.Type),
+		attribute.String("output.id", out.ID), attribute.String("output.timings", strings.Join(out.Timings, ",")),
+		attribute.String(mywant.TextAttrPrefix+"answer", outputMessage(out)))
+	sp.End()
+}
+
 func outputMessage(out mywant.ResultHistoryEntry) string {
 	switch v := out.Result.(type) {
 	case string:

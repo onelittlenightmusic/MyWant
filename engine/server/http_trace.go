@@ -1,8 +1,8 @@
 package server
 
 // http_trace.go — a request as a span: one that changes what is told — a
-// want, a question, a notice, a murmur, a character, a plan (tracedRoutes) —
-// or any that came with a traceparent (a caller tracing it). Others are not
+// want, a question, a notice, a murmur, a character, a plan, a visit answered
+// (tracedRoutes) — or any that came with a traceparent (a caller tracing it). Others are not
 // kept: the GUI puts its state, cursors and logs many times a minute (32,
 // 31 and 24 in two minutes, measured), and a span each writes rows nothing
 // reads. Streams (SSE) are never spans: they last as long as the page.
@@ -40,7 +40,7 @@ func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // tracedRoutes: what a change to is kept as a span.
 var tracedRoutes = []string{"/api/v1/wants", "/api/v1/asks", "/api/v1/notices", "/api/v1/notifications",
 	"/api/v1/murmurs", "/api/v1/characters", "/api/v1/hear", "/api/v1/plans", "/api/v1/acts", "/api/v1/robot",
-	"/api/v1/customs", "/api/v1/recipes", "/api/v1/a2a", "/a2a"}
+	"/api/v1/customs", "/api/v1/recipes", "/api/v1/visits", "/api/v1/a2a", "/a2a"}
 
 func tracedRoute(path string) bool {
 	for _, p := range tracedRoutes {

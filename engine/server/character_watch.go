@@ -127,8 +127,11 @@ func watchTell(wantType, capability string, t mywant.CapabilityTell, read func(s
 		return themeWord{}, false
 	}
 	of, seen := []func(string) any{r.Field}, watchTime(r.Field, t.CheckedAt)
+	// The answer it is told of: the first of the last answer found again and
+	// again — whose trace what is told of it goes in.
+	items, came, answer := watchItems(r.Answers)
 	if t.Each {
-		of, seen = watchItems(r.Answers)
+		of, seen = items, came
 	}
 	if t.Fresh != "" && now.Sub(seen) > watchSpan(t.Fresh) {
 		return themeWord{}, false
@@ -176,7 +179,8 @@ func watchTell(wantType, capability string, t mywant.CapabilityTell, read func(s
 		later = "あとで"
 	}
 	word := themeWord{Kind: capability, Key: capability + " " + say(once), Text: say(t.Say), Next: say(t.Next),
-		Yes: t.Open, Later: later, WantID: r.ID, Until: at.Add(-watchSpan(t.From))}
+		Yes: t.Open, Later: later, WantID: r.ID, Until: at.Add(-watchSpan(t.From)),
+		WantType: wantType, Answer: answer, Rule: tellRule(t), At: at}
 	if word.Next == "" {
 		word.Next = word.Text
 	}
@@ -241,9 +245,10 @@ func watchHabit(h ws.TellHabit, read func(string) (watchRead, bool), now time.Ti
 	}
 }
 
-// watchItems is the items of the last answer, and when it came: an answer
-// read back at a restart is kept again, so the first of the same in a row.
-func watchItems(entries []mywant.ResultHistoryEntry) (items []func(string) any, at time.Time) {
+// watchItems is the items of the last answer, when it came and its id: an
+// answer read back at a restart is kept again, so the first of the same in a
+// row.
+func watchItems(entries []mywant.ResultHistoryEntry) (items []func(string) any, at time.Time, id string) {
 	last := ""
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
@@ -263,9 +268,51 @@ func watchItems(entries []mywant.ResultHistoryEntry) (items []func(string) any, 
 				}
 			}
 		}
-		at = e.Timestamp
+		at, id = e.Timestamp, e.ID
 	}
-	return items, at
+	return items, at, id
+}
+
+// tellRule is a tell's conditions in a line, as its YAML names them: what a
+// trace says it was told by.
+func tellRule(t mywant.CapabilityTell) string {
+	var p []string
+	add := func(k, v string) {
+		if v != "" {
+			p = append(p, k+"="+v)
+		}
+	}
+	if t.Each {
+		p = append(p, "each")
+	}
+	add("at", t.At)
+	add("from", t.From)
+	add("within", t.Within)
+	add("if", t.If)
+	add("checkedAt", t.CheckedAt)
+	add("fresh", t.Fresh)
+	if h := t.Like; h != nil {
+		var q []string
+		for _, kv := range [][2]string{{"at", h.At}, {"same", h.Same}, {"hour", h.Hour}} {
+			if kv[1] != "" {
+				q = append(q, kv[0]+"="+kv[1])
+			}
+		}
+		if h.DayKind {
+			q = append(q, "dayKind")
+		}
+		p = append(p, "like="+h.WantType+"("+strings.Join(q, " ")+")")
+	}
+	if u := t.Unless; u != nil {
+		var q []string
+		for _, kv := range [][2]string{{"if", u.If}, {"at", u.At}, {"checkedAt", u.CheckedAt}, {"known", u.Known}} {
+			if kv[1] != "" {
+				q = append(q, kv[0]+"="+kv[1])
+			}
+		}
+		p = append(p, "unless="+u.WantType+"("+strings.Join(q, " ")+")")
+	}
+	return strings.Join(p, " ")
 }
 
 var watchField = regexp.MustCompile(`\{([^{}]+)\}`)

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"log"
 	"time"
 
@@ -214,6 +215,12 @@ func (s *Server) removeCharacterChatWant(characterID string) {
 // The robot has no chat want: its chat window is its own robot want, and what
 // it says there is a reply, not a message to it — see appendToRobotChat.
 func (s *Server) appendToCharacterChat(characterID, text string) {
+	s.appendToCharacterChatIn(characterID, text, "")
+}
+
+// appendToCharacterChatIn is appendToCharacterChat, its line born in the
+// trace traceparent names ("" none).
+func (s *Server) appendToCharacterChatIn(characterID, text, traceparent string) {
 	if characterID == robotCharacterID {
 		s.appendToRobotChat(text)
 		return
@@ -222,12 +229,17 @@ func (s *Server) appendToCharacterChat(characterID, text string) {
 	if want == nil {
 		return
 	}
-	storeWebhookMessage(want, webhookMessage{
+	msg := webhookMessage{
 		Own:       true,
 		Sender:    characterID,
 		Text:      text,
 		Timestamp: time.Now().Format(time.RFC3339),
-	}, ccStateCfg)
+	}
+	if traceparent != "" {
+		msg.Murmur = fmt.Sprintf("murmur-%d", time.Now().UnixNano())
+		bornIn(msg.Murmur, traceparent)
+	}
+	storeWebhookMessage(want, msg, ccStateCfg)
 }
 
 // robotNoticeSubtype marks a line the robot said on the app's behalf — a hint,
