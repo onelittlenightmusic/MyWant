@@ -24,6 +24,8 @@ func (s *Server) setupRoutes() {
 	// ?token-limit= on any GET, and the ledger of measured sizes it decides
 	// by (token_budget.go).
 	api.Use(tokenBudgetMiddleware)
+	// Apply (apply.go): each kind's PATCH with an apply-patch body, first.
+	s.routeApply(api)
 	api.HandleFunc("/payload-ledger", s.getPayloadLedger).Methods("GET")
 	api.HandleFunc("/route-usage", s.getRouteUsage).Methods("GET")
 
@@ -69,6 +71,8 @@ func (s *Server) setupRoutes() {
 	wants.HandleFunc("/{id}/notifications/read", s.markWantNotificationsRead).Methods("POST", "OPTIONS")
 	wants.HandleFunc("/{id}", s.getWant).Methods("GET", "OPTIONS")
 	wants.HandleFunc("/{id}", s.updateWant).Methods("PUT")
+	// An apply (apply.go): the document laid over the want, by id or name.
+	wants.HandleFunc("/{id}", s.applyWant).Methods("PATCH").HeadersRegexp("Content-Type", "apply-patch")
 	wants.HandleFunc("/{id}", s.patchWant).Methods("PATCH")
 	wants.HandleFunc("/{id}", s.deleteWant).Methods("DELETE")
 	wants.HandleFunc("/{id}/status", s.getWantStatus).Methods("GET")
@@ -709,6 +713,8 @@ func loadRecipeFilesIntoRegistryWithLoader(loader *mywant.GenericRecipeLoader, r
 			log.Printf("[SERVER] Warning: Failed to register recipe %s: %v\n", recipeID, err)
 			continue
 		}
+		// The registry keeps a summary; the file is the recipe (apply reads it).
+		keepRecipeSource(recipeID, fullPath, func() ([]byte, error) { return loader.ReadFile(fullPath) })
 
 		log.Printf("[SERVER] ✅ Loaded recipe: %s (ID: %s)\n", recipeConfig.Metadata.Name, recipeID)
 		loadedCount++
@@ -756,6 +762,7 @@ func loadRecipeFilesIntoRegistryFromFS(fsys fs.FS, fsRoot string, registry *mywa
 			log.Printf("[SERVER] Warning: Failed to register embedded recipe %s: %v\n", recipeID, regErr)
 			return nil
 		}
+		keepRecipeSource(recipeID, "embed:"+path, func() ([]byte, error) { return data, nil })
 		log.Printf("[SERVER] ✅ Loaded embedded recipe: %s (ID: %s)\n", recipe.Recipe.Metadata.Name, recipeID)
 		loadedCount++
 		return nil

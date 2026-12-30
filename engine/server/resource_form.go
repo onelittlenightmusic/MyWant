@@ -112,7 +112,15 @@ func wantDocument(want *mywant.Want) ws.Want {
 	if at := want.Metadata.UpdatedAt; at > 0 {
 		status.UpdatedAt = time.Unix(at, 0).Format(time.RFC3339)
 	}
-	return ws.Want{APIVersion: tm.APIVersion, Kind: tm.Kind, Metadata: want.Metadata, Spec: want.Spec, Status: status}
+	// Its labels and annotations as copies (they are written while it runs),
+	// and never null: written out and applied back (mywant apply), a null
+	// would clear them.
+	md := want.Metadata
+	md.Labels, md.Annotations = want.GetLabels(), want.GetAnnotations()
+	if md.Labels == nil {
+		md.Labels = map[string]string{}
+	}
+	return ws.Want{APIVersion: tm.APIVersion, Kind: tm.Kind, Metadata: md, Spec: want.Spec, Status: status}
 }
 
 // checkKind refuses a document that says it is something other than kind.

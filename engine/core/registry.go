@@ -152,6 +152,13 @@ func RegisterWantImplementation[T any, L any](typeName string) {
 	localsImplementationRegistry[typeName] = reflect.TypeOf((*L)(nil)).Elem()
 }
 
+// HasGoImplementation reports whether typeName is made by Go code — its YAML
+// only describes it, and is not to be replaced through the API.
+func HasGoImplementation(typeName string) bool {
+	_, ok := typeImplementationRegistry[typeName]
+	return ok
+}
+
 // createGenericFactory creates a WantFactory that instantiates and initializes a Want implementation using reflection.
 func createGenericFactory(typeName string) WantFactory {
 	return func(metadata Metadata, spec WantSpec) Progressable {

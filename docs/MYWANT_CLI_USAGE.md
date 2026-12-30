@@ -120,6 +120,29 @@ Start, monitor, and stop the integrated MyWant services (API and GUI).
 ./bin/mywant st
 ```
 
+### Apply / Get / Delete（kubectl 型、どの種類でも）
+
+YAML の `kind` を見て、CLI がその種類の場所に送ります（`GET /api/v1/kinds` で種類 → 場所を引く）。全部を受ける API はありません。
+
+```bash
+mywant apply -f board.yaml            # 複数文書（---）、ディレクトリ、- も可。-f は重ねられる
+mywant apply -f ./board/ --dry-run    # 何をするかだけ言う（書かない）
+mywant get want my-golf > golf.yaml   # 名前か id で。status は出さない（そのまま apply できる形）
+mywant get character キャディ -o json
+mywant delete -f golf.yaml            # ファイルにあるものだけ消す（prune しない）
+```
+
+- 種類: Want・WantType・Recipe・Thing・Constellation・Character・CharacterSkill・Agent・Capability
+- 送り先: `PATCH /api/v1/<種類の場所>/<名前か id>`、`Content-Type: application/apply-patch+yaml`（`?dryRun=true` で書かない）。取得は `GET …/<名前か id>?form=apply`
+- 規則（JSON merge patch）: 書いた項目は置き換え、書いていない項目は残す、`null` は消す、リストは丸ごと置き換え。`status` は見ない。変わらなければ何も書かず `unchanged`
+- 答え: `created`・`configured`・`unchanged`
+- 断るもの:
+  - Murmur・Act・Plan は一度作ったら変えないので、CLI が送らずに代わり（`murmurs create -f`・`acts create -f`・`plans create -f`）を言う
+  - 変わるときだけ断る: Go のコードで作られた WantType・Agent、custom の WantType（custom のリポジトリで直して `custom update`）、ほかの want が作った Want（ownerReferences）
+  - サーバーが計算する項目（Thing の `wantIDs` など）を違う値で書いたとき
+- Thing は id が無ければ catalog と value で同じものを探す。Recipe はファイルの中身全体に重ねる（登録簿の要約ではない）
+- Agent・Capability を API で足したものは、今はメモリだけ（再起動で消える）
+
 ### Want Management
 
 List, view, and manage lifecycle of wants.

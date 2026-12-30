@@ -453,6 +453,12 @@ mywant wants get coffee-break     # look closer
 mywant wants context coffee-break # who has come to it, and how close they are
 mywant wants create -f want.yaml  # place from a file
 mywant wants delete coffee-break  # remove</pre></div>
+<h4>Place and change from files (any kind)</h4>
+<div class="code"><pre>mywant get want coffee-break > c.yaml  # what it is now, as a file
+mywant apply -f c.yaml                 # only what you changed goes in (made if missing)
+mywant apply -f ./board/ --dry-run     # just see what would change
+mywant delete -f c.yaml                # delete only what is in the file</pre></div>
+<p>Each document goes where its <code>kind</code> (Want, WantType, Recipe, Character, …) lives. Fields you leave out stay as they are; a field written <code>null</code> is taken away.</p>
 <h4>Server</h4>
 <div class="code"><pre>mywant start -D   # start
 mywant ps         # status

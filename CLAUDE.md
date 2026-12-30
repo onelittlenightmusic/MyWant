@@ -51,6 +51,9 @@ make release                                        # Build CLI only
 
 **Management:**
 ```sh
+# Any kind, kubectl-style: the CLI sends each document where its kind lives (GET /api/v1/kinds → PATCH <path>/<name|id>, application/apply-patch+yaml; engine/server/apply*.go). Merge patch: written put, left out kept, null cleared; unchanged → nothing written. Murmur/Act/Plan refused (made once)
+./bin/mywant apply -f <file|dir|-> [--dry-run]  /  get <kind> <name-or-id> [-o yaml|json]  /  delete -f <file>
+
 # Wants
 ./bin/mywant wants get/delete/suspend/resume <ID>
 ./bin/mywant wants context <ID> [-c <character>]   # the want's bond with each character (~/.mywant/want-contexts/; voice.py gets it as "bond" via /voice?character=; the greeting for an occasion — first, stage, Nth visit, back after days, usual time — is made ahead by Apple FM, engine/server/want_greeting.go; a visit is one stay, and what is kept beyond counts — moments, asked again/often, told while away, preferences, the usual next want — is kept by a rule named in wantBondRules, never a model's judgement; stood on 8 s, a want offers its visitor one of its type's capabilities whose suggest holds of its answer — spec.answer.visitor allows it, Apple FM words it, the robot's はい/いいえ answer it — and says no more that visit when not taken up — holding back for days after is off for now: engine/server/want_suggest.go)

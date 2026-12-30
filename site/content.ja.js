@@ -457,6 +457,12 @@ mywant wants get coffee-break     # くわしく見る
 mywant wants context coffee-break # 誰がどれだけ会いに来たか（絆）
 mywant wants create -f want.yaml  # ファイルから置く
 mywant wants delete coffee-break  # 消す</pre></div>
+<h4>ファイルで置く・直す（どの種類でも）</h4>
+<div class="code"><pre>mywant get want coffee-break > c.yaml  # 今の中身をファイルに
+mywant apply -f c.yaml                 # 直したところだけ入る（無ければ作る）
+mywant apply -f ./board/ --dry-run     # 何が変わるかだけ見る
+mywant delete -f c.yaml                # ファイルにあるものだけ消す</pre></div>
+<p>ファイルの <code>kind</code>（Want・WantType・Recipe・Character など）を見て、正しい場所に送ります。書いていない項目はそのまま、<code>null</code> と書いた項目は消えます。</p>
 <h4>サーバー</h4>
 <div class="code"><pre>mywant start -D   # 起動
 mywant ps         # 状態

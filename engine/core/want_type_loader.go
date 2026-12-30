@@ -649,6 +649,9 @@ func (w *WantTypeLoader) RegisterDefinition(def *WantTypeDefinition) {
 	withStandardTimings(def)
 	w.definitions[def.Metadata.Name] = def
 	w.origins[def.Metadata.Name] = WantTypeOrigin{Kind: WantTypeOriginAPI, Version: def.Metadata.Version}
+	// The API's own, as one loaded from ~/.mywant/custom-types is: deleted
+	// through the API too (it could be registered, then never taken away).
+	w.userCustomNames[def.Metadata.Name] = true
 	w.setVoiceScript(def.Metadata.Name, "")
 	w.setSideScripts(def.Metadata.Name, nil)
 	w.indexGlobalParams(def)
@@ -666,6 +669,17 @@ func (w *WantTypeLoader) ParseDefinitionFromYAML(data []byte) (*WantTypeDefiniti
 	if err := w.validateDefinition(def); err != nil {
 		return nil, err
 	}
+	return def, nil
+}
+
+// HeldDefinition is a want type's YAML read as the loader holds one once
+// registered: checked, the state every type has and the standard timing put in.
+func (w *WantTypeLoader) HeldDefinition(data []byte) (*WantTypeDefinition, error) {
+	def, err := w.ParseDefinitionFromYAML(data)
+	if err != nil {
+		return nil, err
+	}
+	withStandardTimings(def)
 	return def, nil
 }
 

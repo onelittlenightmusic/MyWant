@@ -131,17 +131,11 @@ func (grl *GenericRecipeLoader) WithFallbackFS(fsys fs.FS) *GenericRecipeLoader 
 }
 
 // LoadRecipe loads and processes a recipe file with OpenAPI spec validation
-func (grl *GenericRecipeLoader) LoadRecipe(recipePath string, params map[string]any) (*GenericRecipeConfig, error) {
-	DebugLog("[RECIPE-LOADER] Loading recipe from path: %s\n", recipePath)
-
-	// Read recipe file
-	var data []byte
-	var err error
-
-	// Try reading from filesystem first
-	data, err = os.ReadFile(recipePath)
+// ReadFile is a recipe file as written: from the filesystem, else the
+// embedded FS's recipes/.
+func (grl *GenericRecipeLoader) ReadFile(recipePath string) ([]byte, error) {
+	data, err := os.ReadFile(recipePath)
 	if err != nil && grl.fallbackFS != nil {
-		// Fallback to embedded FS
 		// Ensure we look for the file within the 'recipes/' directory of the embedded FS
 		relPath := filepath.Base(recipePath)
 		if !strings.HasPrefix(relPath, "recipes/") {
@@ -152,9 +146,18 @@ func (grl *GenericRecipeLoader) LoadRecipe(recipePath string, params map[string]
 			log.Printf("[RECIPE-LOADER] Fallback: Loaded recipe %s from embedded FS\n", relPath)
 		}
 	}
-
 	if err != nil {
 		return nil, fmt.Errorf("failed to read recipe file %s: %w", recipePath, err)
+	}
+	return data, nil
+}
+
+func (grl *GenericRecipeLoader) LoadRecipe(recipePath string, params map[string]any) (*GenericRecipeConfig, error) {
+	DebugLog("[RECIPE-LOADER] Loading recipe from path: %s\n", recipePath)
+
+	data, err := grl.ReadFile(recipePath)
+	if err != nil {
+		return nil, err
 	}
 
 	DebugLog("[RECIPE-LOADER] Successfully read recipe file: %s\n", recipePath)

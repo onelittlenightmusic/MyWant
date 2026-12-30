@@ -10,6 +10,7 @@ import (
 
 	"github.com/gorilla/mux"
 	mywant "mywant/engine/core"
+	"mywant/engine/safefile"
 )
 
 // reloadUserCustomTypesAndSync reloads user custom types in the loader and syncs
@@ -50,11 +51,8 @@ func (s *Server) registerWantType(w http.ResponseWriter, r *http.Request) {
 		return // error already written
 	}
 
-	// Reject only if the type is truly Go-backed: no inline agents AND no external requires.
-	// YAML-defined types that use external agents via "requires" have no inlineAgents but are not Go-backed.
-	if existing := s.wantTypeLoader.GetDefinition(def.Metadata.Name); existing != nil &&
-		len(existing.InlineAgents) == 0 && len(existing.Requires) == 0 {
-		httpError(w, fmt.Sprintf("want type %q is backed by Go code and cannot be overridden via API", def.Metadata.Name), http.StatusConflict)
+	if why := s.wantTypeNotReplaced(def.Metadata.Name); why != "" {
+		httpError(w, why, http.StatusConflict)
 		return
 	}
 
@@ -84,9 +82,8 @@ func (s *Server) updateWantType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Reject if a Go-backed type exists with this name.
-	if existing := s.wantTypeLoader.GetDefinition(name); existing != nil && len(existing.InlineAgents) == 0 {
-		httpError(w, fmt.Sprintf("want type %q is backed by Go code and cannot be updated via API", name), http.StatusConflict)
+	if why := s.wantTypeNotReplaced(name); why != "" {
+		httpError(w, why, http.StatusConflict)
 		return
 	}
 
@@ -102,6 +99,21 @@ func (s *Server) updateWantType(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// wantTypeNotReplaced says why a want type is not replaced through the API:
+// made by Go code (its YAML only describes it), or a custom's — changed in
+// the custom's repository, else the next custom update would undo it. It
+// once asked whether the type had inline agents, which every YAML type with
+// none (an API one included) failed: it could be registered, never updated.
+func (s *Server) wantTypeNotReplaced(name string) string {
+	if mywant.HasGoImplementation(name) {
+		return fmt.Sprintf("want type %q is made by Go code and cannot be replaced through the API", name)
+	}
+	if o := s.wantTypeLoader.GetOrigin(name); o != nil && o.Kind == mywant.WantTypeOriginCustom {
+		return fmt.Sprintf("want type %q is the custom %s's (%s): change it in that custom's repository, then mywant custom update %s", name, o.Custom, o.Version, o.Custom)
+	}
+	return ""
+}
+
 // deleteWantType handles DELETE /api/v1/want-types/{name}
 // Removes a YAML-only want type from the live registry and deletes its persisted file.
 func (s *Server) deleteWantType(w http.ResponseWriter, r *http.Request) {
@@ -112,6 +124,12 @@ func (s *Server) deleteWantType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A custom's is the custom's: taken away with it (mywant custom uninstall),
+	// never by removing its directory from under it.
+	if o := s.wantTypeLoader.GetOrigin(name); o != nil && o.Kind == mywant.WantTypeOriginCustom {
+		httpError(w, fmt.Sprintf("want type %q is the custom %s's: mywant custom uninstall %s", name, o.Custom, o.Custom), http.StatusConflict)
+		return
+	}
 	if err := s.wantTypeLoader.UnregisterDefinition(name); err != nil {
 		status := http.StatusInternalServerError
 		switch err.Error() {
@@ -128,9 +146,10 @@ func (s *Server) deleteWantType(w http.ResponseWriter, r *http.Request) {
 	// Remove from builder registry so new wants cannot use it.
 	s.globalBuilder.UnregisterWantType(name)
 
-	// Delete the custom-types directory on disk (best-effort).
-	customDir := filepath.Join(mywant.UserCustomTypesDir(), name)
-	_ = os.RemoveAll(customDir)
+	// Its file, the one the API kept (best-effort).
+	if path, err := apiWantTypePath(name); err == nil {
+		_ = os.Remove(path)
+	}
 
 	s.globalBuilder.LogAPIOperation("DELETE", "/want-types/"+name, name, "deleted", 0, "", "")
 	s.JSONResponse(w, http.StatusOK, map[string]any{
@@ -177,20 +196,28 @@ func (s *Server) applyWantType(def *mywant.WantTypeDefinition, rawYAML []byte) e
 	return nil
 }
 
-// persistWantTypeYAML saves the raw YAML to yaml/want_types/custom/<name>.yaml.
+// persistWantTypeYAML keeps the YAML as ~/.mywant/custom-types/<name>.yaml,
+// where the next start reads it back (a loose file there: origin "user").
+// It was written under the server's working directory (engine/bundled/…,
+// relative), which nothing read again — gone at the next start.
 func persistWantTypeYAML(name string, data []byte) error {
-	// Sanitise name to prevent path traversal.
-	if !validWantTypeName.MatchString(name) {
-		return fmt.Errorf("want type name %q contains invalid characters", name)
+	path, err := apiWantTypePath(name)
+	if err != nil {
+		return err
 	}
-
-	customDir := filepath.Join(mywant.WantTypesDir, "custom")
-	if err := os.MkdirAll(customDir, 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return fmt.Errorf("failed to create custom dir: %w", err)
 	}
+	return safefile.Write(path, data, 0644)
+}
 
-	path := filepath.Join(customDir, name+".yaml")
-	return os.WriteFile(path, data, 0644)
+// apiWantTypePath is where a want type sent through the API is kept.
+func apiWantTypePath(name string) (string, error) {
+	// Sanitise name to prevent path traversal.
+	if !validWantTypeName.MatchString(name) {
+		return "", fmt.Errorf("want type name %q contains invalid characters", name)
+	}
+	return filepath.Join(mywant.UserCustomTypesDir(), name+".yaml"), nil
 }
 
 var validWantTypeName = regexp.MustCompile(`^[a-zA-Z0-9_\-]+$`)

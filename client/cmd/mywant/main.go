@@ -42,6 +42,7 @@ func main() {
 	// Register commands
 
 	rootCmd.AddCommand(commands.WantsCmd)
+	rootCmd.AddCommand(commands.ApplyCmd, commands.GetCmd, commands.DeleteCmd)
 
 	rootCmd.AddCommand(commands.RecipesCmd)
 	rootCmd.AddCommand(commands.ConstCmd)

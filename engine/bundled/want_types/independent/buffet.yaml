@@ -2,20 +2,11 @@ wantType:
   metadata:
     name: buffet
     title: Buffet Reservation
-    description: |
-
-
-      experiences with configurable types (continental, full, asian, vegetarian).
-
-      Typically scheduled for morning hours (8-10 AM) on the day after hotel arrival.
-
-      This independent want operates in parallel with restaurant and hotel components,
-
-      and coordinates with travel_coordinator to resolve any timing conflicts across
-
-      the entire travel itinerary.
-
-      '
+    description: >-
+      Reserves a breakfast buffet (continental, full, asian or vegetarian),
+      typically the morning after hotel arrival. It runs in parallel with the
+      restaurant and hotel, and the travel coordinator settles timing conflicts
+      across the itinerary.
     version: '1.0'
     category: travel
     pattern: independent
