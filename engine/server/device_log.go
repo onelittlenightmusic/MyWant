@@ -1,13 +1,16 @@
 package server
 
 import (
-	"bufio"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"sync"
 	"time"
+
+	mywant "mywant/engine/core"
 )
 
 // What a device running the robot's model recorded about itself.
@@ -35,42 +38,122 @@ type deviceLogEntry struct {
 
 var deviceLogMu sync.Mutex
 
-// deviceLogMax: past this the log starts over (the old one kept as .1).
-const deviceLogMax = 5 << 20
+// The entries are kept in state.db, table device_log, a row each — its id
+// the time it was received and its place in the post, so they sort as they
+// came — and let go after deviceLogKeep (the hourly batch, stats_batch.go).
+// Before, fm-device-log.jsonl (5MB, then .1): its last deviceLogKeep taken
+// in once and renamed .imported.
+const deviceLogKeep = 7 * 24 * time.Hour
 
-func deviceLogPath() string { return thingPath("fm-device-log.jsonl") }
+// deviceLogMost: whatever their age, no more entries than this are kept
+// (about 4MB at their ~200 bytes; before, the file started over past 5MB) —
+// a device telling a great deal in a day does not grow state.db past it.
+const deviceLogMost = 20000
+
+const deviceLogIDTime = "20060102T150405.000000000"
+
+var deviceLogTaken sync.Once
+
+func deviceLogTable() (*mywant.KeptTable, error) {
+	t, err := mywant.StateTableIn(mywant.MyWantHomeDir(), "device_log")
+	if err != nil {
+		return nil, err
+	}
+	deviceLogTaken.Do(func() { takeInDeviceLog(t) })
+	return t, nil
+}
+
+func deviceLogRows(entries []deviceLogEntry, received time.Time) []mywant.KeptRow {
+	rows := make([]mywant.KeptRow, 0, len(entries))
+	for i, e := range entries {
+		data, _ := json.Marshal(e)
+		rows = append(rows, mywant.KeptRow{ID: fmt.Sprintf("%s-%04d", received.UTC().Format(deviceLogIDTime), i), Data: data})
+	}
+	return rows
+}
+
+func takeInDeviceLog(t *mywant.KeptTable) {
+	path := thingPath("fm-device-log.jsonl")
+	since := time.Now().Add(-deviceLogKeep)
+	for _, p := range []string{path + ".1", path} {
+		if _, err := os.Stat(p); err != nil {
+			continue
+		}
+		var batch []deviceLogEntry
+		var at time.Time
+		flush := func() {
+			if len(batch) > 0 {
+				_ = t.PutMany(deviceLogRows(batch, at))
+				batch = nil
+			}
+		}
+		readJSONLines(p, func(e deviceLogEntry) {
+			got, err := time.Parse(time.RFC3339, e.Received)
+			if err != nil || got.Before(since) {
+				return
+			}
+			if !got.Equal(at) {
+				flush()
+				at = got
+			}
+			batch = append(batch, e)
+		})
+		flush()
+		_ = os.Rename(p, p+".imported")
+	}
+}
+
+// trimDeviceLog lets go of the entries received before deviceLogKeep.
+func trimDeviceLog(now time.Time) int {
+	t, err := deviceLogTable()
+	if err != nil {
+		return 0
+	}
+	cut := now.Add(-deviceLogKeep).UTC().Format(deviceLogIDTime)
+	ids := t.IDsWithPrefix("")
+	sort.Strings(ids)
+	var gone []string
+	for i, id := range ids {
+		if id < cut || len(ids)-i > deviceLogMost {
+			gone = append(gone, id)
+		}
+	}
+	if len(gone) > 0 {
+		_ = t.Delete(gone...)
+	}
+	return len(gone)
+}
 
 // POST /api/v1/device-log  {"device": "...", "entries": [{at, event, detail}]}
 func (s *Server) handleDeviceLogPost(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Device  string             `json:"device"`
+		Device  string           `json:"device"`
 		Entries []deviceLogEntry `json:"entries"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpError(w, "bad request: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	now := time.Now().Format(time.RFC3339)
-	path := deviceLogPath()
-
+	now := time.Now()
+	for i := range req.Entries {
+		if req.Entries[i].Device == "" {
+			req.Entries[i].Device = req.Device
+		}
+		req.Entries[i].Received = now.Format(time.RFC3339)
+	}
 	deviceLogMu.Lock()
 	defer deviceLogMu.Unlock()
-	if st, err := os.Stat(path); err == nil && st.Size() > deviceLogMax {
-		_ = os.Rename(path, path+".1")
+	t, err := deviceLogTable()
+	if err == nil {
+		err = t.PutMany(deviceLogRows(req.Entries, now))
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	// Past the most by a margin: cut back now, not only on the hour.
+	if err == nil && t.Len() > deviceLogMost+deviceLogMost/10 {
+		go trimDeviceLog(now)
+	}
 	if err != nil {
 		httpError(w, err.Error(), http.StatusInternalServerError)
 		return
-	}
-	defer f.Close()
-	for _, e := range req.Entries {
-		if e.Device == "" {
-			e.Device = req.Device
-		}
-		e.Received = now
-		line, _ := json.Marshal(e)
-		_, _ = f.Write(append(line, '\n'))
 	}
 	robotWriteJSON(w, map[string]any{"stored": len(req.Entries)})
 }
@@ -84,17 +167,17 @@ func (s *Server) handleDeviceLogGet(w http.ResponseWriter, r *http.Request) {
 	deviceLogMu.Lock()
 	defer deviceLogMu.Unlock()
 	entries := []deviceLogEntry{}
-	f, err := os.Open(deviceLogPath())
-	if err == nil {
-		defer f.Close()
-		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 0, 64<<10), 4<<20)
-		for sc.Scan() {
-			var e deviceLogEntry
-			if json.Unmarshal(sc.Bytes(), &e) == nil {
-				entries = append(entries, e)
-				if len(entries) > tail {
-					entries = entries[1:]
+	if t, err := deviceLogTable(); err == nil {
+		ids := t.IDsWithPrefix("")
+		sort.Strings(ids)
+		if len(ids) > tail {
+			ids = ids[len(ids)-tail:]
+		}
+		for _, id := range ids {
+			if data, ok, err := t.Get(id); err == nil && ok {
+				var e deviceLogEntry
+				if json.Unmarshal(data, &e) == nil {
+					entries = append(entries, e)
 				}
 			}
 		}

@@ -107,6 +107,9 @@ type NotificationEntry struct {
 	// Reads: when it was first read each way (opened, dismissed, rated, list,
 	// near, answered) — once notice-reads.jsonl.
 	Reads map[string]string `json:"reads,omitempty" yaml:"reads,omitempty"`
+	// Shown: when it was first in view each place (board, device) — once
+	// notice-shown.jsonl (murmur_measures.go).
+	Shown map[string]string `json:"shown,omitempty" yaml:"shown,omitempty"`
 	// Ask: what a want asked of the person (Kind "ask", ask_rows.go).
 	Ask *askFacts `json:"ask,omitempty" yaml:"ask,omitempty"`
 	// Murmur: what was said on the board (murmurs.go) — Kind "murmur" when
@@ -1036,4 +1039,32 @@ func (n *NotificationStore) keptMurmurs() []ws.Murmur {
 		return true
 	})
 	return out
+}
+
+// NoteShown keeps where these were first in view; the entries newly shown
+// there are returned.
+func (n *NotificationStore) NoteShown(ids []string, where, at string) []NotificationEntry {
+	var shown []NotificationEntry
+	_ = n.edit(func(entries []NotificationEntry) ([]NotificationEntry, []int) {
+		var idx []int
+		for _, id := range ids {
+			i := entryAt(entries, id)
+			if i < 0 {
+				continue
+			}
+			if _, had := entries[i].Shown[where]; had {
+				continue
+			}
+			m := make(map[string]string, len(entries[i].Shown)+1)
+			for k, v := range entries[i].Shown {
+				m[k] = v
+			}
+			m[where] = at
+			entries[i].Shown = m
+			idx = append(idx, i)
+			shown = append(shown, entries[i])
+		}
+		return entries, idx
+	})
+	return shown
 }

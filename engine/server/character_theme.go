@@ -35,6 +35,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"hash/fnv"
 	"log"
 	"math"
@@ -326,7 +327,7 @@ func (s *Server) themeTell(c mywant.Character, person string, w themeWord, now t
 	case "":
 	case themeHoldTrial:
 		rec.Held = true
-		_ = appendJSONLine(themeTellsFile(), rec)
+		_ = keepThemeTold(rec)
 		_, sp := themeSpan(c, person, w, themeHoldTrial)
 		sp.End()
 		return false
@@ -347,10 +348,91 @@ func (s *Server) themeTell(c mywant.Character, person string, w themeWord, now t
 	return true
 }
 
+// themeKept is every tell kept, and what became of each — from the offers'
+// log (offer_log.go, trigger theme), a row a tell.
 func themeKept() []themeTold {
+	takeInThemeTells()
 	var kept []themeTold
-	readJSONLines(themeTellsFile(), func(k themeTold) { kept = append(kept, k) })
+	for _, r := range offerLog.rows() {
+		if r.Trigger != themeTrigger {
+			continue
+		}
+		k := themeTold{At: r.At, Character: r.Speaker, Person: r.Person, Kind: r.Kind, Key: r.Key, Held: r.Held}
+		if !r.NoTell {
+			kept = append(kept, k)
+		}
+		if r.How != "" {
+			k.How, k.Held = r.How, false
+			if r.AnsweredAt != "" {
+				k.At = r.AnsweredAt
+			}
+			kept = append(kept, k)
+		}
+	}
 	return kept
+}
+
+const themeTrigger = "theme"
+
+// themeTellID is the row of a tell: one a character, person and key.
+func themeTellID(character, person, key string) string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(character + "\x00" + person + "\x00" + key))
+	return fmt.Sprintf("th-%016x", h.Sum64())
+}
+
+// themeHowOutcome is what an answer to a tell is as an offer's.
+var themeHowOutcome = map[string]string{"yes": offerAccepted, "dismissed": offerDeclined}
+
+// keepThemeTold keeps a tell (How "") or what became of it on its row.
+func keepThemeTold(k themeTold) error {
+	takeInThemeTells()
+	if _, err := offerLog.tableErr(); err != nil {
+		return err
+	}
+	at, err := time.Parse(time.RFC3339, k.At)
+	if err != nil {
+		at = time.Now()
+	}
+	offerLog.edit(themeTellID(k.Character, k.Person, k.Key), func(r *offerRow, ok bool) {
+		if !ok || (k.How == "" && r.NoTell) {
+			r.At, r.Part = at.Format(time.RFC3339), dayPart(at)
+			r.Speaker, r.SpeakerKind, r.Person = k.Character, "character", k.Person
+			r.Trigger, r.Kind, r.Key = themeTrigger, k.Kind, k.Key
+			r.NoTell = k.How != ""
+		}
+		if k.How == "" {
+			r.Held = k.Held
+			return
+		}
+		if k.How == "shown" && r.How != "" {
+			return // answered already
+		}
+		r.How, r.AnsweredAt = k.How, at.Format(time.RFC3339)
+		if o, ok := themeHowOutcome[k.How]; ok && (r.Outcome == "" || r.Outcome == offerNone) {
+			r.Outcome = o
+		}
+	})
+	return nil
+}
+
+var themeTellsTaken sync.Once
+
+// takeInThemeTells puts theme-tells.jsonl, of before, into the offers' log,
+// once, and renames it .imported.
+func takeInThemeTells() {
+	themeTellsTaken.Do(func() {
+		file := themeTellsFile()
+		if _, err := os.Stat(file); err != nil {
+			return
+		}
+		var all []themeTold
+		readJSONLines(file, func(k themeTold) { all = append(all, k) })
+		for _, k := range all {
+			_ = keepThemeTold(k)
+		}
+		_ = os.Rename(file, file+".imported")
+	})
 }
 
 // themeGo walks c up to person, its notice sent once its words carry to them,
@@ -373,7 +455,7 @@ func (s *Server) themeGo(ctx context.Context, sp trace.Span, c mywant.Character,
 			return true
 		}
 		// Kept before it is told: not kept, it would be told again and again.
-		if err := appendJSONLine(themeTellsFile(), rec); err != nil {
+		if err := keepThemeTold(rec); err != nil {
 			log.Printf("[theme] %s: not told, could not keep it: %v", c.ID, err)
 			return false
 		}
@@ -472,7 +554,7 @@ func (s *Server) themeLeave(id, how string) bool {
 	if v == nil {
 		return false
 	}
-	_ = appendJSONLine(themeTellsFile(), themeTold{At: time.Now().Format(time.RFC3339), Character: v.Character,
+	_ = keepThemeTold(themeTold{At: time.Now().Format(time.RFC3339), Character: v.Character,
 		Person: v.Person, Kind: v.Word.Kind, Key: v.Word.Key, How: how})
 	themeToldItems(v, how)
 	from, to := visitBy(v, how)
@@ -536,7 +618,7 @@ func (s *Server) answerThemeVisit(w http.ResponseWriter, r *http.Request) {
 			if v.Shown.IsZero() {
 				v.Shown = time.Now()
 				keepVisits()
-				_ = appendJSONLine(themeTellsFile(), themeTold{At: v.Shown.Format(time.RFC3339), Character: v.Character,
+				_ = keepThemeTold(themeTold{At: v.Shown.Format(time.RFC3339), Character: v.Character,
 					Person: v.Person, Kind: v.Word.Kind, Key: v.Word.Key, How: "shown"})
 				themeToldItems(v, "shown")
 				c := *v

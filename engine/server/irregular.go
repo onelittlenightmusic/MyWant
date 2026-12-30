@@ -12,26 +12,25 @@ package server
 // propose. Neither names the other's type, and where they are on the board
 // does not matter. Each irregular moment is said in the robot's chat
 // (irregular: attended by whom, or the attendants it could have) and kept,
-// one JSON line, in ~/.mywant/irregular.jsonl. The proposal itself is to
+// an event in the robot's story (irregular). The proposal itself is to
 // come.
 
 import (
-	"encoding/json"
 	"os"
 	"strings"
 	"time"
 
+	ws "github.com/onelittlenightmusic/want-spec"
 	mywant "mywant/engine/core"
 )
 
 type irregularRecord struct {
-	At       string         `json:"at"`
-	WantID   string         `json:"want_id"`
-	Want     string         `json:"want"`
-	WantType string         `json:"want_type"`
-	Timings  []string       `json:"timings"`
-	Needs    []string       `json:"needs,omitempty"` // what its timings require
-	Result   map[string]any `json:"result,omitempty"`
+	At       string   `json:"at"`
+	WantID   string   `json:"want_id"`
+	Want     string   `json:"want"`
+	WantType string   `json:"want_type"`
+	Timings  []string `json:"timings"`
+	Needs    []string `json:"needs,omitempty"` // what its timings require
 	// HeardBy: the wants that attend to it (they hear it). None, and
 	// Attendants are the wants that could.
 	HeardBy    []string             `json:"heard_by,omitempty"`
@@ -190,17 +189,48 @@ func (s *Server) noteIrregular(w *mywant.Want, timings []string, out mywant.Resu
 		fields["could_attend"] = strings.Join(could, ", ")
 	}
 	s.robotChatTrace("irregular", fields, []string{"want", "type", "timing", "needs", "heard_by", "unattended", "could_attend"})
-	if m, ok := out.Result.(map[string]any); ok {
-		rec.Result = m
+	keepIrregular(rec)
+}
+
+const storyKindIrregular = "irregular"
+
+// keepIrregular puts an irregular moment in the robot's story — it is the
+// robot's concern — counted each hour with it (stats_batch.go): by want
+// type, its timings and whether some want attends to it. The answer itself
+// is the want's history's, not copied here.
+func keepIrregular(rec irregularRecord) {
+	detail := map[string]string{"want": rec.WantID, "want_name": rec.Want, "want_type": rec.WantType,
+		"timings": strings.Join(rec.Timings, ","), "needs": strings.Join(rec.Needs, ","),
+		"heard_by": strings.Join(rec.HeardBy, ",")}
+	if len(rec.HeardBy) == 0 {
+		var could []string
+		for _, a := range rec.Attendants {
+			could = append(could, a.String())
+		}
+		detail["unattended"], detail["could_attend"] = "true", strings.Join(could, ", ")
 	}
-	line, err := json.Marshal(rec)
-	if err != nil {
+	for k, v := range detail {
+		if v == "" {
+			delete(detail, k)
+		}
+	}
+	story.add(ws.StoryEvent{At: rec.At, Character: robotCharacterID, Kind: storyKindIrregular, Detail: detail})
+}
+
+// takeInIrregularFile puts the learning window's irregular.jsonl, of
+// before, into the robot's story, once, and renames it .imported.
+func takeInIrregularFile(now time.Time) {
+	path := initiativeHomeFile("irregular.jsonl")
+	if _, err := os.Stat(path); err != nil {
 		return
 	}
-	f, err := os.OpenFile(initiativeHomeFile("irregular.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return
+	since := learnSince(now)
+	readJSONLines(path, func(rec irregularRecord) {
+		if at, err := time.Parse(time.RFC3339, rec.At); err == nil && !at.Before(since) {
+			keepIrregular(rec)
+		}
+	})
+	if err := story.flush(); err == nil {
+		_ = os.Rename(path, path+".imported")
 	}
-	defer f.Close()
-	f.Write(append(line, '\n'))
 }

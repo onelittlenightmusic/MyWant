@@ -511,6 +511,10 @@ func backupDB(home, file string) ([]byte, error) {
 	return os.ReadFile(copyPath)
 }
 
+// backupDropTables are not carried in a backup: what a device told of itself
+// (server/device_log.go), of use only for days.
+var backupDropTables = map[string]bool{"device_log": true}
+
 // redactDB empties the secret values in every row of every table of the
 // database at path, and compacts it (no emptied value left in a free page).
 func redactDB(path string) error {
@@ -532,6 +536,17 @@ func redactDB(path string) error {
 		}
 	}
 	rs.Close()
+	kept := tables[:0]
+	for _, t := range tables {
+		if backupDropTables[t] {
+			if _, err := db.Exec(`DROP TABLE ` + t); err != nil {
+				return err
+			}
+			continue
+		}
+		kept = append(kept, t)
+	}
+	tables = kept
 	for _, t := range tables {
 		type fix struct {
 			id   string

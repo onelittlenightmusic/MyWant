@@ -51,29 +51,38 @@ type offerRow struct {
 	Outcome     string `json:"outcome,omitempty"`
 	AnsweredAt  string `json:"answered_at,omitempty"`
 	CountedAs   string `json:"counted_as,omitempty"` // the outcome counted in stats_offers so far
+	// A theme's tell (character_theme.go): what it is about (told once a
+	// key), held back on a quiet day rather than told, what became of it
+	// (shown, yes, later, dismissed, ignored, expired), and none told when
+	// only its answer is known.
+	Key    string `json:"key,omitempty"`
+	Held   bool   `json:"held,omitempty"`
+	How    string `json:"how,omitempty"`
+	NoTell bool   `json:"no_tell,omitempty"`
 }
 
 type offerLogStore struct {
 	mu  sync.Mutex
 	dir string // "" is ~/.mywant
 	t   *mywant.KeptTable
+	at  string // the directory t is in
 }
 
 var offerLog = &offerLogStore{}
 
 func (o *offerLogStore) table() (*mywant.KeptTable, error) {
-	if o.t != nil {
-		return o.t, nil
-	}
 	dir := o.dir
 	if dir == "" {
 		dir = mywant.MyWantHomeDir()
+	}
+	if o.t != nil && o.at == dir {
+		return o.t, nil
 	}
 	t, err := mywant.StateTableIn(dir, "offer_log")
 	if err != nil {
 		return nil, err
 	}
-	o.t = t
+	o.t, o.at = t, dir
 	return t, nil
 }
 
@@ -203,4 +212,43 @@ func (o *offerLogStore) settle(changed []offerRow, gone []string) {
 	if len(gone) > 0 {
 		_ = t.Delete(gone...)
 	}
+}
+
+// get reads one row.
+func (o *offerLogStore) get(id string) (offerRow, bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	t, err := o.table()
+	if err != nil {
+		return offerRow{}, false
+	}
+	data, ok, err := t.Get(id)
+	var r offerRow
+	if err != nil || !ok || json.Unmarshal(data, &r) != nil {
+		return offerRow{}, false
+	}
+	return r, true
+}
+
+// edit changes one row, made by fn when there is none (ok false).
+func (o *offerLogStore) edit(id string, fn func(r *offerRow, ok bool)) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	t, err := o.table()
+	if err != nil {
+		return
+	}
+	var r offerRow
+	data, ok, err := t.Get(id)
+	ok = ok && err == nil && json.Unmarshal(data, &r) == nil
+	fn(&r, ok)
+	r.ID = id
+	o.putLocked(r)
+}
+
+// tableErr opens the table, for a writer that must know it can keep.
+func (o *offerLogStore) tableErr() (*mywant.KeptTable, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.table()
 }

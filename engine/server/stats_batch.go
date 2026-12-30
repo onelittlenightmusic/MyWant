@@ -34,7 +34,9 @@ import (
 )
 
 const (
-	statsEvery     = time.Hour
+	statsEvery = time.Hour
+	// statsCompactAt: free room in state.db past which it is compacted.
+	statsCompactAt = 8 << 20
 	statsFirstWait = 2 * time.Minute
 	// statsNextWithin: arriving at a want this soon after leaving another is
 	// going on to it (as the bonds' usual_next).
@@ -181,7 +183,19 @@ func (b *statsBatch) run() {
 			log.Printf("[stats] %v", err)
 		}
 	}
-	log.Printf("[stats] counted: bonds %d, story events %d, offers %d (%v)", nb, ns, no, time.Since(start).Round(time.Millisecond))
+	gone := 0
+	var freed int64
+	if b.dir == "" { // the home's: what devices told, let go after a while
+		gone = trimDeviceLog(b.now())
+	}
+	// The room let go of given back to the disk, once there is much of it.
+	if n, err := mywant.CompactStateDB(b.dbDir(), statsCompactAt); err != nil {
+		log.Printf("[stats] compacting state.db: %v", err)
+	} else {
+		freed = n
+	}
+	log.Printf("[stats] counted: bonds %d, story events %d, offers %d; device log let go %d; state.db gave back %d KB (%v)",
+		nb, ns, no, gone, freed>>10, time.Since(start).Round(time.Millisecond))
 }
 
 // ── A: the bonds, by want type ───────────────────────────────────────────
@@ -455,7 +469,7 @@ func (b *statsBatch) countEvent(ch string, ev ws.StoryEvent, c *storyCursor, st 
 	}
 	at = at.Local()
 	row := func(typ string) *statsCounts { return st.row(statsKey(ch, typ, dayPart(at), month(at))) }
-	switch ev.Kind {
+	switch decisionKind(ev.Kind) {
 	case ws.StoryKindWantArrive:
 		typ := b.placeType(ev.To)
 		if typ == "" {
@@ -512,6 +526,34 @@ func (b *statsBatch) countEvent(ch string, ev ws.StoryEvent, c *storyCursor, st 
 			typ = "-"
 		}
 		row(typ).addBy("decide", ev.Detail["event"]+":"+offerKind(ev.Detail["did"]), 1)
+	case storyKindIrregular:
+		typ := ev.Detail["want_type"]
+		if typ == "" {
+			typ = "-"
+		}
+		r := row(typ)
+		for _, t := range strings.Split(ev.Detail["timings"], ",") {
+			r.addBy("irregular", t, 1)
+		}
+		if ev.Detail["unattended"] == "true" {
+			r.add("irregular_unattended", 1)
+		} else {
+			r.add("irregular_attended", 1)
+		}
+	case "notice.shown":
+		typ := ev.Detail["want_type"]
+		if typ == "" {
+			typ = "-"
+		}
+		row(typ).addBy("shown", ev.Detail["where"], 1)
+	case storyKindRobotPush:
+		typ := ev.Detail["want_type"]
+		if typ == "" {
+			typ = "-"
+		}
+		r := row(typ)
+		r.addBy("push", ev.Detail["push"], 1)
+		r.addBy("push_reason", ev.Detail["reason"], 1)
 	case storyKindRobotLabel:
 		row("-").addBy("label", ev.Detail["by"], 1)
 	case "suggest.take":
@@ -544,6 +586,9 @@ func (b *statsBatch) countOffers() (int, error) {
 		}
 		if now.Sub(at) > offerLogKeep {
 			gone = append(gone, r.ID)
+			continue
+		}
+		if r.Held || r.NoTell { // not put before anyone
 			continue
 		}
 		dirty := false

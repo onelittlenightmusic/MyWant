@@ -38,3 +38,19 @@ func TestDecisionsAreTheRobotsStory(t *testing.T) {
 		t.Fatalf("training rows: %v", recent)
 	}
 }
+
+func TestPushDecisionsAreTheRobotsStory(t *testing.T) {
+	now := time.Now()
+	d := pushDecision{At: now.Add(-time.Hour).Format(time.RFC3339), WantID: "want-p1", Want: "spotify", WantType: "spotify",
+		Text: "出来事", Choice: "routine", Probs: map[string]float64{"news": 0.12}, Min: 0.3, Push: "held", Reason: "routine", By: "laya@test"}
+	keepPushDecision(d)
+	found := false
+	evs, _ := story.read(robotCharacterID, storyQuery{since: now.Add(-2 * time.Hour), until: now.Add(time.Minute),
+		kinds: map[string]bool{storyKindRobotPush: true}})
+	for _, ev := range evs {
+		found = found || (ev.Detail["want"] == "want-p1" && ev.Detail["push"] == "held" && ev.Detail["p_news"] == "0.120")
+	}
+	if !found {
+		t.Fatalf("push decision not in the story: %v", evs)
+	}
+}

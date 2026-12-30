@@ -10,15 +10,19 @@ package server
 //	GET  /api/v1/murmurs/measures[?since=RFC3339|duration (default 720h)]
 //	  → {since, measures: [{id, wantId, wantType, at, timings, pushed, shown, reads, rating}]}, oldest first
 //
-// Kept in ~/.mywant/notice-shown.jsonl. What the person did next is their
+// Kept on the notice's row (once ~/.mywant/notice-shown.jsonl), and in the
+// story of whoever saw it (notice.shown). What the person did next is their
 // story's (GET /characters/{id}/story).
 
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"sort"
 	"sync"
 	"time"
+
+	ws "github.com/onelittlenightmusic/want-spec"
 )
 
 const (
@@ -39,44 +43,61 @@ type noticeShown struct {
 	Where string `json:"where"`
 }
 
-// shownOnce is what is kept already, by the file it is kept in, so that a
-// murmur shown on every page and at every look is one line a place.
-var shownOnce struct {
-	sync.Mutex
-	file string
-	had  map[string]bool
+// noteNoticesShown keeps those of the ids not shown there before, on their
+// rows (NotificationEntry.Shown), and tells each in the story of whoever saw
+// it (notice.shown, counted each hour: stats_batch.go): how many.
+func noteNoticesShown(ids []string, where, character string, now time.Time) int {
+	takeInShownFile()
+	if character == "" {
+		character = newestCursorCharacter() // the one at the board
+	}
+	if character == "" {
+		character = storyUnknown
+	}
+	shown := noticeStore().NoteShown(ids, where, now.Format(time.RFC3339))
+	for _, e := range shown {
+		n := e.noticeRecord()
+		story.add(ws.StoryEvent{At: now.Format(time.RFC3339), Character: character, Kind: storyKindNoticeShown, Ref: e.ID,
+			Detail: map[string]string{"where": where, "want": n.WantID, "want_type": n.WantType}})
+	}
+	return len(shown)
 }
 
-// noteNoticesShown keeps those of the ids not shown there before: how many.
-func noteNoticesShown(ids []string, where string, now time.Time) int {
-	shownOnce.Lock()
-	defer shownOnce.Unlock()
-	file := noticeShownFile()
-	if shownOnce.file != file {
-		shownOnce.file, shownOnce.had = file, map[string]bool{}
-		readJSONLines(file, func(x noticeShown) { shownOnce.had[x.Where+" "+x.ID] = true })
-	}
-	n := 0
-	for _, id := range ids {
-		key := where + " " + id
-		if id == "" || shownOnce.had[key] {
-			continue
+const storyKindNoticeShown = "notice.shown"
+
+var shownTakenIn sync.Once
+
+// takeInShownFile puts notice-shown.jsonl, of before, onto the rows, once,
+// and renames it .imported.
+func takeInShownFile() {
+	shownTakenIn.Do(func() {
+		file := noticeShownFile()
+		if _, err := os.Stat(file); err != nil {
+			return
 		}
-		if appendJSONLine(file, noticeShown{ID: id, At: now.Format(time.RFC3339), Where: where}) != nil {
-			continue
+		byPlace := map[string]map[string][]string{} // where → at → ids
+		readJSONLines(file, func(x noticeShown) {
+			if byPlace[x.Where] == nil {
+				byPlace[x.Where] = map[string][]string{}
+			}
+			byPlace[x.Where][x.At] = append(byPlace[x.Where][x.At], x.ID)
+		})
+		for where, ats := range byPlace {
+			for at, ids := range ats {
+				noticeStore().NoteShown(ids, where, at)
+			}
 		}
-		shownOnce.had[key] = true
-		n++
-	}
-	return n
+		_ = os.Rename(file, file+".imported")
+	})
 }
 
 // postNoticesShown handles POST /api/v1/notices/shown.
 func (s *Server) postNoticesShown(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Where string   `json:"where"`
-		Wants []string `json:"wants"`
-		IDs   []string `json:"ids"`
+		Character string   `json:"character"`
+		Where     string   `json:"where"`
+		Wants     []string `json:"wants"`
+		IDs       []string `json:"ids"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil ||
 		(body.Where != shownOnBoard && body.Where != shownOnDevice) ||
@@ -96,7 +117,7 @@ func (s *Server) postNoticesShown(w http.ResponseWriter, r *http.Request) {
 	if len(body.Wants) > 0 {
 		ids = append(ids, s.notifications.UnreadIDs(body.Wants)...)
 	}
-	s.JSONResponse(w, http.StatusOK, map[string]any{"shown": noteNoticesShown(ids, body.Where, time.Now())})
+	s.JSONResponse(w, http.StatusOK, map[string]any{"shown": noteNoticesShown(ids, body.Where, body.Character, time.Now())})
 }
 
 // murmurMeasure is one murmur and what became of it.
@@ -173,15 +194,13 @@ func murmurMeasures(since time.Time) []*murmurMeasure {
 		for way, at := range e.Reads {
 			first(&x.Reads, way, at)
 		}
+		for where, at := range e.Shown {
+			first(&x.Shown, where, at)
+		}
 		if f := e.Notice; f != nil && f.Rating != "none" {
 			x.Rating = f.Rating
 		}
 	}
-	readJSONLines(noticeShownFile(), func(v noticeShown) {
-		if x := by[v.ID]; x != nil {
-			first(&x.Shown, v.Where, v.At)
-		}
-	})
 	out := make([]*murmurMeasure, 0, len(by))
 	for _, x := range by {
 		out = append(out, x)

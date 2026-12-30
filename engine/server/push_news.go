@@ -7,7 +7,7 @@ package server
 // is a notice; a seat coming free is a push.
 //
 // It is the same answer the robot acts on: asked once here, handed to the
-// initiative (initiativeEvent.News), kept in robot-initiative.jsonl with what
+// initiative (initiativeEvent.News), kept in the robot's story (decide) with what
 // became of the push, and taught by what the person did after it — opened the
 // notice, or spoke to the robot (robot_initiative_learn.go). A notice held
 // back can still be opened from the list, so a held one that mattered still
@@ -45,8 +45,9 @@ func pushNewsThreshold() float64 {
 }
 
 // pushDecision is one want's new answer as Laya weighed it for the push —
-// kept a line each in ~/.mywant/push-decisions.jsonl, and shown in the robot's
-// chat as a processing line (robotChatTrace).
+// kept in the robot's story (push, robot_decisions.go), counted each
+// hour with it (stats_batch.go), and shown in the robot's chat as a
+// processing line (robotChatTrace).
 type pushDecision struct {
 	At       string             `json:"at"`
 	WantID   string             `json:"wantId"`
@@ -105,12 +106,12 @@ func (s *Server) outputNews(w *mywant.Want, msg, moment string) (decisionAnswer,
 	return ans, by, true
 }
 
-// notePushDecision keeps the decision (the log) and shows it in the robot's
+// notePushDecision keeps the decision (the robot's story) and shows it in the robot's
 // chat — no notice, just what was done: e.g.
 //
 //	laya.push want=Spotify verdict=routine p(news)=0.12 push=held reason=routine by=laya@iPhone ms=1830
 func (s *Server) notePushDecision(d pushDecision) {
-	_ = appendJSONLine(initiativeHomeFile("push-decisions.jsonl"), d)
+	keepPushDecision(d)
 	if d.Reason == "no-worker" {
 		return // nothing was weighed: the log has it, the chat need not
 	}

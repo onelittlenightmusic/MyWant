@@ -702,6 +702,7 @@ func (s *Server) Start() error {
 	// The robot's decisions are its story's now (robot_decisions.go): the
 	// files of before taken in once.
 	takeInDecisionFiles(time.Now())
+	takeInIrregularFile(time.Now())
 	// The robot acting on events, not only when spoken to (off unless asked).
 	s.startRobotInitiative()
 

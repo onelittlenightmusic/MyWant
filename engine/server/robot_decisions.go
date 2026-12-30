@@ -1,12 +1,15 @@
 package server
 
 // robot_decisions.go — the robot's decisions and their labels, kept in its
-// story as any character's doings are (stories/robot/<day>.jsonl):
+// story as any character's doings are (stories/robot/<day>.jsonl). The kinds
+// are any character's: whose decision it is, is the event's character.
 //
-//	robot.decide  a decision: what it read, what it was asked, what it did
+//	decide        a decision: what it read, what it was asked, what it did
 //	              (the initiativeRecord, whole, in detail.record)
-//	robot.label   what came of one (the initiativeLabel, in detail.label;
+//	label         what came of one (the initiativeLabel, in detail.label;
 //	              ref, the decision)
+//	push          whether a want's new answer lit the phone (push_news.go:
+//	              the pushDecision, its fields in detail)
 //
 // So they are gzipped and let go as the story is (story.go), and counted
 // each hour with it (stats_batch.go). Laya learns from the last
@@ -14,20 +17,34 @@ package server
 //
 // Before, they were robot-initiative.jsonl and robot-initiative-labels.jsonl
 // in ~/.mywant: taken in once (the last window's), renamed .imported.
+// push-decisions.jsonl, read by nothing, was let go.
 
 import (
 	"encoding/json"
 	"log"
 	"os"
+	"strconv"
 	"time"
 
 	ws "github.com/onelittlenightmusic/want-spec"
 )
 
 const (
-	storyKindRobotDecide = "robot.decide"
-	storyKindRobotLabel  = "robot.label"
+	storyKindRobotDecide = "decide"
+	storyKindRobotLabel  = "label"
+	storyKindRobotPush   = "push"
 )
+
+// The names these had for a day (v0.17.236), read still.
+var storyKindsBefore = map[string]string{"robot.decide": storyKindRobotDecide, "robot.label": storyKindRobotLabel, "robot.push": storyKindRobotPush}
+
+// decisionKind is an event's kind under its name now.
+func decisionKind(kind string) string {
+	if k, ok := storyKindsBefore[kind]; ok {
+		return k
+	}
+	return kind
+}
 
 // keepDecision puts a decision in the robot's story.
 func keepDecision(rec initiativeRecord) {
@@ -61,12 +78,13 @@ func keepLabel(l initiativeLabel) error {
 // robotStory reads the robot's decisions and labels since then.
 func robotStory(since time.Time, fn func(ev ws.StoryEvent)) {
 	evs, err := story.read(robotCharacterID, storyQuery{since: since, until: time.Now().Add(time.Minute),
-		kinds: map[string]bool{storyKindRobotDecide: true, storyKindRobotLabel: true}})
+		kinds: map[string]bool{storyKindRobotDecide: true, storyKindRobotLabel: true, "robot.decide": true, "robot.label": true}})
 	if err != nil {
 		log.Printf("[initiative] the robot's story: %v", err)
 		return
 	}
 	for _, ev := range evs {
+		ev.Kind = decisionKind(ev.Kind)
 		fn(ev)
 	}
 }
@@ -139,4 +157,23 @@ func takeInDecisionFiles(now time.Time) {
 		}
 	}
 	log.Printf("[initiative] %d decisions and %d labels taken into the robot's story", n, m)
+}
+
+// keepPushDecision puts a push decision in the robot's story.
+func keepPushDecision(d pushDecision) {
+	detail := map[string]string{"want": d.WantID, "want_name": d.Want, "want_type": d.WantType, "text": d.Text,
+		"choice": d.Choice, "push": d.Push, "reason": d.Reason, "by": d.By,
+		"min": strconv.FormatFloat(d.Min, 'f', 2, 64), "ms": strconv.FormatInt(d.Ms, 10)}
+	if p, ok := d.Probs["news"]; ok {
+		detail["p_news"] = strconv.FormatFloat(p, 'f', 3, 64)
+	}
+	if d.Error != "" {
+		detail["error"] = d.Error
+	}
+	for k, v := range detail {
+		if v == "" {
+			delete(detail, k)
+		}
+	}
+	story.add(ws.StoryEvent{At: d.At, Character: robotCharacterID, Kind: storyKindRobotPush, Detail: detail})
 }

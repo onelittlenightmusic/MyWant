@@ -111,3 +111,33 @@ func (t *KeptTable) EachWithPrefix(prefix string, fn func(id string, data []byte
 	}
 	return nil
 }
+
+// CompactStateDB gives back to the disk the room rows let go of left free in
+// dir/state.db — SQLite reuses it but never shrinks the file — once it is
+// both more than minFree bytes and a quarter of the file. VACUUM rewrites the
+// file (a 17MB one in about a tenth of a second), holding the one connection
+// meanwhile; asked once an hour, it rarely has to. The bytes given back.
+func CompactStateDB(dir string, minFree int64) (int64, error) {
+	m, err := openMemoryDB(filepath.Join(dir, "state.db"))
+	if err != nil {
+		return 0, err
+	}
+	var free, pages, size int64
+	if err := m.db.QueryRow(`PRAGMA freelist_count`).Scan(&free); err != nil {
+		return 0, err
+	}
+	if err := m.db.QueryRow(`PRAGMA page_count`).Scan(&pages); err != nil {
+		return 0, err
+	}
+	if err := m.db.QueryRow(`PRAGMA page_size`).Scan(&size); err != nil {
+		return 0, err
+	}
+	if free*size < minFree || free*4 < pages {
+		return 0, nil
+	}
+	if _, err := m.db.Exec(`VACUUM`); err != nil {
+		return 0, err
+	}
+	_, _ = m.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	return free * size, nil
+}
