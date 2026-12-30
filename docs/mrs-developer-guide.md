@@ -180,22 +180,27 @@ print(json.dumps({"say": "あと2個残ってるよ"}, ensure_ascii=False))
   - `error`：できなかった理由。頼んだ人に伝わる
 - 例：mywant-gmail-plugin の `mark_read.py`・`mark_all_read.py`・`memo.py`
 
-### Google の鍵を借りる（`google-scopes`）
-サーバーは Google の鍵を 1 つだけ持っています（Drive へのバックアップ、カレンダーと共有）。custom の型のスクリプトは、型が宣言したスコープに限って、短い時間だけ使えるアクセストークンを借りられます。ずっと使える鍵（リフレッシュトークン）はサーバーから出ません。
+### サービスの鍵を借りる（`google-scopes`・`spotify-scopes`）
+サーバーは、サインインするサービス（Google、Spotify）ごとに鍵を 1 つだけ持っています。Google の鍵は、Drive へのバックアップやカレンダーと共有です。custom の型のスクリプトは、型が宣言したスコープに限って、短い時間だけ使えるアクセストークンを借りられます。ずっと使える鍵（リフレッシュトークン）とアプリの secret はサーバーから出ません。runner のコンテナにも入りません。スクリプトが自分でサインインしたり、トークンをファイルに持ったりはしません。
 
 ```yaml
 wantType:
   metadata:
     labels:
       google-scopes: "https://www.googleapis.com/auth/gmail.modify"   # 空白かカンマで区切る
+      # spotify-scopes: "user-read-playback-state user-modify-playback-state"
 ```
 
-- `POST /api/v1/wants/{id}/google/token` `{"scope": "…", "purpose": "Gmail"}` → `{"access_token": "…"}`（`engine/server/handlers_google.go`）
-- 宣言していないスコープは 403
-- まだ許可されていないと 409 `{"consent_url": "…"}`。サーバーが盤面で「Gmail の許可」を聞き、want の `auth_url` に同意の画面が入る。want は失敗ではなく待つ（`waiting_auth` など）
+- `POST /api/v1/wants/{id}/oauth/{provider}/token` `{"scope": "…", "purpose": "Gmail"}` → `{"access_token": "…"}`（`engine/server/handlers_oauth_token.go`）。Google は `/api/v1/wants/{id}/google/token` でも同じ
+- 宣言していないスコープは 403。サーバーが知らないサービスは 404
+- まだ許可されていないか、サービスが鍵を取り消したと 409 `{"consent_url": "…", "reason": "…"}`。`reason` はサービスの言った理由（`Refresh token revoked` など）。want の `auth_url` に同意の画面が入る。want は失敗ではなく待つ（`waiting_auth` など）
+  - Google は、サーバーが盤面で「Gmail の許可」を聞く。Spotify は聞かない（型の capability の tell が知らせる）
 - Google が「スコープが足りない」（403 insufficient）と返したら、`{"ask_consent": true}` を付けてもう一度呼ぶと、許可を聞き直す
-- 宣言したスコープは、どの Google の want から同意の画面に行っても一緒に聞かれる。型には `google_client_id`・`oauth_code`・`oauth_redirect_uri`・`authorized`・`auth_url` を current の state として持たせる（同意の画面から戻ったときに使う）
-- 例：mywant-gmail-plugin の `gmail_api.google_token`
+- サービスが貸したトークンを受け付けなかったら（401）、`{"renew": true}` を付けてもう一度呼ぶと、作り直して貸す。それ以外は、期限の少し前まで同じトークンを貸す（毎回サービスに聞かない）
+- 型には `oauth_code`・`oauth_redirect_uri`・`authorized`・`auth_url` を current の state として持たせる（同意の画面から戻ったときに使う。Google は `google_client_id` も）
+- 同意の画面から戻る先は、ブラウザから届くサーバーの住所。Google は登録済みの `http://localhost:8080/api/v1/oauth/callback`。Spotify は `public_url`（`mywant config set public_url …`、なければ `http://127.0.0.1:8080`）の `/api/v1/oauth/callback`。サービスのアプリに、この住所を登録しておく
+- サービスの定義は `engine/types/oauth_providers.go`、共通の処理は `engine/types/oauth_token.go`
+- 例：mywant-gmail-plugin の `gmail_api.google_token`、mywant-spotify-plugin の `main.borrow_token`
 
 ### サンドボックス（`mywant runner`）
 runner があるとき、スクリプトはエンジンではなく runner のコンテナで、1回ずつ閉じ込めて動きます（`engine/core/mrs_sandbox.go`）。

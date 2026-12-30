@@ -53,10 +53,14 @@ type MyWantConfig struct {
 	Ext map[string]any `yaml:"ext,omitempty"`
 	// LegacyCanvasDPad is canvas_dpad from before ext: read once, moved to
 	// ext.canvas.dpad by LoadConfig, never written.
-	LegacyCanvasDPad     *bool               `yaml:"canvas_dpad,omitempty"`
-	InteractionMode      string              `yaml:"interaction_mode"`       // edit or game
-	Environments         map[string]string   `yaml:"environments"`           // arbitrary env vars applied at startup
-	OTELEndpoint         string              `yaml:"otel_endpoint"`          // OTLP/gRPC endpoint (e.g. "localhost:4317"). Falls back to OTEL_EXPORTER_OTLP_ENDPOINT env var.
+	LegacyCanvasDPad *bool             `yaml:"canvas_dpad,omitempty"`
+	InteractionMode  string            `yaml:"interaction_mode"` // edit or game
+	Environments     map[string]string `yaml:"environments"`     // arbitrary env vars applied at startup
+	OTELEndpoint     string            `yaml:"otel_endpoint"`    // OTLP/gRPC endpoint (e.g. "localhost:4317"). Falls back to OTEL_EXPORTER_OTLP_ENDPOINT env var.
+	// PublicURL is the server as a person's browser reaches it — what OAuth
+	// providers send the browser back to (engine/core/public_url.go). Empty:
+	// http://127.0.0.1:<server_port>. MYWANT_PUBLIC_URL overrides it.
+	PublicURL            string              `yaml:"public_url,omitempty"`
 	GoalThinker          GoalThinkerSettings `yaml:"goal_thinker"`           // Goal thinker settings
 	ActiveLocationDevice string              `yaml:"active_location_device"` // ID of the device sending location data
 	LocationWantId       string              `yaml:"location_want_id"`       // Want ID of the active location want
@@ -251,11 +255,12 @@ var configSetCmd = &cobra.Command{
 	Short:   "Set configuration value (or interactively if no args given)",
 	Long: `Set a single config key directly:
   mywant config set otel_endpoint localhost:4317
+  mywant config set public_url https://x.fly.dev   # the server as your browser reaches it (OAuth callbacks)
   mywant config set server_port 9090
 
 Or run without arguments for interactive setup.
 
-Valid keys: agent_mode, current_context, server_host, server_port, agent_service_host, agent_service_port, mock_flight_port, header_position, color_mode, otel_endpoint`,
+Valid keys: agent_mode, current_context, server_host, server_port, agent_service_host, agent_service_port, mock_flight_port, header_position, color_mode, otel_endpoint, public_url`,
 	Run: func(cmd *cobra.Command, args []string) {
 		// Non-interactive: config set <key> <value>
 		if len(args) == 2 {
@@ -542,6 +547,9 @@ func displayConfig(config *MyWantConfig) {
 
 	fmt.Printf("Mock Flight Port:   %d\n", config.MockFlightPort)
 	fmt.Printf("Header Position:    %s\n", config.HeaderPosition)
+	if config.PublicURL != "" {
+		fmt.Printf("Public URL:         %s\n", config.PublicURL)
+	}
 
 	if len(config.Environments) > 0 {
 		fmt.Println()
@@ -622,8 +630,13 @@ func applyConfigKey(config *MyWantConfig, key, value string) error {
 		config.ColorMode = value
 	case "otel_endpoint":
 		config.OTELEndpoint = value
+	case "public_url":
+		if value != "" && !strings.HasPrefix(value, "http://") && !strings.HasPrefix(value, "https://") {
+			return fmt.Errorf("public_url must start with http:// or https://")
+		}
+		config.PublicURL = strings.TrimRight(value, "/")
 	default:
-		return fmt.Errorf("unknown config key %q. Valid keys: agent_mode, current_context, server_host, server_port, agent_service_host, agent_service_port, mock_flight_port, header_position, color_mode, otel_endpoint, ext.<extension>.<setting>", key)
+		return fmt.Errorf("unknown config key %q. Valid keys: agent_mode, current_context, server_host, server_port, agent_service_host, agent_service_port, mock_flight_port, header_position, color_mode, otel_endpoint, public_url, ext.<extension>.<setting>", key)
 	}
 	return nil
 }

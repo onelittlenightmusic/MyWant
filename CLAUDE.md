@@ -194,6 +194,7 @@ server_port: 8080
 agent_service_host: localhost
 agent_service_port: 8081
 mock_flight_port: 8090
+public_url: https://x.fly.dev  # the server as a browser reaches it — what OAuth sign-ins come back to (MYWANT_PUBLIC_URL overrides; empty: http://127.0.0.1:<server_port>). Services the server signs in to (Google, Spotify) lend their scripts tokens: engine/types/oauth_token.go
 ```
 
 ## Server Implementation

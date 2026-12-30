@@ -106,6 +106,7 @@ func New(config Config) *Server {
 		log.Printf("[backup] put back %d files from a backup (what they replaced: *.before-restore)", n)
 	}
 	openImportanceStore() // importance.go
+	log.Printf("[SERVER] public URL: %s", mywant.SetPublicURL(config.PublicURL, config.Port))
 	// Initialise OpenTelemetry (best-effort; non-fatal on failure)
 	otelShutdown, err := mywant.InitOTEL(context.Background(), config.OTELEndpoint)
 	if err != nil {
@@ -758,7 +759,7 @@ func (s *Server) Start() error {
 	// Plugin scripts run beside the server: they reach it on its own port
 	// (the Python SDK's current().server — core/mrs_sdk.go).
 	mywant.PluginServerURL = fmt.Sprintf("http://127.0.0.1:%d", s.config.Port)
-	// A custom Google type's scopes join the one consent (handlers_google.go).
+	// A custom Google type's scopes join the one consent (handlers_oauth_token.go).
 	types.GoogleDeclaredScopes = s.declaredGoogleScopes
 
 	s.httpServer = &http.Server{

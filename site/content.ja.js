@@ -574,7 +574,7 @@ make install</pre></div>
 mywant traceview open &lt;ID&gt;   # 1 つを開く
 mywant traceview get &lt;ID&gt;    # 文字で見る
 mywant traceview stop        # 止める</pre></div>
-<p><code>open</code> は、画面がまだ動いていなければ裏で起動します（<code>http://127.0.0.1:8097/</code>）。</p>
+<p><code>open</code> は、画面がまだ動いていなければ裏で起動します（<code>http://127.0.0.1:8096/</code>）。</p>
 <div class="box">
   <p class="box-title"><i data-lucide="database"></i>どこから読むか</p>
   <p>Jaeger（<code>http://localhost:16686</code>）が動いていればそこから読み、無ければ MyWant のサーバーから読みます。

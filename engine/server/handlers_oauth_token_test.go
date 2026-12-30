@@ -45,3 +45,37 @@ func TestWantGoogleToken(t *testing.T) {
 		t.Fatal("a token kept without consent")
 	}
 }
+
+// Another service the server signs in to is lent the same way, at
+// /oauth/<provider>/token, for the scopes its type declares (<provider>-scopes);
+// the sign-in comes back to the engine's callback, not to a plugin.
+func TestWantOAuthTokenSpotify(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("SPOTIFY_CLIENT_ID", "cid")
+	t.Setenv("SPOTIFY_CLIENT_SECRET", "csecret")
+	s := patchTestServer(t)
+	w := inquiryTestWant(t, s, "player-test", nil, nil)
+	def := s.wantTypeLoader.GetDefinition("queue")
+	saved := def.Metadata.Labels
+	t.Cleanup(func() { def.Metadata.Labels = saved })
+	def.Metadata.Labels = map[string]string{"spotify-scopes": "user-read-playback-state user-modify-playback-state"}
+
+	if rec := patchTestDo(t, s, "POST", "/api/v1/wants/"+w.Metadata.ID+"/oauth/nosuch/token", map[string]any{"scope": "x"}); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown provider: %d %s", rec.Code, rec.Body.String())
+	}
+	path := "/api/v1/wants/" + w.Metadata.ID + "/oauth/spotify/token"
+	if rec := patchTestDo(t, s, "POST", path, map[string]any{"scope": "user-library-read"}); rec.Code != http.StatusForbidden {
+		t.Fatalf("a scope its type does not declare: %d %s", rec.Code, rec.Body.String())
+	}
+	rec := patchTestDo(t, s, "POST", path, map[string]any{"scope": "user-read-playback-state user-modify-playback-state"})
+	body := rec.Body.String()
+	if rec.Code != http.StatusConflict || !strings.Contains(body, "accounts.spotify.com/authorize") {
+		t.Fatalf("no token: %d %s", rec.Code, body)
+	}
+	if !strings.Contains(body, "api%2Fv1%2Foauth%2Fcallback") || strings.Contains(body, "docker.internal") || strings.Contains(body, "localhost") {
+		t.Fatalf("the sign-in does not come back to the engine as a browser reaches it: %s", body)
+	}
+	if strings.Contains(body, "csecret") {
+		t.Fatal("the app's secret in the answer")
+	}
+}

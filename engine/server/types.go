@@ -76,13 +76,17 @@ type Config struct {
 	// DetectedLANIP is computed fresh on every GET /api/v1/config (see
 	// detectLANIP in handlers_others.go) — never persisted (yaml:"-") and
 	// never accepted from PUT (updateConfig doesn't read it back).
-	DetectedLANIP string            `json:"detected_lan_ip,omitempty" yaml:"-"`
-	ConfigPath    string            `json:"config_path" yaml:"config_path"`
-	MemoryPath    string            `json:"memory_path" yaml:"memory_path"`
-	WantTypesDir  string            `json:"want_types_dir" yaml:"want_types_dir"`
-	WebFS         http.FileSystem   `json:"-" yaml:"-"`
-	OTELEndpoint  string            `json:"otel_endpoint" yaml:"otel_endpoint"`
-	GoalThinker   GoalThinkerConfig `json:"goal_thinker" yaml:"goal_thinker"`
+	DetectedLANIP string          `json:"detected_lan_ip,omitempty" yaml:"-"`
+	ConfigPath    string          `json:"config_path" yaml:"config_path"`
+	MemoryPath    string          `json:"memory_path" yaml:"memory_path"`
+	WantTypesDir  string          `json:"want_types_dir" yaml:"want_types_dir"`
+	WebFS         http.FileSystem `json:"-" yaml:"-"`
+	OTELEndpoint  string          `json:"otel_endpoint" yaml:"otel_endpoint"`
+	// PublicURL is the engine as a person's browser reaches it (config.yaml's
+	// public_url; MYWANT_PUBLIC_URL overrides): what OAuth providers send the
+	// browser back to. Empty: http://127.0.0.1:<port>. core/public_url.go.
+	PublicURL   string            `json:"public_url,omitempty" yaml:"public_url,omitempty"`
+	GoalThinker GoalThinkerConfig `json:"goal_thinker" yaml:"goal_thinker"`
 }
 
 type GoalThinkerConfig struct {

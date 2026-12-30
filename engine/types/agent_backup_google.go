@@ -32,7 +32,7 @@ import (
 // redirect_uri=<host>/api/v1/oauth/callback, and the callback stores the code
 // as `oauth_code`. The first run exchanges that code for a refresh token and
 // keeps it in ~/.mywant/secrets as the server's shared Google token (see
-// google_token.go); every run after refreshes an access token from it. A
+// oauth_token.go); every run after refreshes an access token from it. A
 // server that already holds that token is authorized without the consent step.
 const backupGoogleAgentName = "agent_backup_google"
 
@@ -43,7 +43,6 @@ func init() {
 }
 
 const (
-	googleTokenURL = "https://oauth2.googleapis.com/token"
 	driveUploadURL = "https://www.googleapis.com/upload/drive/v3/files"
 	driveFilesURL  = "https://www.googleapis.com/drive/v3/files"
 )
@@ -66,7 +65,7 @@ func executeBackupToGoogle(ctx context.Context, want *Want) error {
 	// The refresh token lives in ~/.mywant/secrets, not in want state — so it
 	// stays out of state.yaml and out of the snapshot this very agent writes to
 	// Drive. It is the server's one Google token, shared with every other
-	// Google want (see google_token.go).
+	// Google want (see oauth_token.go).
 	refreshToken := loadGoogleRefreshToken(want.Metadata.ID)
 	// One-time migration: a want authorized before the token moved out of state.
 	if refreshToken == "" {
@@ -90,7 +89,7 @@ func executeBackupToGoogle(ctx context.Context, want *Want) error {
 			return nil
 		}
 		redirectURI := firstNonEmpty(GetCurrent(want, "oauth_redirect_uri", ""), "http://localhost:8080/api/v1/oauth/callback")
-		rt, err := googleExchangeCode(ctx, clientID, clientSecret, code, redirectURI)
+		rt, err := googleOAuth.ExchangeCode(ctx, clientID, clientSecret, code, redirectURI)
 		if err != nil {
 			return backupGoogleFail(want, "code exchange", err)
 		}
@@ -105,7 +104,8 @@ func executeBackupToGoogle(ctx context.Context, want *Want) error {
 		want.SetCurrent("authorized", true)
 	}
 
-	accessToken, err := googleRefreshAccessToken(ctx, clientID, clientSecret, refreshToken)
+	tokens, err := googleOAuth.Refresh(ctx, clientID, clientSecret, refreshToken)
+	accessToken := tokens.AccessToken
 	if err != nil {
 		// A revoked or expired refresh token (test-mode tokens lapse after a
 		// week) can only be fixed by authorizing again — drop it so the card
@@ -251,74 +251,6 @@ func backupGoogleFail(want *Want, stage string, err error) error {
 	// Swallowed: a failed run should not wedge the want. The next `when` tick
 	// tries again, and `error` / `backup_status` say what happened.
 	return nil
-}
-
-// ── Google OAuth ────────────────────────────────────────────────────────────
-
-type googleTokenResp struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	ExpiresIn    int    `json:"expires_in"`
-	Error        string `json:"error"`
-	ErrorDesc    string `json:"error_description"`
-}
-
-func googleExchangeCode(ctx context.Context, clientID, clientSecret, code, redirectURI string) (string, error) {
-	form := url.Values{}
-	form.Set("grant_type", "authorization_code")
-	form.Set("code", code)
-	form.Set("client_id", clientID)
-	form.Set("client_secret", clientSecret)
-	form.Set("redirect_uri", redirectURI)
-	tr, err := googlePostToken(ctx, form)
-	if err != nil {
-		return "", err
-	}
-	if tr.RefreshToken == "" {
-		return "", fmt.Errorf("no refresh_token in response (was access_type=offline & prompt=consent set on the auth URL?)")
-	}
-	return tr.RefreshToken, nil
-}
-
-func googleRefreshAccessToken(ctx context.Context, clientID, clientSecret, refreshToken string) (string, error) {
-	form := url.Values{}
-	form.Set("grant_type", "refresh_token")
-	form.Set("refresh_token", refreshToken)
-	form.Set("client_id", clientID)
-	form.Set("client_secret", clientSecret)
-	tr, err := googlePostToken(ctx, form)
-	if err != nil {
-		return "", err
-	}
-	if tr.AccessToken == "" {
-		return "", fmt.Errorf("no access_token in refresh response")
-	}
-	return tr.AccessToken, nil
-}
-
-func googlePostToken(ctx context.Context, form url.Values) (*googleTokenResp, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, googleTokenURL, strings.NewReader(form.Encode()))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	var tr googleTokenResp
-	if err := json.Unmarshal(body, &tr); err != nil {
-		return nil, fmt.Errorf("parse token response (HTTP %d): %s", resp.StatusCode, truncate(string(body), 200))
-	}
-	if tr.Error != "" {
-		return nil, fmt.Errorf("%s: %s", tr.Error, tr.ErrorDesc)
-	}
-	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("token endpoint HTTP %d: %s", resp.StatusCode, truncate(string(body), 200))
-	}
-	return &tr, nil
 }
 
 // ── Google Drive ───────────────────────────────────────────────────────────

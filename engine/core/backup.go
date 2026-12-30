@@ -288,6 +288,7 @@ func backupConfig(home string) ([]byte, error) {
 		}
 	}
 	delete(doc, "otel_endpoint")
+	delete(doc, "public_url") // this machine's address, not the next one's
 	return yaml.Marshal(doc)
 }
 

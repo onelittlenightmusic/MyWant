@@ -163,6 +163,7 @@ var StartCmd = &cobra.Command{
 			MemoryPath:               filepath.Join(getMyWantDir(), "state.db"), // a state.yaml beside it is taken in (core/memory_db.go)
 			WebFS:                    nil,
 			OTELEndpoint:             config.OTELEndpoint,
+			PublicURL:                config.PublicURL,
 			GoalThinker:              server.GoalThinkerConfig{UseStub: config.GoalThinker.UseStub},
 			ActiveLocationDevice:     config.ActiveLocationDevice,
 			LocationWantId:           config.LocationWantId,

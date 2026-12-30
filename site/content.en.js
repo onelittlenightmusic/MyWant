@@ -570,7 +570,7 @@ make install</pre></div>
 mywant traceview open &lt;ID&gt;   # open one
 mywant traceview get &lt;ID&gt;    # as text
 mywant traceview stop        # stop it</pre></div>
-<p><code>open</code> starts the page in the background if it is not running (<code>http://127.0.0.1:8097/</code>).</p>
+<p><code>open</code> starts the page in the background if it is not running (<code>http://127.0.0.1:8096/</code>).</p>
 <div class="box">
   <p class="box-title"><i data-lucide="database"></i>Where it reads from</p>
   <p>From Jaeger (<code>http://localhost:16686</code>) when it is running, otherwise from your MyWant server.
