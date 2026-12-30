@@ -63,8 +63,9 @@ func openMemoryDB(path string) (*memoryDB, error) {
 	db.SetMaxOpenConns(1) // one writer; the rows are small and few
 	m := &memoryDB{path: path, db: db, tables: map[string]*KeptTable{}}
 	// The wants' database (state.db, or a test's own): its wants table, and
-	// a state.yaml beside it taken in. Another (resources.db) holds others.
-	if filepath.Base(path) != ResourcesDBFile {
+	// a state.yaml beside it taken in. Others (resources.db, a world's
+	// things) hold other kinds.
+	if filepath.Base(path) != ResourcesDBFile && !isWorldThingsDB(path) {
 		if _, err := m.table("wants"); err != nil {
 			db.Close()
 			return nil, err
@@ -222,6 +223,43 @@ func (t *KeptTable) Sync(rows []KeptRow) error {
 	} else {
 		t.last = len(uniq) - 1
 	}
+	return nil
+}
+
+// SyncSet makes the rows these, their order of no account: a changed row
+// written in its place, a new one last, a row not among them deleted — no
+// other row renumbered (Sync would, when a new one does not come last).
+func (t *KeptTable) SyncSet(rows []KeptRow) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	present := make(map[string]bool, len(rows))
+	next := t.last + 1
+	var changes []keptChange
+	for _, r := range rows {
+		if present[r.ID] {
+			continue
+		}
+		present[r.ID] = true
+		sum := sha256.Sum256(r.Data)
+		old, ok := t.rows[r.ID]
+		switch {
+		case !ok:
+			changes = append(changes, keptChange{r.ID, next, r.Data, sum})
+			next++
+		case old.sum != sum:
+			changes = append(changes, keptChange{r.ID, old.ord, r.Data, sum})
+		}
+	}
+	var gone []string
+	for id := range t.rows {
+		if !present[id] {
+			gone = append(gone, id)
+		}
+	}
+	if err := t.apply(changes, gone); err != nil {
+		return err
+	}
+	t.last = max(t.last, next-1)
 	return nil
 }
 
@@ -463,7 +501,7 @@ func backupDB(home, file string) ([]byte, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	copyPath := filepath.Join(dir, file)
+	copyPath := filepath.Join(dir, filepath.Base(file))
 	if _, err := m.db.Exec(`VACUUM INTO ?`, copyPath); err != nil {
 		return nil, fmt.Errorf("copying the database: %w", err)
 	}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
@@ -43,10 +44,45 @@ func newThingReadStore() *ThingReadStore {
 
 func (s *ThingReadStore) read(path string) map[string]*ThingRead {
 	out := map[string]*ThingRead{}
+	if mywant.IsWorldThingPath(path) {
+		// A world's: the reads table of its database (core/thing_db.go).
+		if t, err := thingReadTable(path); err == nil {
+			_ = t.Each(func(name string, data []byte) error {
+				var r ThingRead
+				if json.Unmarshal(data, &r) == nil {
+					out[name] = &r
+				}
+				return nil
+			})
+		}
+		return out
+	}
 	if data, err := os.ReadFile(path); err == nil {
 		_ = yaml.Unmarshal(data, &out)
 	}
 	return out
+}
+
+func thingReadTable(path string) (*mywant.KeptTable, error) {
+	return mywant.WorldThingTable(path, func(data []byte) ([]mywant.KeptRow, error) {
+		var all map[string]*ThingRead
+		if err := yaml.Unmarshal(data, &all); err != nil {
+			return nil, err
+		}
+		return thingReadRows(all)
+	})
+}
+
+func thingReadRows(all map[string]*ThingRead) ([]mywant.KeptRow, error) {
+	rows := make([]mywant.KeptRow, 0, len(all))
+	for name, r := range all {
+		b, err := json.Marshal(r)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, mywant.KeptRow{ID: name, Data: b})
+	}
+	return rows, nil
 }
 
 // SetPath moves to another world's file: what is unwritten goes to the old
@@ -115,8 +151,21 @@ func (s *ThingReadStore) Flush() {
 		s.mu.Unlock()
 		return
 	}
-	data, err := yaml.Marshal(s.reads)
 	path := s.path
+	if mywant.IsWorldThingPath(path) {
+		// Only the things read since are written (SyncSet: the rest unchanged).
+		rows, err := thingReadRows(s.reads)
+		s.dirty = false
+		s.mu.Unlock()
+		if err != nil {
+			return
+		}
+		if t, err := thingReadTable(path); err == nil {
+			_ = t.SyncSet(rows)
+		}
+		return
+	}
+	data, err := yaml.Marshal(s.reads)
 	s.dirty = false
 	s.mu.Unlock()
 	if err != nil {

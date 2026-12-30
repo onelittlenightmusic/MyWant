@@ -68,7 +68,7 @@ var BackupFiles = []string{
 
 // backupSkip: names never kept, wherever they are.
 func backupSkip(name string) bool {
-	for _, mark := range []string{".before-", ".bak", ".demo", ".tmp", ".DS_Store"} {
+	for _, mark := range []string{".before-", ".bak", ".demo", ".tmp", ".DS_Store", ".imported"} {
 		if strings.Contains(name, mark) {
 			return true
 		}
@@ -115,6 +115,10 @@ func backupSources(home string) ([]backupSource, error) {
 		if made := backupMadeFile(rel); made != nil {
 			// Made, not read: the database copied, its secrets emptied.
 			data, err = made(home)
+		} else if strings.HasSuffix(rel, ".db") {
+			// Another database in a directory kept (a world's things): the
+			// same, a consistent copy.
+			data, err = backupDB(home, rel)
 		}
 		if err == nil {
 			out = append(out, backupSource{filepath.ToSlash(rel), backupRedact(rel, data)})
@@ -131,6 +135,9 @@ func backupSources(home string) ([]backupSource, error) {
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || backupSkip(d.Name()) {
 				return nil
+			}
+			if strings.HasSuffix(d.Name(), ".db-wal") || strings.HasSuffix(d.Name(), ".db-shm") {
+				return nil // in the copy of its database
 			}
 			rel, _ := filepath.Rel(home, path)
 			add(rel)
@@ -492,7 +499,7 @@ func ApplyPendingRestore(home string) (int, error) {
 		if _, err := os.Stat(dst); err == nil {
 			_ = os.Rename(dst, dst+".before-restore")
 		}
-		if rel == "state.db" || rel == ResourcesDBFile {
+		if strings.HasSuffix(rel, ".db") {
 			// The log of the database it replaces must not be applied to it.
 			for _, side := range []string{"-wal", "-shm"} {
 				if _, err := os.Stat(dst + side); err == nil {

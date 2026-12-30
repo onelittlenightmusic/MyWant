@@ -1,9 +1,14 @@
 package server
 
 import (
-	"mywant/engine/safefile"
-	"os"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"log"
+	mywant "mywant/engine/core"
+	"path/filepath"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
@@ -61,7 +66,7 @@ type ThingEvent struct {
 	CharacterName string `json:"characterName,omitempty" yaml:"characterName,omitempty"`
 }
 
-// ThingEventStore appends provenance events to ~/.mywant/memo-events.yaml.
+// ThingEventStore appends provenance events (kept in resources.db, below).
 // The memo itself (memo.yaml) only keeps the deduplicated value list; this store
 // keeps the timeline of when/where each value was named. Thread-safe.
 type ThingEventStore struct {
@@ -74,8 +79,8 @@ type ThingEventStore struct {
 	// maxMemoEvents of it. On a busy board that parse was the single largest
 	// piece of the server's CPU, spent over and over on a file that changes
 	// only when somebody names something.
-	cached []ThingEvent
-	stamp  fileStamp // of the file the cache was parsed from
+	cached   []ThingEvent
+	rowsRead bool // cached holds the rows
 }
 
 func newThingEventStore() *ThingEventStore {
@@ -87,22 +92,82 @@ func newThingEventStore() *ThingEventStore {
 // the parse; the file is checked rather than assumed unchanged because this
 // process is not guaranteed to be the only writer.
 func (m *ThingEventStore) load() []ThingEvent {
-	if m.stamp.matches(m.path) {
+	if m.rowsRead {
 		return m.cached
 	}
-	stamp := stampOf(m.path) // before reading: a write in between reads again next time
-	m.cached, m.stamp = nil, fileStamp{}
-	bytes, err := os.ReadFile(m.path)
+	t, err := m.table()
 	if err != nil {
+		log.Printf("[WARN] thing events: %v", err)
 		return nil
 	}
-	_ = yaml.Unmarshal(bytes, &m.cached)
-	m.stamp = stamp
+	var events []ThingEvent
+	_ = t.Each(func(_ string, data []byte) error {
+		var ev ThingEvent
+		if json.Unmarshal(data, &ev) == nil {
+			events = append(events, ev)
+		}
+		return nil
+	})
+	m.cached, m.rowsRead = events, true
 	return m.cached
 }
 
+// The timeline is kept in resources.db beside where its file was
+// (core/resource_db.go), a row an event, oldest first. Adding one writes its
+// row, and at the cap deletes the oldest: the 150KB file was written whole
+// for each. The file from before is taken in and renamed .imported. Read
+// once: this server is its only writer.
+
+// table is the timeline's table, the file from before taken in.
+func (m *ThingEventStore) table() (*mywant.KeptTable, error) {
+	t, err := mywant.ResourceTableIn(filepath.Dir(m.path), "thing_events")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := t.TakeIn(m.path, func(data []byte) ([]mywant.KeptRow, error) {
+		var events []ThingEvent
+		if err := yaml.Unmarshal(data, &events); err != nil {
+			return nil, err
+		}
+		return thingEventRows(events)
+	}); err != nil {
+		log.Printf("[WARN] thing events: taking in %s: %v", m.path, err)
+	}
+	return t, nil
+}
+
+// thingEventRows: an event's id is its time and what it says, numbered when
+// the same is said twice — the same for it each time the timeline is kept.
+func thingEventRows(events []ThingEvent) ([]mywant.KeptRow, error) {
+	rows := make([]mywant.KeptRow, 0, len(events))
+	seen := map[string]int{}
+	for _, ev := range events {
+		b, err := json.Marshal(ev)
+		if err != nil {
+			return nil, err
+		}
+		sum := sha256.Sum256(b)
+		key := ev.At + "-" + hex.EncodeToString(sum[:6])
+		n := seen[key]
+		seen[key] = n + 1
+		if n > 0 {
+			key += "-" + strconv.Itoa(n)
+		}
+		rows = append(rows, mywant.KeptRow{ID: key, Data: b})
+	}
+	return rows, nil
+}
+
 func (m *ThingEventStore) save(events []ThingEvent) error {
-	return safefile.WriteYAML(m.path, events)
+	t, err := m.table()
+	if err != nil {
+		return err
+	}
+	rows, err := thingEventRows(events)
+	if err != nil {
+		return err
+	}
+	return t.Sync(rows)
 }
 
 // Record appends one event, stamping the time if unset. Newest events are stored
@@ -127,11 +192,10 @@ func (m *ThingEventStore) Record(ev ThingEvent) error {
 		events = events[len(events)-maxMemoEvents:]
 	}
 	if err := m.save(events); err != nil {
+		m.cached, m.rowsRead = nil, false
 		return err
 	}
-	// The file just moved; leave the cache to notice on the next stat rather
-	// than trusting an mtime we would have to read back anyway.
-	m.cached, m.stamp = nil, fileStamp{}
+	m.cached = events
 	return nil
 }
 

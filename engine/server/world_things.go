@@ -99,6 +99,10 @@ func (s *Server) adoptLegacyThingsInto(name string) {
 	if existing, _ := filepath.Glob(filepath.Join(worldThingsDir(dir), "*.yaml")); len(existing) > 0 {
 		return
 	}
+	// Or a database of a world's things (core/thing_db.go), its files taken in.
+	if existing, _ := filepath.Glob(filepath.Join(worldThingsDir(dir), "*.db")); len(existing) > 0 {
+		return
+	}
 	pairs := [2][2]string{
 		{thingPath("thing.yaml"), worldThingsPath(dir, name)},
 		{thingPath("thing-labels.yaml"), worldThingLabelsPath(dir, name)},
@@ -126,27 +130,31 @@ func (s *Server) adoptLegacyThingsInto(name string) {
 
 // copyWorldThings duplicates one world's things onto another name, for the
 // paths that snapshot the running state under a name of the caller's choosing
-// (POST /worlds/{name}/save). Missing source files are not an error: a world
-// with no things is a world with no things.
+// (POST /worlds/{name}/save). A world with no things is a world with no
+// things: the copy is made to match.
 func copyWorldThings(dir, from, to string) {
 	if from == to {
 		return
 	}
-	if err := os.MkdirAll(worldThingsDir(dir), 0o755); err != nil {
-		log.Printf("[WARN] worlds: cannot create things directory: %v", err)
-		return
+	entries, err := readThingTable(worldThingsPath(dir, from))
+	if err == nil {
+		err = writeThingTable(worldThingsPath(dir, to), entries)
 	}
-	pairs := [2][2]string{
-		{worldThingsPath(dir, from), worldThingsPath(dir, to)},
-		{worldThingLabelsPath(dir, from), worldThingLabelsPath(dir, to)},
-	}
-	for _, p := range pairs {
-		data, err := os.ReadFile(p[0])
-		if err != nil {
-			continue
-		}
-		if err := safefile.Write(p[1], data, 0o644); err != nil {
-			log.Printf("[WARN] worlds: could not copy things to %q: %v", to, err)
+	if err == nil {
+		var all map[string]map[string]string
+		if all, err = thingLabelRows(worldThingLabelsPath(dir, from)).Read(); err == nil {
+			err = thingLabelRows(worldThingLabelsPath(dir, to)).Write(all)
 		}
 	}
+	if err != nil {
+		log.Printf("[WARN] worlds: could not copy things to %q: %v", to, err)
+	}
+}
+
+// currentWorldName is the world open now ("default" when none was chosen).
+func (s *Server) currentWorldName() string {
+	if s.config.CurrentWorld == "" {
+		return defaultWorldName
+	}
+	return s.config.CurrentWorld
 }

@@ -52,17 +52,12 @@ func readWorldBundle(dir, name string) (*worldBundle, error) {
 
 	bundle := &worldBundle{Version: worldBundleVersion, Wants: wants}
 
-	if data, err := os.ReadFile(worldThingsPath(dir, name)); err == nil {
-		var file thingFile
-		if err := yaml.Unmarshal(data, &file); err == nil {
-			bundle.Things = file.Things
-		}
+	// Its things, kept in its database (core/thing_db.go).
+	if things, err := readThingTable(worldThingsPath(dir, name)); err == nil {
+		bundle.Things = things
 	}
-	if data, err := os.ReadFile(worldThingLabelsPath(dir, name)); err == nil {
-		labels := make(map[string]map[string]string)
-		if err := yaml.Unmarshal(data, &labels); err == nil && len(labels) > 0 {
-			bundle.ThingLabels = labels
-		}
+	if labels, err := thingLabelRows(worldThingLabelsPath(dir, name)).Read(); err == nil && len(labels) > 0 {
+		bundle.ThingLabels = labels
 	}
 	bundle.GUIState = readWorldGUIState(dir, name)
 	return bundle, nil
@@ -120,14 +115,14 @@ func writeWorldBundle(dir, name string, b *worldBundle, bundled bool) error {
 		return nil
 	}
 
-	if err := safefile.WriteYAML(worldThingsPath(dir, name), thingFile{Version: thingSchemaVersion, Things: b.Things}); err != nil {
+	if err := writeThingTable(worldThingsPath(dir, name), b.Things); err != nil {
 		return err
 	}
 	labels := b.ThingLabels
 	if labels == nil {
 		labels = map[string]map[string]string{}
 	}
-	if err := safefile.WriteYAML(worldThingLabelsPath(dir, name), labels); err != nil {
+	if err := (thingLabelRows(worldThingLabelsPath(dir, name))).Write(labels); err != nil {
 		return err
 	}
 

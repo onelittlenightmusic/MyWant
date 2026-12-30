@@ -23,6 +23,10 @@ import (
 type FileStore struct {
 	mu   sync.Mutex
 	path string
+	// rows, when set, keeps them in place of the file at path (a database's
+	// table: one row an id). Asked for each path (SetPath); nil: the file.
+	rowsFor func(path string) Rows
+	rows    Rows
 
 	cached fileData // as last read or written; never handed out
 	stamp  fileStamp
@@ -48,17 +52,53 @@ type fileData map[string]map[string]string
 // NewFileStore returns a store backed by path. The file need not exist yet.
 func NewFileStore(path string) *FileStore { return &FileStore{path: path} }
 
+// Rows keeps the labels somewhere other than one file: each id's, whole.
+// Read is all of them; Write makes them these (writing only what changed).
+type Rows interface {
+	Read() (map[string]map[string]string, error)
+	Write(map[string]map[string]string) error
+}
+
+// KeepRowsBy: for a path rowsFor names Rows for, the labels are kept there
+// (read once a path: this store is their only writer); nil, in the file.
+func (s *FileStore) KeepRowsBy(rowsFor func(path string) Rows) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rowsFor = rowsFor
+	s.rows, s.cached, s.stamp = nil, nil, fileStamp{}
+	if rowsFor != nil {
+		s.rows = rowsFor(s.path)
+	}
+}
+
 // SetPath moves the store to another file (tests point it at a temp dir).
 func (s *FileStore) SetPath(p string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.path = p
 	s.cached, s.stamp = nil, fileStamp{}
+	s.rows = nil
+	if s.rowsFor != nil {
+		s.rows = s.rowsFor(p)
+	}
 }
 
 // load is the file's labels — the cached ones, read again only when the file
 // changed. Callers must not change what it returns (update copies it first).
 func (s *FileStore) load() (fileData, error) {
+	if s.rows != nil {
+		if s.cached == nil {
+			data, err := s.rows.Read()
+			if err != nil {
+				return make(fileData), err
+			}
+			if data == nil {
+				data = make(fileData)
+			}
+			s.cached = data
+		}
+		return s.cached, nil
+	}
 	now := stampOf(s.path)
 	if s.cached != nil && now.ok && s.stamp.ok && now.size == s.stamp.size && now.mod.Equal(s.stamp.mod) {
 		return s.cached, nil
@@ -83,6 +123,14 @@ func (s *FileStore) load() (fileData, error) {
 }
 
 func (s *FileStore) save(data fileData) error {
+	if s.rows != nil {
+		s.cached = nil
+		if err := s.rows.Write(data); err != nil {
+			return err
+		}
+		s.cached = data
+		return nil
+	}
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
 		return err
 	}

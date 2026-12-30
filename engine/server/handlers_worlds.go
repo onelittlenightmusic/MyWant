@@ -286,6 +286,11 @@ func (s *Server) importWorld(w http.ResponseWriter, r *http.Request) {
 		s.JSONError(w, r, http.StatusInternalServerError, "Failed to write world", err.Error())
 		return
 	}
+	// The open world's things, written under the stores: read again.
+	if bundled && name == s.currentWorldName() {
+		s.useWorldThings(name)
+		boardAllChanged()
+	}
 
 	s.JSONResponse(w, http.StatusOK, map[string]any{
 		"name":        name,

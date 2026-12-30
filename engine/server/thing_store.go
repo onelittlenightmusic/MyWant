@@ -2,6 +2,7 @@ package server
 
 import (
 	_ "embed"
+	"encoding/json"
 	"fmt"
 	"mywant/engine/safefile"
 	"sync/atomic"
@@ -196,6 +197,8 @@ type ThingStore struct {
 
 	cached []ThingEntry
 	stamp  fileStamp
+	// rowsRead: cached holds the rows of a world's path (core/thing_db.go).
+	rowsRead bool
 }
 
 // thingData is the catalog VIEW of the store: catalog key → values, most
@@ -248,11 +251,15 @@ func (m *ThingStore) SetPath(p string) {
 	defer m.mu.Unlock()
 	m.path = p
 	m.stamp = fileStamp{}
+	m.rowsRead = false
 }
 
 // loadEntries reads the store as it is stored: a list of identified things.
 // A copy each time: callers edit what they get and save it back.
 func (m *ThingStore) loadEntries() ([]ThingEntry, error) {
+	if mywant.IsWorldThingPath(m.path) {
+		return m.loadRows()
+	}
 	if m.stamp.matches(m.path) {
 		return append([]ThingEntry(nil), m.cached...), nil
 	}
@@ -277,6 +284,11 @@ func (m *ThingStore) readEntries() ([]ThingEntry, error) {
 	if err != nil {
 		return nil, err
 	}
+	return thingEntriesOf(bytes)
+}
+
+// thingEntriesOf reads a things file, either version.
+func thingEntriesOf(bytes []byte) ([]ThingEntry, error) {
 	var file thingFile
 	if err := yaml.Unmarshal(bytes, &file); err == nil && file.Version >= thingSchemaVersion {
 		return file.Things, nil
@@ -302,11 +314,89 @@ func (m *ThingStore) load() (thingData, error) {
 }
 
 func (m *ThingStore) saveEntries(entries []ThingEntry) error {
+	if mywant.IsWorldThingPath(m.path) {
+		return m.saveRows(entries)
+	}
 	m.stamp = fileStamp{}
 	if err := safefile.WriteYAML(m.path, thingFile{Version: thingSchemaVersion, Things: entries}); err != nil {
 		return err
 	}
 	m.cached, m.stamp = append([]ThingEntry(nil), entries...), stampOf(m.path)
+	return nil
+}
+
+// A world's things are rows of its database (core/thing_db.go), one a
+// thing, in the order of the list; only the rows that changed are written.
+// Read once a path: this server is their only writer.
+
+// thingRowsOf reads a things file (taken in) as rows.
+func thingRowsOf(data []byte) ([]mywant.KeptRow, error) {
+	entries, err := thingEntriesOf(data)
+	if err != nil {
+		return nil, err
+	}
+	return thingRows(entries)
+}
+
+func thingRows(entries []ThingEntry) ([]mywant.KeptRow, error) {
+	rows := make([]mywant.KeptRow, 0, len(entries))
+	for _, e := range entries {
+		b, err := json.Marshal(e)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, mywant.KeptRow{ID: e.ID, Data: b})
+	}
+	return rows, nil
+}
+
+// readThingTable is the things of a world's path, in order.
+func readThingTable(path string) ([]ThingEntry, error) {
+	t, err := mywant.WorldThingTable(path, thingRowsOf)
+	if err != nil {
+		return nil, err
+	}
+	var entries []ThingEntry
+	err = t.Each(func(_ string, data []byte) error {
+		var e ThingEntry
+		if json.Unmarshal(data, &e) == nil && e.ID != "" {
+			entries = append(entries, e)
+		}
+		return nil
+	})
+	return entries, err
+}
+
+// writeThingTable makes a world's things these.
+func writeThingTable(path string, entries []ThingEntry) error {
+	t, err := mywant.WorldThingTable(path, thingRowsOf)
+	if err != nil {
+		return err
+	}
+	rows, err := thingRows(entries)
+	if err != nil {
+		return err
+	}
+	return t.Sync(rows)
+}
+
+func (m *ThingStore) loadRows() ([]ThingEntry, error) {
+	if !m.rowsRead {
+		entries, err := readThingTable(m.path)
+		if err != nil {
+			return nil, err
+		}
+		m.cached, m.rowsRead = entries, true
+	}
+	return append([]ThingEntry(nil), m.cached...), nil
+}
+
+func (m *ThingStore) saveRows(entries []ThingEntry) error {
+	if err := writeThingTable(m.path, entries); err != nil {
+		m.rowsRead = false
+		return err
+	}
+	m.cached, m.rowsRead = append([]ThingEntry(nil), entries...), true
 	return nil
 }
 
