@@ -764,14 +764,15 @@ func (s *Server) createAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	base := mywant.BaseAgent{Name: data.Name, Capabilities: data.Capabilities, Type: mywant.AgentType(data.Type), Labels: data.Labels}
-	var agent mywant.Agent
-	if data.Type == "do" {
-		agent = &mywant.DoAgent{BaseAgent: base}
-	} else {
-		agent = &mywant.MonitorAgent{BaseAgent: base}
+	// Kept now, and registered at every start: one that runs code is not
+	// replaced by one of only a name and capabilities.
+	if was, ok := s.agentRegistry.GetAgent(data.Name); ok && agentHasCode(was) {
+		s.JSONError(w, r, http.StatusConflict, "agent runs code", fmt.Sprintf("agent %s runs code (yaml/agents, a want type or Go): change it there", data.Name))
+		return
 	}
+	agent := newDataAgent(data.Name, data.Type, data.Capabilities, data.Labels)
 	s.agentRegistry.RegisterAgent(agent)
+	keepAgent(agent)
 	s.JSONResponse(w, http.StatusCreated, map[string]any{"name": agent.GetName(), "type": agent.GetType(), "capabilities": agent.GetCapabilities(), "labels": agent.GetLabels()})
 }
 
@@ -800,6 +801,7 @@ func (s *Server) getAgent(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteAgent(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	if s.agentRegistry.UnregisterAgent(vars["name"]) {
+		keptDelete("agents", vars["name"])
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -814,6 +816,7 @@ func (s *Server) createCapability(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.agentRegistry.RegisterCapability(cap)
+	keepCapability(cap)
 	s.JSONResponse(w, http.StatusCreated, cap)
 }
 
@@ -836,6 +839,7 @@ func (s *Server) getCapability(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) deleteCapability(w http.ResponseWriter, r *http.Request) {
 	if s.agentRegistry.UnregisterCapability(mux.Vars(r)["name"]) {
+		keptDelete("capabilities", mux.Vars(r)["name"])
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

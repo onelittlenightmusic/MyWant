@@ -48,6 +48,8 @@ var BackupFiles = []string{
 	// carries state.yaml, murmurs.json and notifications.yaml, put back as
 	// files and taken into the tables at the next start.
 	"state.db",
+	// The kinds that change seldom, the person's own (resource_db.go).
+	"resources.db",
 	"characters.yaml", "character-spots.json",
 	"thing-events.yaml",
 	"kata-records.yaml",
@@ -490,7 +492,7 @@ func ApplyPendingRestore(home string) (int, error) {
 		if _, err := os.Stat(dst); err == nil {
 			_ = os.Rename(dst, dst+".before-restore")
 		}
-		if rel == "state.db" {
+		if rel == "state.db" || rel == ResourcesDBFile {
 			// The log of the database it replaces must not be applied to it.
 			for _, side := range []string{"-wal", "-shm"} {
 				if _, err := os.Stat(dst + side); err == nil {

@@ -62,12 +62,16 @@ func openMemoryDB(path string) (*memoryDB, error) {
 	}
 	db.SetMaxOpenConns(1) // one writer; the rows are small and few
 	m := &memoryDB{path: path, db: db, tables: map[string]*KeptTable{}}
-	if _, err := m.table("wants"); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := m.importStateFile(); err != nil {
-		ErrorLog("[MEMORY-DB] taking in the state file beside %s: %v", path, err)
+	// The wants' database (state.db, or a test's own): its wants table, and
+	// a state.yaml beside it taken in. Another (resources.db) holds others.
+	if filepath.Base(path) != ResourcesDBFile {
+		if _, err := m.table("wants"); err != nil {
+			db.Close()
+			return nil, err
+		}
+		if err := m.importStateFile(); err != nil {
+			ErrorLog("[MEMORY-DB] taking in the state file beside %s: %v", path, err)
+		}
 	}
 	memoryDBs[path] = m
 	return m, nil
@@ -428,8 +432,11 @@ func (m *memoryDB) load() ([]*Want, error) {
 // BackupStateDB is the database at home/state.db as a backup carries it:
 // a consistent copy (VACUUM INTO, while the server writes on), every row's
 // values under a secret key emptied (BackupSecretKey, as in any file kept).
-func BackupStateDB(home string) ([]byte, error) {
-	path := filepath.Join(home, "state.db")
+func BackupStateDB(home string) ([]byte, error) { return backupDB(home, "state.db") }
+
+// backupDB is the database home/file as a backup carries it (BackupStateDB).
+func backupDB(home, file string) ([]byte, error) {
+	path := filepath.Join(home, file)
 	if _, err := os.Stat(path); err != nil {
 		return nil, err
 	}
@@ -442,7 +449,7 @@ func BackupStateDB(home string) ([]byte, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	copyPath := filepath.Join(dir, "state.db")
+	copyPath := filepath.Join(dir, file)
 	if _, err := m.db.Exec(`VACUUM INTO ?`, copyPath); err != nil {
 		return nil, fmt.Errorf("copying the database: %w", err)
 	}

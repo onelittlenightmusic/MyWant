@@ -146,6 +146,9 @@ func New(config Config) *Server {
 	if err := agentRegistry.LoadUserCustomAgents(mywant.UserCustomTypesDir()); err != nil {
 		log.Printf("[SERVER] Warning: Failed to load user custom agents: %v\n", err)
 	}
+	// The person's own, made through the API: over what came with the
+	// server or a custom (kept_agents.go).
+	loadKeptAgents(agentRegistry)
 
 	recipeRegistry := mywant.NewCustomTargetTypeRegistry()
 
