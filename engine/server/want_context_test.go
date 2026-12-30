@@ -91,24 +91,27 @@ func TestWantContextCountsABond(t *testing.T) {
 	if err := c.flush(); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "want-1.json"))
+	rows, err := c.table("want_bonds")
 	if err != nil {
 		t.Fatal(err)
 	}
+	var data []byte
+	_ = rows.EachWithPrefix("want-1", func(_ string, d []byte) error { data = d; return nil })
 	var wc wantContext
 	if err := json.Unmarshal(data, &wc); err != nil || wc.Characters["chr-a"].Visits != 10 {
-		t.Fatalf("file: %s", data)
+		t.Fatalf("row: %s", data)
 	}
 	c2 := &wantContextStore{dir: dir, now: c.now}
 	if b, _ := c2.bond("want-1", "chr-a"); b == nil || b["visits"] != 10 {
 		t.Fatalf("read back: %v", b)
 	}
-	before, _ := os.Stat(filepath.Join(dir, "want-1.json"))
+	db := filepath.Join(dir, "state.db")
+	before, _ := os.Stat(db + "-wal")
 	if err := c.flush(); err != nil { // nothing changed: nothing written
 		t.Fatal(err)
 	}
-	after, _ := os.Stat(filepath.Join(dir, "want-1.json"))
-	if !before.ModTime().Equal(after.ModTime()) {
+	after, _ := os.Stat(db + "-wal")
+	if before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
 		t.Fatal("an unchanged context was written again")
 	}
 }

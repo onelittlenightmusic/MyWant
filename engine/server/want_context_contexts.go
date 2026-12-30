@@ -12,10 +12,12 @@ package server
 // (characters mind) and the history goes on; change the context (use) and
 // the mind goes on from another.
 //
-//	want-contexts/character-<id>/<context>.jsonl   one line a turn
-//	want-contexts/character-<id>/current           the context in use (default: default)
-//
-// In the want-contexts folder, so it goes into the backup with the rest.
+// Kept in state.db (they grow with use): table context_turns, a row a turn
+// (id <character>/<context>/<number>, and <character>/<context>/ for the
+// context itself, made with none); table context_current, the context each
+// character uses (default: default). The files from before
+// (want-contexts/character-<id>/<context>.jsonl, current, and the older
+// character-<id>.answers.jsonl) are taken in at first use, renamed .imported.
 //
 // What a turn is given back is a rule too (pastEntries): what in the context
 // shares the most words with what is said now (contextPieces), not this
@@ -34,7 +36,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"mywant/engine/safefile"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -92,123 +94,250 @@ type contextEntry struct {
 
 var characterContexts struct {
 	sync.Mutex
-	cache map[string]contextCache // file → what was read, at what size
+	cache map[string][]contextEntry // "<character>/<context>/" → its turns, as kept
+	taken map[string]bool           // the store whose files were taken in (by dbDir)
 	// fresh: characters whose context was just put in use — the next turn
 	// is given its latest.
 	fresh map[string]bool
 }
 
-type contextCache struct {
-	size int64
-	all  []contextEntry
+// contextKey is the prefix of a context's rows.
+func contextKey(character, name string) string { return character + "/" + name + "/" }
+
+// contextTables are the turns and the context in use, the files from before
+// taken in first (characterContexts held).
+func contextTables() (turns, current *mywant.KeptTable, err error) {
+	if turns, err = wantContexts.table("context_turns"); err != nil {
+		return nil, nil, err
+	}
+	if current, err = wantContexts.table("context_current"); err != nil {
+		return nil, nil, err
+	}
+	if characterContexts.taken == nil {
+		characterContexts.taken = map[string]bool{}
+	}
+	if dir := wantContexts.dbDir(); !characterContexts.taken[dir] {
+		characterContexts.taken[dir] = true
+		takeInContextFiles(turns, current)
+	}
+	return turns, current, nil
 }
 
-func contextsDir(character string) string {
-	return filepath.Join(wantContexts.root(), "character-"+character)
+// takeInContextFiles keeps the contexts kept as files before as rows.
+func takeInContextFiles(turns, current *mywant.KeptTable) {
+	root := wantContexts.root()
+	// The answers kept before contexts were: the default context.
+	olds, _ := filepath.Glob(filepath.Join(root, "character-*.answers.jsonl"))
+	for _, old := range olds {
+		ch := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(old), "character-"), ".answers.jsonl")
+		if takeInContextFile(turns, ch, contextDefault, old) {
+			_ = os.Rename(old, old+".imported")
+		}
+	}
+	dirs, _ := filepath.Glob(filepath.Join(root, "character-*"))
+	n := 0
+	for _, dir := range dirs {
+		if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+			continue
+		}
+		ch := strings.TrimPrefix(filepath.Base(dir), "character-")
+		files, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+		for _, f := range files {
+			name := strings.TrimSuffix(filepath.Base(f), ".jsonl")
+			if contextNameOK.MatchString(name) && takeInContextFile(turns, ch, name, f) {
+				_ = os.Rename(f, f+".imported")
+				n++
+			}
+		}
+		cur := filepath.Join(dir, "current")
+		if data, err := os.ReadFile(cur); err == nil {
+			if name := strings.TrimSpace(string(data)); contextNameOK.MatchString(name) {
+				if current.Put(ch, []byte(strconv.Quote(name))) == nil {
+					_ = os.Rename(cur, cur+".imported")
+				}
+			}
+		}
+	}
+	if n > 0 {
+		log.Printf("[contexts] took %d contexts into state.db (kept as .imported)", n)
+	}
 }
 
-func contextFile(character, name string) string {
-	if name == contextDefault {
-		moveOldAnswers(character)
+// takeInContextFile adds the turns of a context file after those kept.
+func takeInContextFile(turns *mywant.KeptTable, character, name, path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
 	}
-	return filepath.Join(contextsDir(character), name+".jsonl")
+	defer f.Close()
+	var es []contextEntry
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for sc.Scan() {
+		var e contextEntry
+		if json.Unmarshal(sc.Bytes(), &e) == nil {
+			es = append(es, e)
+		}
+	}
+	_, err = putEntries(turns, character, name, es)
+	return err == nil
 }
 
-// moveOldAnswers: a character's answers kept before it had contexts
-// (want-contexts/character-<id>.answers.jsonl) become its default context.
-func moveOldAnswers(character string) {
-	old := filepath.Join(wantContexts.root(), "character-"+character+".answers.jsonl")
-	if _, err := os.Stat(old); err != nil {
-		return
+// putEntries adds entries after a context's (made if it is not there); the
+// entries as kept.
+func putEntries(turns *mywant.KeptTable, character, name string, es []contextEntry) ([]contextEntry, error) {
+	key := contextKey(character, name)
+	n := len(turns.IDsWithPrefix(key))
+	rows := []mywant.KeptRow{{ID: key, Data: []byte("{}")}} // the context itself
+	if n == 0 {
+		n = 1
 	}
-	dst := filepath.Join(contextsDir(character), contextDefault+".jsonl")
-	if _, err := os.Stat(dst); err == nil {
-		return
+	kept := make([]contextEntry, 0, len(es))
+	for _, e := range es {
+		if e.At == "" {
+			e.At = time.Now().Format(time.RFC3339)
+		}
+		data, err := json.Marshal(e)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, mywant.KeptRow{ID: fmt.Sprintf("%s%09d", key, n), Data: data})
+		kept = append(kept, e)
+		n++
 	}
-	if os.MkdirAll(contextsDir(character), 0o755) == nil {
-		_ = os.Rename(old, dst)
-	}
+	return kept, turns.PutMany(rows)
+}
+
+// hasContext: character has a context of that name.
+func hasContext(character, name string) bool {
+	characterContexts.Lock()
+	defer characterContexts.Unlock()
+	turns, _, err := contextTables()
+	return err == nil && len(turns.IDsWithPrefix(contextKey(character, name))) > 0
 }
 
 // currentContext is the context character uses.
 func currentContext(character string) string {
-	data, err := os.ReadFile(filepath.Join(contextsDir(character), "current"))
-	if name := strings.TrimSpace(string(data)); err == nil && contextNameOK.MatchString(name) {
-		return name
+	characterContexts.Lock()
+	defer characterContexts.Unlock()
+	_, current, err := contextTables()
+	if err != nil {
+		return contextDefault
 	}
-	return contextDefault
+	name := contextDefault
+	_ = current.EachWithPrefix(character, func(id string, data []byte) error {
+		var n string
+		if id == character && json.Unmarshal(data, &n) == nil && contextNameOK.MatchString(n) {
+			name = n
+		}
+		return nil
+	})
+	return name
+}
+
+// useContext puts name in use for character.
+func useContext(character, name string) error {
+	characterContexts.Lock()
+	defer characterContexts.Unlock()
+	_, current, err := contextTables()
+	if err != nil {
+		return err
+	}
+	return current.Put(character, []byte(strconv.Quote(name)))
 }
 
 // appendEntries adds entries to character's context name.
 func appendEntries(character, name string, entries []contextEntry) error {
 	characterContexts.Lock()
 	defer characterContexts.Unlock()
-	if err := os.MkdirAll(contextsDir(character), 0o755); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(contextFile(character, name), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	turns, _, err := contextTables()
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	for _, e := range entries {
-		if e.At == "" {
-			e.At = time.Now().Format(time.RFC3339)
-		}
-		data, err := json.Marshal(e)
-		if err != nil {
-			return err
-		}
-		if _, err := f.Write(append(data, '\n')); err != nil {
-			return err
-		}
+	key := contextKey(character, name)
+	kept, err := putEntries(turns, character, name, entries)
+	if err != nil {
+		delete(characterContexts.cache, key)
+		return err
+	}
+	// This server is their only writer: what it read, and what it added.
+	if all, ok := characterContexts.cache[key]; ok {
+		characterContexts.cache[key] = append(all[:len(all):len(all)], kept...)
 	}
 	return nil
 }
 
 // contextEntries is every entry of character's context name, oldest first
-// (read again only when the file has grown).
+// (read again only when it changed here).
 func contextEntries(character, name string) []contextEntry {
 	characterContexts.Lock()
 	defer characterContexts.Unlock()
-	path := contextFile(character, name)
-	info, err := os.Stat(path)
+	key := contextKey(character, name)
+	if all, ok := characterContexts.cache[key]; ok {
+		return all
+	}
+	turns, _, err := contextTables()
 	if err != nil {
 		return nil
 	}
-	if c, ok := characterContexts.cache[path]; ok && c.size == info.Size() {
-		return c.all
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
 	var all []contextEntry
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for sc.Scan() {
+	_ = turns.EachWithPrefix(key, func(id string, data []byte) error {
 		var e contextEntry
-		if json.Unmarshal(sc.Bytes(), &e) == nil {
+		if id != key && json.Unmarshal(data, &e) == nil {
 			all = append(all, e)
 		}
-	}
+		return nil
+	})
 	if characterContexts.cache == nil {
-		characterContexts.cache = map[string]contextCache{}
+		characterContexts.cache = map[string][]contextEntry{}
 	}
-	characterContexts.cache[path] = contextCache{size: info.Size(), all: all}
+	characterContexts.cache[key] = all
 	return all
 }
 
 // contextNames: character's contexts, by name.
 func contextNames(character string) []string {
-	files, _ := filepath.Glob(filepath.Join(contextsDir(character), "*.jsonl"))
+	characterContexts.Lock()
+	defer characterContexts.Unlock()
+	turns, _, err := contextTables()
+	if err != nil {
+		return nil
+	}
+	seen := map[string]bool{}
 	var out []string
-	for _, f := range files {
-		out = append(out, strings.TrimSuffix(filepath.Base(f), ".jsonl"))
+	for _, id := range turns.IDsWithPrefix(character + "/") {
+		name, _, _ := strings.Cut(strings.TrimPrefix(id, character+"/"), "/")
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
 	}
 	sort.Strings(out)
 	return out
+}
+
+// deleteContext lets character's context name go (and its use, if in use).
+func deleteContext(character, name string) error {
+	characterContexts.Lock()
+	defer characterContexts.Unlock()
+	turns, current, err := contextTables()
+	if err != nil {
+		return err
+	}
+	key := contextKey(character, name)
+	delete(characterContexts.cache, key)
+	if err := turns.Delete(turns.IDsWithPrefix(key)...); err != nil {
+		return err
+	}
+	var inUse bool
+	_ = current.EachWithPrefix(character, func(id string, data []byte) error {
+		inUse = inUse || (id == character && string(data) == strconv.Quote(name))
+		return nil
+	})
+	if inUse {
+		return current.Delete(character)
+	}
+	return nil
 }
 
 // keepTurn is types.MindAnswered: one more entry in the context in use.
@@ -413,7 +542,7 @@ func (s *Server) contextNamed(w http.ResponseWriter, r *http.Request, id string,
 		return "", false
 	}
 	if mustExist {
-		if _, err := os.Stat(contextFile(id, name)); err != nil && !(name == contextDefault) {
+		if !hasContext(id, name) && name != contextDefault {
 			s.JSONError(w, r, http.StatusNotFound, "No such context", name)
 			return "", false
 		}
@@ -462,7 +591,7 @@ func (s *Server) createCharacterContext(w http.ResponseWriter, r *http.Request) 
 		s.JSONError(w, r, http.StatusBadRequest, "Bad context name", "lower-case letters, digits, - and _")
 		return
 	}
-	if _, err := os.Stat(contextFile(id, body.Name)); err == nil {
+	if hasContext(id, body.Name) {
 		s.JSONError(w, r, http.StatusConflict, "Context exists", body.Name)
 		return
 	}
@@ -485,11 +614,7 @@ func (s *Server) useCharacterContext(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := os.MkdirAll(contextsDir(id), 0o755); err != nil {
-		s.JSONError(w, r, http.StatusInternalServerError, "Not used", err.Error())
-		return
-	}
-	if err := safefile.Write(filepath.Join(contextsDir(id), "current"), []byte(name+"\n"), 0o644); err != nil {
+	if err := useContext(id, name); err != nil {
 		s.JSONError(w, r, http.StatusInternalServerError, "Not used", err.Error())
 		return
 	}
@@ -573,16 +698,9 @@ func (s *Server) deleteCharacterContext(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	characterContexts.Lock()
-	err := os.Remove(contextFile(id, name))
-	delete(characterContexts.cache, contextFile(id, name))
-	characterContexts.Unlock()
-	if err != nil && !os.IsNotExist(err) {
+	if err := deleteContext(id, name); err != nil {
 		s.JSONError(w, r, http.StatusInternalServerError, "Not deleted", err.Error())
 		return
-	}
-	if currentContext(id) == name {
-		_ = os.Remove(filepath.Join(contextsDir(id), "current"))
 	}
 	s.JSONResponse(w, http.StatusOK, map[string]any{"deleted": name, "current": currentContext(id)})
 }

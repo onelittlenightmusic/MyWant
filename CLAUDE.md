@@ -56,7 +56,7 @@ make release                                        # Build CLI only
 
 # Wants
 ./bin/mywant wants get/delete/suspend/resume <ID>
-./bin/mywant wants context <ID> [-c <character>]   # the want's bond with each character (~/.mywant/want-contexts/; voice.py gets it as "bond" via /voice?character=; the greeting for an occasion — first, stage, Nth visit, back after days, usual time — is made ahead by Apple FM, engine/server/want_greeting.go; a visit is one stay, and what is kept beyond counts — moments, asked again/often, told while away, preferences, the usual next want — is kept by a rule named in wantBondRules, never a model's judgement; stood on 8 s, a want offers its visitor one of its type's capabilities whose suggest holds of its answer — spec.answer.visitor allows it, Apple FM words it, the robot's はい/いいえ answer it — and says no more that visit when not taken up — holding back for days after is off for now: engine/server/want_suggest.go)
+./bin/mywant wants context <ID> [-c <character>]   # the want's bond with each character (state.db table want_bonds; voice.py gets it as "bond" via /voice?character=; the greeting for an occasion — first, stage, Nth visit, back after days, usual time — is made ahead by Apple FM, engine/server/want_greeting.go; a visit is one stay, and what is kept beyond counts — moments, asked again/often, told while away, preferences, the usual next want — is kept by a rule named in wantBondRules, never a model's judgement; stood on 8 s, a want offers its visitor one of its type's capabilities whose suggest holds of its answer — spec.answer.visitor allows it, Apple FM words it, the robot's はい/いいえ answer it — and says no more that visit when not taken up — holding back for days after is off for now: engine/server/want_suggest.go)
 
 # Recipes
 ./bin/mywant recipes list
@@ -102,7 +102,7 @@ make release                                        # Build CLI only
 
 # A character's contexts (kubectl-style: one in use): every turn its mind answers is kept, by rule, all of them —
 # what it was told, its answer, which mind — and what fits is given back with what is said next; the latest to a
-# new mind or a context just put in use. The character's, not the model's (want-contexts/character-<id>/<name>.jsonl)
+# new mind or a context just put in use. The character's, not the model's (state.db table context_turns, a row a turn)
 ./bin/mywant contexts list|get [name] [-q words]|create <name> [--from-memory dir]|use <name>|import <name> --from-memory dir|delete <name> --character gem   # no --character: $MYWANT_CHARACTER
 ./bin/mywant characters offers Claude [--for Hero]   # what it may offer a person, from their bonds (rules: usual_next, asked_often now, reask, what it heard) and only what the wants let it (spec.answer, a capability's suggest). Every offer — the robot's news / chat pills, a character beside a person, a want stood on — goes through one interface (engine/server/offer_model.go): trigger + candidates in, "番号: 一言" lines or なし out, worded by the speaker's mind (the robot's too: mind_apple_fm unless the robot character names another; only a want asks Apple FM directly; not Laya), a yes done by the server; not put into a conversation with a mind
 
@@ -177,7 +177,7 @@ description: "Luxury hotel bookings with automated upgrades."
 
 Where each kind is kept: bundled ones in the binary, a custom's in its checkout (files), the person's own in SQLite (`engine/core/memory_db.go` KeptTable — a row each, written only when changed). A file from before found where a table now is, is taken in at first use and renamed `.imported`; backups carry each database as a copy (VACUUM INTO) and export still gives YAML.
 
-**`~/.mywant/`** - config.yaml • state.db (system wants — on every board —, notices) • resources.db (what changes seldom, a row each: agents, capabilities, characters, character_skills, the person's own recipes and API want types, plans, acts, thing_events) • worlds/<world>.db (a world: its wants, things, labels, reads — a switch opens another file; core/world_wants.go) • server.pid/log • agent-service.pid/port/log • flight-server.log
+**`~/.mywant/`** - config.yaml • state.db (system wants — on every board —, notices, the wants' bonds and the characters' contexts) • resources.db (what changes seldom, a row each: agents, capabilities, characters, character_skills, the person's own recipes and API want types, plans, acts, thing_events) • worlds/<world>.db (a world: its wants, things, labels, reads — a switch opens another file; core/world_wants.go) • server.pid/log • agent-service.pid/port/log • flight-server.log
 
 **Customs (`mywant custom`):** `customs.yaml` (registry) • `customs/<name>/` (store) → linked into `custom-types/` • `design-plugin/` • `recipes/` • `icons/`
 Logic lives in `engine/core/custom_store.go` (shared by CLI and server); API in `engine/server/handlers_customs.go` (`/api/v1/customs`). Remote contexts install onto the server's machine.

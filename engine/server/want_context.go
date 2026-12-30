@@ -53,7 +53,6 @@ import (
 	"fmt"
 	"log"
 	"maps"
-	"mywant/engine/safefile"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -243,6 +242,23 @@ func (c *wantContextStore) root() string {
 	return filepath.Join(mywant.MyWantHomeDir(), "want-contexts")
 }
 
+// The wants' contexts are kept in state.db (they change with use), a row a
+// want: table want_bonds, its JSON. The files from before (want-contexts/
+// <want>.json) are taken in when first read, renamed .imported. A test's
+// store (dir set) keeps its own state.db there.
+
+// dbDir is where the state.db they are kept in is.
+func (c *wantContextStore) dbDir() string {
+	if c.dir != "" {
+		return c.dir
+	}
+	return mywant.MyWantHomeDir()
+}
+
+func (c *wantContextStore) table(name string) (*mywant.KeptTable, error) {
+	return mywant.StateTableIn(c.dbDir(), name)
+}
+
 // loadLocked reads every want's context once (c.mu held).
 func (c *wantContextStore) loadLocked() {
 	if c.loaded {
@@ -251,7 +267,30 @@ func (c *wantContextStore) loadLocked() {
 	c.loaded = true
 	c.byWant = map[string]*wantContext{}
 	c.dirty = map[string]bool{}
+	t, err := c.table("want_bonds")
+	if err != nil {
+		log.Printf("[WARN] want-contexts: %v", err)
+		return
+	}
+	c.takeInFiles(t)
+	_ = t.Each(func(_ string, data []byte) error {
+		var wc wantContext
+		if json.Unmarshal(data, &wc) != nil || wc.Want == "" {
+			return nil
+		}
+		if wc.Characters == nil {
+			wc.Characters = map[string]*wantBond{}
+		}
+		c.byWant[wc.Want] = &wc
+		return nil
+	})
+}
+
+// takeInFiles keeps each want's context file from before as its row.
+func (c *wantContextStore) takeInFiles(t *mywant.KeptTable) {
 	files, _ := filepath.Glob(filepath.Join(c.root(), "*.json"))
+	var rows []mywant.KeptRow
+	var taken []string
 	for _, f := range files {
 		data, err := os.ReadFile(f)
 		if err != nil {
@@ -261,11 +300,24 @@ func (c *wantContextStore) loadLocked() {
 		if json.Unmarshal(data, &wc) != nil || wc.Want == "" {
 			continue
 		}
-		if wc.Characters == nil {
-			wc.Characters = map[string]*wantBond{}
+		b, err := json.Marshal(&wc)
+		if err != nil {
+			continue
 		}
-		c.byWant[wc.Want] = &wc
+		rows = append(rows, mywant.KeptRow{ID: wc.Want, Data: b})
+		taken = append(taken, f)
 	}
+	if len(rows) == 0 {
+		return
+	}
+	if err := t.PutMany(rows); err != nil {
+		log.Printf("[WARN] want-contexts: taking in: %v", err)
+		return
+	}
+	for _, f := range taken {
+		_ = os.Rename(f, f+".imported")
+	}
+	log.Printf("[want-contexts] took %d wants' contexts into state.db (kept as .imported)", len(rows))
 }
 
 func (c *wantContextStore) bondLocked(want *ws.StoryPlace, character string) (*wantContext, *wantBond) {
@@ -610,32 +662,38 @@ func (c *wantContextStore) flush() error {
 		c.mu.Unlock()
 		return nil
 	}
-	out := map[string][]byte{}
+	var rows []mywant.KeptRow
 	for id := range c.dirty {
-		if data, err := json.MarshalIndent(c.byWant[id], "", "  "); err == nil {
-			out[id] = data
+		if c.byWant[id] == nil {
+			continue
+		}
+		if data, err := json.Marshal(c.byWant[id]); err == nil {
+			rows = append(rows, mywant.KeptRow{ID: id, Data: data})
 		}
 	}
 	c.dirty = map[string]bool{}
 	c.mu.Unlock()
-	if err := os.MkdirAll(c.root(), 0755); err != nil {
+	t, err := c.table("want_bonds")
+	if err != nil {
 		return err
 	}
-	var firstErr error
-	for id, data := range out {
-		path := filepath.Join(c.root(), id+".json")
-		if err := safefile.Write(path, data, 0644); err != nil && firstErr == nil {
-			firstErr = err
-		}
-	}
-	return firstErr
+	// Each row written only when its bytes changed.
+	return t.PutMany(rows)
 }
 
 // fromStories counts what the stories hold into a store that has never had
 // them counted — once, at start, before the story records anything new.
 func (c *wantContextStore) fromStories(storiesRoot string) error {
-	if _, err := os.Stat(filepath.Join(c.root(), wantContextFromStories)); err == nil {
+	// Counted once: marked in the table want_context_marks (a file before).
+	marks, err := c.table("want_context_marks")
+	if err != nil {
+		return err
+	}
+	if len(marks.IDsWithPrefix(wantContextFromStories)) > 0 {
 		return nil
+	}
+	if _, err := os.Stat(filepath.Join(c.root(), wantContextFromStories)); err == nil {
+		return marks.Put(wantContextFromStories, []byte(`"`+c.now().Format(time.RFC3339)+`"`))
 	}
 	var events []ws.StoryEvent
 	dirs, _ := os.ReadDir(storiesRoot)
@@ -701,11 +759,8 @@ func (c *wantContextStore) fromStories(storiesRoot string) error {
 	if err := c.flush(); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(c.root(), 0755); err != nil {
-		return err
-	}
 	log.Printf("[want-contexts] counted %d story events into the wants' contexts", len(events))
-	return safefile.Write(filepath.Join(c.root(), wantContextFromStories), []byte(c.now().Format(time.RFC3339)+"\n"), 0644)
+	return marks.Put(wantContextFromStories, []byte(`"`+c.now().Format(time.RFC3339)+`"`))
 }
 
 // ── the bond, as it is told ────────────────────────────────────────────────
