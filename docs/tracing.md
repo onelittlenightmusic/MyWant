@@ -19,6 +19,7 @@ OpenTelemetry の受け手（Jaeger、Grafana Tempo、Honeycomb など）は、�
 | `murmur.heard` | 区間 | want がつぶやきを聞いた（つぶやきのトレースの中） |
 | `near.come` / `near.go` | 区間（それだけのトレース、want のトレースにつなぐ） | キャラクターが want やほかのキャラクターの 5 マス（言葉の届く距離）に近づいた・遠ざかった（`server/neighborhood.go`）。受け手が何かをしたときだけ残し、何をしたかを `near.acted`（`near.listener`: offer-end / overhear / passing）として中に書く |
 | `offer.made` | 区間（それだけのトレース、選んだ want のトレースにつなぐ） | ロボット・キャラクター・want が勧めを出した（`server/offer_model.go`）。`offer.trigger`、候補と選んだものの鍵（`offer.candidates` / `offer.picked`：`heard:`・`reask:`・`cap:`・`restart:` など、どの規則から出たか）、言葉（`text.offer.words`）。何も選ばなかったときは残さない |
+| `ride.asked` / `ride.ride` / `ride.decline` / `ride.took` / `ride.used` / `ride.<結末>` | 出来事（勧めに「はい」と答えたトレースの中） | キャラクターが人を乗せて連れて行く流れ（`server/ride_flow.go`）：乗るかを聞いた（`ride.vehicle`）、答え、want に着いた（`ride.arrived`）、代わりに capability を使った、終わり方（断られた・答えがない・終わった） |
 | `ask.asked` | 区間 | want が人に聞いた（聞いたつぶやきのトレースの中。なければ自分のトレース） |
 | `errand.asked` → `errand` → `errand.wait` / `errand.judge` / `model.generate` | 区間 | キャラクターのおつかい。頼まれてから、待って、判定して、報告し、通知が読まれるまでが 1 つのトレースになる |
 | `mind.turn` | 区間 | キャラクターの心が 1 回答えた |

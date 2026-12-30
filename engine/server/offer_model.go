@@ -213,6 +213,10 @@ func (s *Server) decideOffer(req offerRequest) []offerPick {
 	if req.Trigger != triggerChatOpen && s.asleep() {
 		return nil
 	}
+	// Being taken somewhere by a character (ride_flow.go): kept for afterwards.
+	if req.Trigger != triggerChatOpen && holdOffer(req.Person, "robot", req.Speaker, firstNonEmptyStr(req.Cands[0].Ask, req.Cands[0].Text), req.Cands[0].WantID) {
+		return nil
+	}
 	if len(req.Cands) > offerCandidatesMax {
 		req.Cands = req.Cands[:offerCandidatesMax]
 	}

@@ -290,7 +290,11 @@ func (s *Server) themesStep(now time.Time) {
 			if p.ID == c.ID || !themeListener(p.ID) {
 				continue
 			}
-			if w, ok := s.watchWordFor(*c.Watch, p.ID, now); ok && s.themeTell(c, p.ID, w, now) {
+			w, ok := s.watchWordFor(*c.Watch, p.ID, now)
+			if ok && holdOffer(p.ID, "visit", c.ID, w.Text, w.WantID) {
+				continue // being taken somewhere: told afterwards (ride_flow.go)
+			}
+			if ok && s.themeTell(c, p.ID, w, now) {
 				break
 			}
 		}
@@ -477,6 +481,11 @@ func (s *Server) themeLeave(id, how string) bool {
 		noticesRead("", []string{v.Notice})
 	}
 	broadcastSSE(themeVisitEvent, map[string]string{"person": v.Person, "id": v.ID})
+	// What its trigger does on this answer (ride_flow.go): it goes back
+	// once that is done.
+	if s.startRide(v, how) {
+		return true
+	}
 	go func() {
 		defer func() {
 			lockThemes()

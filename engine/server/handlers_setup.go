@@ -471,6 +471,7 @@ func (s *Server) setupRoutes() {
 	characters.HandleFunc("/{id}/display", s.setCharacterDisplay).Methods("PUT", "OPTIONS")
 	characters.HandleFunc("/{id}/avatar-image", s.setCharacterAvatarImage).Methods("PUT", "OPTIONS")
 	characters.HandleFunc("/{id}/about", s.setCharacterAbout).Methods("PUT", "OPTIONS")
+	characters.HandleFunc("/{id}/ride", s.setCharacterRide).Methods("PUT", "OPTIONS")
 	characters.HandleFunc("/{id}/labels", s.setCharacterLabel).Methods("POST", "OPTIONS")
 	characters.HandleFunc("/{id}/labels/{key}", s.removeCharacterLabel).Methods("DELETE", "OPTIONS")
 	// What the character chose from a keyboard's suggestions (mywant-input,
@@ -628,6 +629,10 @@ func (s *Server) setupRoutes() {
 	api.HandleFunc("/tells", s.listTells).Methods("GET", "OPTIONS")
 	api.HandleFunc("/visits", s.listThemeVisits).Methods("GET", "OPTIONS")
 	api.HandleFunc("/visits/{id}", s.answerThemeVisit).Methods("POST", "OPTIONS")
+	api.HandleFunc("/rides", s.getRide).Methods("GET", "OPTIONS")
+	api.HandleFunc("/rides/{id}", s.answerRide).Methods("POST", "OPTIONS")
+	api.HandleFunc("/offers/held", s.listHeldOffers).Methods("GET", "OPTIONS")
+	api.HandleFunc("/offers/held/{id}", s.dropHeldOffer).Methods("DELETE", "OPTIONS")
 	api.HandleFunc("/murmurs/{id}", s.getMurmur).Methods("GET", "OPTIONS")
 	api.HandleFunc("/openapi.yaml", s.getOpenAPI).Methods("GET")
 	api.HandleFunc("/notices/{id}/mute", s.muteNotice).Methods("POST", "OPTIONS")

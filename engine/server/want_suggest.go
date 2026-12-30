@@ -228,6 +228,10 @@ func (g *wantSuggester) make(k suggestKey, gen int, offered []string) {
 			log.Printf("[visitor-offer] %s → %s %s: none — %s", k.want, k.character, sg.Capability, why)
 			return
 		}
+		// Being taken somewhere (ride_flow.go): kept for afterwards.
+		if holdOffer(k.character, "visitor-offer", k.want, strings.TrimRight(sg.Fact, "。")+"。"+sg.Label, k.want) {
+			return
+		}
 	}
 	if !ok {
 		// Said why, for whoever wonders why it said nothing.

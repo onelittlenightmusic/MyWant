@@ -15,6 +15,7 @@ import (
 type (
 	CharacterDocument = ws.Character
 	CharacterWatch    = ws.CharacterWatch
+	CharacterRide     = ws.CharacterRide
 	CapabilityTell    = ws.CapabilityTell
 )
 
@@ -37,7 +38,7 @@ func (c Character) Document() CharacterDocument {
 		Metadata: ws.CharacterMetadata{ID: c.ID, Name: c.Name, Labels: c.Labels},
 		Spec: ws.CharacterSpec{
 			Avatar: c.Avatar, Color: c.Color, Shape: c.Shape, About: c.About,
-			Timings: c.Timings, Watch: c.Watch, AvatarImage: c.AvatarImage,
+			Timings: c.Timings, Watch: c.Watch, Ride: c.Ride, AvatarImage: c.AvatarImage,
 			MoveSpeed: c.MoveSpeed, Speed: c.Speed,
 		},
 		Status: &ws.CharacterStatus{AssignedDeviceIDs: c.AssignedDeviceIDs, AuraCardWantID: c.AuraCardWantID},
@@ -70,7 +71,7 @@ func CharacterOf(doc CharacterDocument) Character {
 	c := Character{
 		ID: doc.Metadata.ID, Name: doc.Metadata.Name, Labels: doc.Metadata.Labels,
 		Avatar: doc.Spec.Avatar, Color: doc.Spec.Color, Shape: doc.Spec.Shape, About: doc.Spec.About,
-		Timings: doc.Spec.Timings, Watch: doc.Spec.Watch, AvatarImage: doc.Spec.AvatarImage,
+		Timings: doc.Spec.Timings, Watch: doc.Spec.Watch, Ride: doc.Spec.Ride, AvatarImage: doc.Spec.AvatarImage,
 		MoveSpeed: doc.Spec.MoveSpeed, Speed: doc.Spec.Speed,
 	}
 	if doc.Spec.Mind != nil {

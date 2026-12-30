@@ -994,6 +994,9 @@ func (s *Server) openInBrowser(w http.ResponseWriter, r *http.Request) {
 		Then []json.RawMessage `json:"then,omitempty"`
 		// Title: what the way is for, at the head of its progress.
 		Title string `json:"title,omitempty"`
+		// GuideBy: the character who guides on the page (a capability's
+		// auto.guideBy: the one they rode with); left out, the robot.
+		GuideBy string `json:"guide_by,omitempty"`
 	}
 	if !s.decodeBody(w, r, &body) {
 		return
@@ -1004,7 +1007,7 @@ func (s *Server) openInBrowser(w http.ResponseWriter, r *http.Request) {
 		s.JSONError(w, r, http.StatusBadRequest, "url must be http(s)", body.URL)
 		return
 	}
-	enqueueNavLaunch(navLaunchClaim{TargetURL: body.URL, Steps: body.Steps, Elements: body.Elements, Then: body.Then, Title: body.Title, Device: body.Device})
+	enqueueNavLaunch(navLaunchClaim{TargetURL: body.URL, Steps: body.Steps, Elements: body.Elements, Then: body.Then, Title: body.Title, Device: body.Device, GuideBy: body.GuideBy})
 	s.JSONResponse(w, http.StatusOK, map[string]any{
 		"ok":      true,
 		"url":     body.URL,
@@ -1041,6 +1044,8 @@ type navLaunchClaim struct {
 	// (pollerIsHomeBrowser) is for work nobody is watching, and a tab asked
 	// for from one Chrome opening in another is a click that did nothing.
 	Device string `json:"-"`
+	// GuideBy: the character who guides there; "" the robot.
+	GuideBy string `json:"guide_by,omitempty"`
 }
 
 // claimQueue is a generic mutex-guarded FIFO — the shared shape behind

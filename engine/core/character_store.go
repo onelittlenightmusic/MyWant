@@ -117,6 +117,9 @@ type Character struct {
 	// Watch is what this character looks after, and comes to tell a person of
 	// (want-spec's CharacterWatch). Owned by the character's document.
 	Watch *CharacterWatch `yaml:"watch,omitempty" json:"watch,omitempty"`
+	// Ride is how a person rides with them — the vehicle drawn (want-spec's
+	// CharacterRide). Owned by the character's document.
+	Ride *CharacterRide `yaml:"ride,omitempty" json:"ride,omitempty"`
 	// Mind is what answers what is said to this character: an agent its mouth
 	// (its chat want) requires, chosen when the character is made. None: a
 	// person — the plain chat, answering nothing. The robot's is the robot
@@ -414,6 +417,7 @@ func (m *characterManager) Update(id string, updated Character) bool {
 			updated.AvatarImage = c.AvatarImage // owned by SetAvatarImage
 			updated.Timings = c.Timings         // owned by SetTimings
 			updated.Watch = c.Watch             // the document's (ReplaceSpec)
+			updated.Ride = c.Ride               // owned by SetRide (PUT /characters/{id}/ride)
 			updated.About = c.About             // owned by SetAbout
 			updated.Mind = c.Mind               // changed only by SetMind (PUT /characters/{id}/mind)
 			m.store.Characters[i] = updated
@@ -774,6 +778,28 @@ func (m *characterManager) SetMind(characterID string, mind *CharacterMind) (*Ch
 		return &cp, true
 	}
 	return nil, false
+}
+
+// SetRide changes the vehicle a person rides with them in (nil: on their
+// shoulders).
+func (m *characterManager) SetRide(characterID string, ride *CharacterRide) (*Character, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, c := range m.store.Characters {
+		if c.ID != characterID {
+			continue
+		}
+		m.store.Characters[i].Ride = ride
+		m.save()
+		cp := m.store.Characters[i]
+		return &cp, true
+	}
+	return nil, false
+}
+
+// SetCharacterRide changes a character's vehicle (characterManager.SetRide).
+func SetCharacterRide(characterID string, ride *CharacterRide) (*Character, bool) {
+	return GetCharacterManager().SetRide(characterID, ride)
 }
 
 // SetCharacterMind changes a character's mind (characterManager.SetMind).

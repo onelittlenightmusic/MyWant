@@ -95,6 +95,7 @@ make release                                        # Build CLI only
 ./bin/mywant characters trigger list                # what can set a character off (a capability's tell); trigger add|on|off|remove <who> <want type>#<capability>
 ./bin/mywant characters watch X --hours 7-22 --per-day 3   # when a character that looks after wants comes to tell
 ./bin/mywant characters mind gem mind_apple_fm [--param k=v]   # change the model that answers for it — its contexts go on
+./bin/mywant characters ride caddie golf_cart   # what it carries a person in (piggyback|sled|car|golf_cart). A trigger's actions (yes: [ride, {takeTo: want}, {use: goto}]) take them there; a capability's by (character: true, needs: [ride]) lets it use it for them, its auto says what is shown (card: maximize, highlight, say, open, guideBy: rider): engine/server/ride_flow.go. Other offers are held while riding (GET /api/v1/offers/held)
 
 # A character's contexts (kubectl-style: one in use): every turn its mind answers is kept, by rule, all of them —
 # what it was told, its answer, which mind — and what fits is given back with what is said next; the latest to a

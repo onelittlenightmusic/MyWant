@@ -294,3 +294,11 @@ func (c *Client) SetCharacterMind(id, agent string, params map[string]any) (*Cha
 		map[string]any{"agent": agent, "params": params}, &out)
 	return &out, err
 }
+
+// SetCharacterRide changes the vehicle a person rides with a character in
+// ("" or piggyback: on their shoulders).
+func (c *Client) SetCharacterRide(id, vehicle string) (*Character, error) {
+	var out Character
+	err := c.Request("PUT", "/api/v1/characters/"+url.PathEscape(id)+"/ride", map[string]any{"vehicle": vehicle}, &out)
+	return &out, err
+}

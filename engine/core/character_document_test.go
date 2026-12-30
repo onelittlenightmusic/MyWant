@@ -25,7 +25,9 @@ func fullCharacter() Character {
 			Ext: map[string]any{"canvas": map[string]any{"design": "forest"}}},
 		Timings: []TimingDef{{Name: "uneasy", If: "mood_uneasy", Notify: true}},
 		Mind:    &CharacterMind{Agent: "mind_x", Params: map[string]any{"cwd": "/tmp"}},
-		Watch:   &CharacterWatch{Hours: "9-12", PerDay: 1, Triggers: []ws.CharacterTrigger{{WantType: "w", Capability: "c", Enabled: &off}}},
+		Watch: &CharacterWatch{Hours: "9-12", PerDay: 1, Triggers: []ws.CharacterTrigger{{WantType: "w", Capability: "c", Enabled: &off,
+			Actions: &ws.TriggerActions{Yes: []ws.TriggerAction{{Do: ws.TriggerDoRide}, {Do: ws.TriggerDoUse, Arg: "goto"}}}}}},
+		Ride: &CharacterRide{Vehicle: ws.RideVehicleGolfCart},
 	}
 	target := AuraTarget{Kind: "want-type", Name: "weather", Path: "params/at"}
 	c.AuraDefaults = map[string]AuraMark{target.Key(): {Target: target, Value: "Tokyo", Mode: AuraModeSet, By: "chr-1"}}
