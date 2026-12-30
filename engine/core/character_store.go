@@ -293,6 +293,10 @@ var (
 type characterManager struct {
 	mu    sync.RWMutex
 	file  safefile.Kept
+	// table is where they are kept (resources.db, one row a character, its
+	// document): nil while a file from before still holds marks a document
+	// has no place for, which is written as it was until they are moved.
+	table *KeptTable
 	store characterStoreFile
 	// homesVersion counts changes to the ledgers (character_homes.go).
 	homesVersion uint64
@@ -311,8 +315,30 @@ func GetCharacterManager() *characterManager {
 
 func (m *characterManager) load() {
 	var s characterStoreFile
-	if !m.file.Load(&s) {
-		return
+	t, err := ResourceTableIn(filepath.Dir(m.file.Path), "characters")
+	if err != nil {
+		log.Printf("[WARN] characters: resources.db: %v — kept in %s", err, m.file.Path)
+		if !m.file.Load(&s) {
+			return
+		}
+	} else if m.file.Load(&s) {
+		// A file there is newer than the rows: one from before the table,
+		// or put back from a backup. Taken in — rows written, the file
+		// renamed .imported — unless it holds what a document cannot.
+		if !s.flat && !s.hasLegacyMarks() {
+			m.table = t
+			m.store = s
+			m.save()
+			if err := os.Rename(m.file.Path, m.file.Path+".imported"); err != nil {
+				log.Printf("[WARN] %s not renamed after taking it in: %v", m.file.Path, err)
+			}
+			log.Printf("[CharacterStore] took %d characters into resources.db from %s", len(s.Characters), m.file.Path)
+		}
+	} else {
+		m.table = t
+		if _, err := s.readRows(t); err != nil {
+			log.Printf("[WARN] characters: reading resources.db: %v", err)
+		}
 	}
 	for i := range s.Characters {
 		if s.Characters[i].AssignedDeviceIDs == nil {
@@ -348,7 +374,21 @@ func (m *characterManager) writeAsList() {
 	log.Printf("[CharacterStore] %s written as a CharacterList; as it was: %s", m.file.Path, before)
 }
 
-func (m *characterManager) save() { m.file.Save(&m.store) }
+// save keeps them: in their table, only the rows that changed; else (a
+// file from before not yet moved) the file.
+func (m *characterManager) save() {
+	if m.table == nil || m.store.flat || m.store.hasLegacyMarks() {
+		m.file.Save(&m.store)
+		return
+	}
+	rows, err := m.store.rows()
+	if err == nil {
+		err = m.table.Sync(rows)
+	}
+	if err != nil {
+		log.Printf("[WARN] characters: keeping in resources.db: %v", err)
+	}
+}
 
 func (m *characterManager) List() []Character {
 	m.mu.RLock()

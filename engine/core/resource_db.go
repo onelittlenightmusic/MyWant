@@ -30,6 +30,16 @@ func ResourceTable(name string) (*KeptTable, error) {
 	return m.table(name)
 }
 
+// ResourceTableIn is the table of resources.db in dir: beside the file a
+// store kept before (so a store made on a test's own directory stays there).
+func ResourceTableIn(dir, name string) (*KeptTable, error) {
+	m, err := openMemoryDB(filepath.Join(dir, ResourcesDBFile))
+	if err != nil {
+		return nil, err
+	}
+	return m.table(name)
+}
+
 func init() {
 	RegisterBackupFile(ResourcesDBFile, func(home string) ([]byte, error) { return backupDB(home, ResourcesDBFile) })
 }

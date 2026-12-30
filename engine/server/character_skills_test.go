@@ -1,7 +1,10 @@
 package server
 
 import (
+	"os"
+
 	"encoding/json"
+	ws "github.com/onelittlenightmusic/want-spec"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -54,5 +57,37 @@ func TestSkillsCRUD(t *testing.T) {
 	}
 	if _, ok := skills.get("throw"); ok {
 		t.Error("still there after delete")
+	}
+}
+
+// The file from before is taken into resources.db beside it; every load
+// after reads the rows.
+func TestSkillsTakenIn(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "character-skills.yaml")
+	if err := os.WriteFile(path, []byte("- apiVersion: mywant.io/v1\n  kind: CharacterSkill\n  metadata: {name: throw}\n  spec: {label: 投げる, digit: 1}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, turn := range []string{"taken in", "from the rows"} {
+		r := &skillRegistry{}
+		r.load(path)
+		if sk, ok := r.get("throw"); !ok || sk.Spec.Label != "投げる" {
+			t.Fatalf("%s: %v %+v", turn, ok, sk)
+		}
+		if _, err := os.Stat(path + ".imported"); err != nil {
+			t.Fatalf("%s: not .imported", turn)
+		}
+	}
+	r := &skillRegistry{}
+	r.load(path)
+	_ = r.put(CharacterSkill{Metadata: ws.CharacterSkillMetadata{Name: "catch"}, Spec: CharacterSkillSpec{Label: "捕る", Digit: 2}})
+	r.remove("throw")
+	again := &skillRegistry{}
+	again.load(path)
+	if _, ok := again.get("throw"); ok {
+		t.Error("removed skill came back")
+	}
+	if sk, ok := again.get("catch"); !ok || sk.Spec.Digit != 2 {
+		t.Errorf("put skill: %v %+v", ok, sk)
 	}
 }

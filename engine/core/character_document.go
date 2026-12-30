@@ -1,6 +1,8 @@
 package mywant
 
 import (
+	"encoding/json"
+	"fmt"
 	"time"
 
 	ws "github.com/onelittlenightmusic/want-spec"
@@ -156,6 +158,59 @@ func (f characterStoreFile) MarshalYAML() (any, error) {
 		out.Items = append(out.Items, doc)
 	}
 	return out, nil
+}
+
+// hasLegacyMarks: marks in the shape from before targets, which a document
+// has no place for (MigrateAuraDefaults moves them).
+func (f characterStoreFile) hasLegacyMarks() bool {
+	for _, c := range f.Characters {
+		for _, mark := range c.AuraDefaults {
+			if mark.LegacyKey != "" || mark.LegacySection != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// rows are the characters as their table keeps them: each its document,
+// its asks in its status, as the file's list held them.
+func (f characterStoreFile) rows() ([]KeptRow, error) {
+	rows := make([]KeptRow, 0, len(f.Characters))
+	for _, c := range f.Characters {
+		doc := c.Document()
+		if asks := f.Homes[c.ID]; len(asks) > 0 {
+			doc.Status.Asks = recast[[]ws.CharacterAsk](asks)
+		}
+		b, err := json.Marshal(doc)
+		if err != nil {
+			return nil, fmt.Errorf("character %s: %w", c.ID, err)
+		}
+		rows = append(rows, KeptRow{ID: c.ID, Data: b})
+	}
+	return rows, nil
+}
+
+// readRows reads the characters from their table; how many.
+func (f *characterStoreFile) readRows(t *KeptTable) (int, error) {
+	n := 0
+	err := t.Each(func(id string, data []byte) error {
+		var doc CharacterDocument
+		if err := json.Unmarshal(data, &doc); err != nil {
+			return fmt.Errorf("character %s: %w", id, err)
+		}
+		c := CharacterOf(doc)
+		f.Characters = append(f.Characters, c)
+		if doc.Status != nil && len(doc.Status.Asks) > 0 {
+			if f.Homes == nil {
+				f.Homes = map[string][]CharacterAsk{}
+			}
+			f.Homes[c.ID] = recast[[]CharacterAsk](doc.Status.Asks)
+		}
+		n++
+		return nil
+	})
+	return n, err
 }
 
 // UnmarshalYAML reads the file, a CharacterList or as it was before.

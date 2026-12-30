@@ -68,19 +68,36 @@ func TestCharactersFileFromBefore(t *testing.T) {
 	if err := os.WriteFile(path, was, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, turn := range []string{"from before", "again"} {
+	// From before: read, written back as a CharacterList (still a file —
+	// a flat one may hold marks a document has no place for), as it was kept.
+	m := &characterManager{file: safefile.Kept{Path: path}}
+	m.load()
+	if !reflect.DeepEqual(m.store.Characters, []Character{c}) || !reflect.DeepEqual(m.store.Homes, asks) {
+		t.Fatalf("from before: read %+v", m.store)
+	}
+	now, _ := os.ReadFile(path)
+	if !strings.HasPrefix(string(now), "apiVersion: mywant.io/v1\nkind: CharacterList\nitems:\n") {
+		t.Fatalf("from before: written\n%s", now)
+	}
+	if kept, _ := os.ReadFile(path + ".before-list"); string(kept) != string(was) {
+		t.Fatalf("from before: not kept as it was")
+	}
+	// Next start: the list taken into resources.db beside it, the file
+	// renamed .imported; and every start after, read from the rows.
+	for _, turn := range []string{"taken in", "from the rows"} {
 		m := &characterManager{file: safefile.Kept{Path: path}}
 		m.load()
-		if !reflect.DeepEqual(m.store.Characters, []Character{c}) || !reflect.DeepEqual(m.store.Homes, asks) {
-			t.Fatalf("%s: read %+v", turn, m.store)
+		if m.table == nil || !reflect.DeepEqual(m.store.Characters, []Character{c}) || !reflect.DeepEqual(m.store.Homes, asks) {
+			t.Fatalf("%s: table %v, read %+v", turn, m.table != nil, m.store)
 		}
-		m.save()
-		now, _ := os.ReadFile(path)
-		if !strings.HasPrefix(string(now), "apiVersion: mywant.io/v1\nkind: CharacterList\nitems:\n") {
-			t.Fatalf("%s: written\n%s", turn, now)
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("%s: file still there", turn)
 		}
-		if kept, _ := os.ReadFile(path + ".before-list"); string(kept) != string(was) {
-			t.Fatalf("%s: not kept as it was", turn)
+		if _, err := os.Stat(path + ".imported"); err != nil {
+			t.Fatalf("%s: not kept as .imported", turn)
+		}
+		if _, err := os.Stat(filepath.Join(filepath.Dir(path), ResourcesDBFile)); err != nil {
+			t.Fatalf("%s: no resources.db beside it", turn)
 		}
 	}
 }

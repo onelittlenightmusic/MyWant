@@ -1,11 +1,12 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
-	"mywant/engine/safefile"
+	"log"
+	mywant "mywant/engine/core"
 	"net/http"
-	"os"
 	"path/filepath"
 	"sort"
 	"sync"
@@ -54,36 +55,72 @@ type (
 type skillRegistry struct {
 	mu     sync.Mutex
 	path   string
+	table  *mywant.KeptTable
 	skills map[string]CharacterSkill
 	loaded bool
 }
 
 var skills = &skillRegistry{}
 
+// load reads them, once for a path: from resources.db beside it (one row a
+// skill, its document); the file from before (character-skills.yaml) taken
+// into it the first time and renamed .imported. The GUI puts every skill at
+// each of its starts: a row is written only when the skill changed, where
+// the whole file was written for each.
 func (r *skillRegistry) load(path string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.loaded && r.path == path {
 		return
 	}
-	r.path, r.loaded, r.skills = path, true, map[string]CharacterSkill{}
-	data, err := os.ReadFile(path)
-	if err != nil {
+	r.path, r.loaded, r.skills, r.table = path, true, map[string]CharacterSkill{}, nil
+	if path == "" {
 		return
 	}
-	var list []CharacterSkill
-	if yaml.Unmarshal(data, &list) == nil {
+	t, err := mywant.ResourceTableIn(filepath.Dir(path), "character_skills")
+	if err != nil {
+		log.Printf("[WARN] character skills: resources.db: %v", err)
+		return
+	}
+	r.table = t
+	if _, err := t.TakeIn(path, func(data []byte) ([]mywant.KeptRow, error) {
+		var list []CharacterSkill
+		if err := yaml.Unmarshal(data, &list); err != nil {
+			return nil, err
+		}
+		rows := make([]mywant.KeptRow, 0, len(list))
 		for _, sk := range list {
+			b, err := json.Marshal(sk)
+			if err != nil {
+				return nil, err
+			}
+			rows = append(rows, mywant.KeptRow{ID: sk.Metadata.Name, Data: b})
+		}
+		return rows, nil
+	}); err != nil {
+		log.Printf("[WARN] character skills: taking in %s: %v", path, err)
+	}
+	_ = t.Each(func(id string, data []byte) error {
+		var sk CharacterSkill
+		if json.Unmarshal(data, &sk) == nil && sk.Metadata.Name != "" {
 			r.skills[sk.Metadata.Name] = sk
 		}
-	}
+		return nil
+	})
 }
 
 func (r *skillRegistry) put(sk CharacterSkill) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.skills[sk.Metadata.Name] = sk
-	return r.saveLocked()
+	if r.table == nil {
+		return nil
+	}
+	b, err := json.Marshal(sk)
+	if err != nil {
+		return err
+	}
+	return r.table.Put(sk.Metadata.Name, b)
 }
 
 func (r *skillRegistry) get(name string) (CharacterSkill, bool) {
@@ -100,7 +137,9 @@ func (r *skillRegistry) remove(name string) bool {
 		return false
 	}
 	delete(r.skills, name)
-	_ = r.saveLocked()
+	if r.table != nil {
+		_ = r.table.Delete(name)
+	}
 	return true
 }
 
@@ -118,18 +157,6 @@ func (r *skillRegistry) list() []CharacterSkill {
 		return out[i].Metadata.Name < out[j].Metadata.Name
 	})
 	return out
-}
-
-func (r *skillRegistry) saveLocked() error {
-	if r.path == "" {
-		return nil
-	}
-	list := make([]CharacterSkill, 0, len(r.skills))
-	for _, sk := range r.skills {
-		list = append(list, sk)
-	}
-	sort.Slice(list, func(i, j int) bool { return list[i].Metadata.Name < list[j].Metadata.Name })
-	return safefile.WriteYAML(r.path, list)
 }
 
 func (s *Server) skillsPath() string {
