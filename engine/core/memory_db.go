@@ -314,24 +314,38 @@ func (t *KeptTable) apply(changes []keptChange, gone []string) error {
 	return nil
 }
 
-// Each calls fn with every row's bytes, in order.
+// Each calls fn with every row's bytes, in order. The rows are read whole
+// first: the store has one connection, held while rows are read, so fn may
+// write (Put, Delete) without waiting on itself.
 func (t *KeptTable) Each(fn func(id string, data []byte) error) error {
+	type row struct {
+		id   string
+		data []byte
+	}
+	var rows []row
 	rs, err := t.db.Query(`SELECT id, data FROM ` + t.name + ` ORDER BY ord, id`)
 	if err != nil {
 		return err
 	}
-	defer rs.Close()
 	for rs.Next() {
-		var id string
-		var data []byte
-		if err := rs.Scan(&id, &data); err != nil {
+		var r row
+		if err := rs.Scan(&r.id, &r.data); err != nil {
+			rs.Close()
 			return err
 		}
-		if err := fn(id, data); err != nil {
+		rows = append(rows, r)
+	}
+	err = rs.Err()
+	rs.Close()
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if err := fn(r.id, r.data); err != nil {
 			return err
 		}
 	}
-	return rs.Err()
+	return nil
 }
 
 // JSONList is the rows, in order, as one JSON array (each row is JSON).
@@ -534,7 +548,6 @@ func backupMadeFile(rel string) func(home string) ([]byte, error) {
 	defer backupMadeMu.Unlock()
 	return backupMade[rel]
 }
-
 
 // WALPages checkpoints the database and is how many pages the log held
 // before — what was written since the last checkpoint (measuring).

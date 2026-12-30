@@ -1,15 +1,18 @@
 package mywant
 
-// resource_dir.go — documents kept one file each, so they outlive the server.
+// resource_dir.go — documents kept one row each, so they outlive the server.
 //
 // The robot's Plans and Acts (engine/server/plans.go, acts.go) are kept in
-// ~/.mywant/plans/<name>.yaml and ~/.mywant/acts/<name>.yaml. One file a
-// document: an act is written again at each step, and that rewrites only it.
+// resources.db beside where their directories were (~/.mywant/plans,
+// ~/.mywant/acts): the table of the directory's name, a row a document, its
+// JSON. An act is written again at each step, and that rewrites only its row
+// — only when it changed. The files from before (<dir>/<name>.yaml) are taken
+// in when first read, and renamed .imported.
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
-	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,8 +20,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ResourceDir is a directory of YAML documents, one file each, named by the
-// document's name.
+// ResourceDir is a kind's documents, named by the document's name. Path is
+// the directory they were kept in, as files: their table is resources.db's
+// beside it, named as it is.
 type ResourceDir struct {
 	Path string
 }
@@ -28,48 +32,66 @@ func NewResourceDir(kind string) *ResourceDir {
 	return &ResourceDir{Path: filepath.Join(MyWantHomeDir(), kind)}
 }
 
-func (d *ResourceDir) file(name string) (string, error) {
+func (d *ResourceDir) table() (*KeptTable, error) {
+	return ResourceTableIn(filepath.Dir(d.Path), filepath.Base(d.Path))
+}
+
+func checkResourceName(name string) error {
 	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
-		return "", fmt.Errorf("bad resource name %q", name)
+		return fmt.Errorf("bad resource name %q", name)
 	}
-	return filepath.Join(d.Path, name+".yaml"), nil
+	return nil
 }
 
-// Save writes the document as <name>.yaml, whole or not at all (written
-// aside, then renamed over).
+// Save keeps the document as its row (written only when it changed).
 func (d *ResourceDir) Save(name string, doc any) error {
-	path, err := d.file(name)
+	if err := checkResourceName(name); err != nil {
+		return err
+	}
+	data, err := json.Marshal(doc)
 	if err != nil {
 		return err
 	}
-	data, err := yaml.Marshal(doc)
+	t, err := d.table()
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(d.Path, 0755); err != nil {
-		return err
-	}
-	if err := safefile.Write(path, data, 0o600); err != nil {
-		return err
-	}
-	return nil
+	return t.Put(name, data)
 }
 
-// Remove lets <name>.yaml go; one already gone is no error.
+// Remove lets the document go; one already gone is no error.
 func (d *ResourceDir) Remove(name string) error {
-	path, err := d.file(name)
+	if err := checkResourceName(name); err != nil {
+		return err
+	}
+	t, err := d.table()
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	return nil
+	return t.Delete(name)
 }
 
-// Load reads every document there, each handed to read as its bytes. A file
-// that cannot be read, or that read refuses, is logged and passed over.
+// Load reads every document, each handed to read as its bytes (JSON, which
+// reads as YAML too), oldest first. One that read refuses is logged and
+// passed over. Files from before in the directory are taken in first.
 func (d *ResourceDir) Load(read func(data []byte) error) {
+	t, err := d.table()
+	if err != nil {
+		log.Printf("[WARN] resources: %s: %v", d.Path, err)
+		return
+	}
+	d.takeInFiles(t)
+	_ = t.Each(func(name string, data []byte) error {
+		if err := read(data); err != nil {
+			log.Printf("[WARN] resources: %s/%s: %v", filepath.Base(d.Path), name, err)
+		}
+		return nil
+	})
+}
+
+// takeInFiles keeps each <name>.yaml in the directory as a row, and renames
+// it .imported.
+func (d *ResourceDir) takeInFiles(t *KeptTable) {
 	entries, err := os.ReadDir(d.Path)
 	if err != nil {
 		if !os.IsNotExist(err) {
@@ -77,18 +99,35 @@ func (d *ResourceDir) Load(read func(data []byte) error) {
 		}
 		return
 	}
+	n := 0
 	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".yaml") {
+		file := e.Name()
+		if e.IsDir() || strings.HasPrefix(file, ".") || !strings.HasSuffix(file, ".yaml") {
 			continue
 		}
-		path := filepath.Join(d.Path, name)
+		path := filepath.Join(d.Path, file)
 		data, err := os.ReadFile(path)
+		var doc any
 		if err == nil {
-			err = read(data)
+			err = yaml.Unmarshal(data, &doc)
+		}
+		var b []byte
+		if err == nil {
+			b, err = json.Marshal(doc)
+		}
+		if err == nil {
+			err = t.Put(strings.TrimSuffix(file, ".yaml"), b)
+		}
+		if err == nil {
+			err = os.Rename(path, path+".imported")
 		}
 		if err != nil {
-			log.Printf("[WARN] resources: %s: %v", path, err)
+			log.Printf("[WARN] resources: taking in %s: %v", path, err)
+			continue
 		}
+		n++
+	}
+	if n > 0 {
+		InfoLog("[RESOURCES] took %d from %s into resources.db (kept as .imported)", n, d.Path)
 	}
 }

@@ -291,8 +291,8 @@ var (
 )
 
 type characterManager struct {
-	mu    sync.RWMutex
-	file  safefile.Kept
+	mu   sync.RWMutex
+	file safefile.Kept
 	// table is where they are kept (resources.db, one row a character, its
 	// document): nil while a file from before still holds marks a document
 	// has no place for, which is written as it was until they are moved.
