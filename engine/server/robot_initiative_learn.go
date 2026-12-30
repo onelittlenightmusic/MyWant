@@ -185,11 +185,26 @@ func initiativeLastTrained() initiativeTrained {
 
 // robotMaybeRetrain trains again once enough new labels have gathered.
 func (s *Server) robotMaybeRetrain(ri *robotInitiative) {
-	n := len(initiativeLabels())
-	if n-initiativeLastTrained().Labels < initiativeRetrainCount() {
+	labels := initiativeLabels()
+	if labelsAfter(labels, initiativeLastTrained().At) < initiativeRetrainCount() {
 		return
 	}
-	s.robotRetrain(ri, n)
+	s.robotRetrain(ri, len(labels))
+}
+
+// labelsAfter counts the labels given after the last training: the labels
+// are the learning window's (robot_decisions.go), so their number goes down
+// as well as up, and is not compared with the number trained on.
+func labelsAfter(labels map[string]initiativeLabel, trainedAt string) int {
+	at, err := time.Parse(time.RFC3339, trainedAt)
+	n := 0
+	for _, l := range labels {
+		t, e := time.Parse(time.RFC3339, l.At)
+		if err != nil || (e == nil && t.After(at)) {
+			n++
+		}
+	}
+	return n
 }
 
 // initiativeWindow is how far back the person's replies are taught one by one
@@ -342,7 +357,8 @@ func (s *Server) initiativeStatus() map[string]any {
 	if s.initiative != nil {
 		eachDecision(learnSince(time.Now()), func(initiativeRecord) { decisions++ })
 	}
-	labels := len(initiativeLabels())
+	all := initiativeLabels()
+	labels := len(all)
 	last := initiativeLastTrained()
 	return map[string]any{
 		"decisions":       decisions,
@@ -351,7 +367,7 @@ func (s *Server) initiativeStatus() map[string]any {
 		"trainedAt":       last.At,
 		"lastReport":      last.Report,
 		"retrainEvery":    initiativeRetrainCount(),
-		"untilRetrain":    max(0, initiativeRetrainCount()-(labels-last.Labels)),
+		"untilRetrain":    max(0, initiativeRetrainCount()-labelsAfter(all, last.At)),
 		"training":        initiativeTraining.Load(),
 		"labelAfter":      fmt.Sprint(initiativeLabelWait()),
 	}
