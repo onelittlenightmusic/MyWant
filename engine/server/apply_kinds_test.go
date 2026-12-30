@@ -213,8 +213,8 @@ func TestApplyKinds(t *testing.T) {
 		t.Errorf("another kind: %d", rec.Code)
 	}
 	// A want type sent through the API is kept where the next start reads it.
-	if path, _ := apiWantTypePath("apply_type"); func() bool { _, err := os.Stat(path); return err != nil }() {
-		t.Errorf("want type not kept at %s", path)
+	if again := patchTestServer(t); again.wantTypeLoader.GetDefinition("apply_type") == nil {
+		t.Error("want type not there at the next start")
 	}
 }
 
@@ -269,9 +269,10 @@ func TestApplyGetAndDryRun(t *testing.T) {
 	}
 }
 
-// A recipe loaded from its file is held by the registry as a summary (each
-// want's name and type): applied, it is laid over the file, its wants' params
-// kept — not over the summary.
+// A recipe of the person's own: its file in ~/.mywant/recipes taken into
+// resources.db, registered as a summary (each want's name and type); applied,
+// it is laid over the whole recipe — its wants' params kept — and the change
+// kept in its row. A custom's link stays a file.
 func TestApplyRecipeFromFile(t *testing.T) {
 	s := patchTestServer(t)
 	dir := mywant.UserRecipesDir()
@@ -280,13 +281,24 @@ func TestApplyRecipeFromFile(t *testing.T) {
 	if err := os.WriteFile(file, []byte("recipe:\n  metadata: {name: file-recipe, description: first}\n  wants:\n    - metadata: {name: a, type: queue}\n      spec: {params: {service_time: 0.3}}\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	defer os.Remove(file)
-	if err := loadRecipeFilesIntoRegistry(dir, s.recipeRegistry); err != nil {
-		t.Fatal(err)
+	target := t.TempDir() + "/custom-recipe.yaml"
+	_ = os.WriteFile(target, []byte("recipe:\n  metadata: {name: custom-recipe}\n  wants: []\n"), 0644)
+	_ = os.Symlink(target, dir+"/custom-recipe.yaml")
+	defer os.Remove(dir + "/custom-recipe.yaml")
+	defer mywant.ForgetRecipe("file-recipe")
+	if n, err := mywant.TakeInUserRecipes(dir); err != nil || n != 1 {
+		t.Fatalf("taken in: %d %v", n, err)
 	}
+	if _, err := os.Stat(file + ".imported"); err != nil {
+		t.Fatal("not .imported")
+	}
+	if _, err := os.Lstat(dir + "/custom-recipe.yaml"); err != nil {
+		t.Fatal("a custom's link was taken")
+	}
+	loadKeptRecipes(s.recipeRegistry)
 	d := applyGet(t, s, "/api/v1/recipes/file-recipe?form=apply")
-	if getPath(d, "wants") == nil || !strings.Contains(mustJSON(d), `"service_time":0.3`) {
-		t.Fatalf("get is not the file's: %v", d)
+	if !strings.Contains(mustJSON(d), `"service_time":0.3`) {
+		t.Fatalf("get is not the whole recipe: %v", d)
 	}
 	if rec, res := applyDo(t, s, "/api/v1/recipes/file-recipe", mustJSON(d)); res.Result != applyUnchanged {
 		t.Fatalf("applied back: %d %s", rec.Code, rec.Body)
@@ -294,9 +306,14 @@ func TestApplyRecipeFromFile(t *testing.T) {
 	if rec, res := applyDo(t, s, "/api/v1/recipes/file-recipe", "apiVersion: mywant.io/v1\nkind: Recipe\nmetadata: {description: second}\n"); res.Result != applyConfigured {
 		t.Fatalf("change: %d %s", rec.Code, rec.Body)
 	}
-	b, _ := os.ReadFile(file)
-	if !strings.Contains(string(b), "service_time: 0.3") || !strings.Contains(string(b), "second") {
-		t.Errorf("file after apply:\n%s", b)
+	b, err := mywant.NewGenericRecipeLoader("").ReadFile(mywant.KeptRecipePath("file-recipe"))
+	if err != nil || !strings.Contains(string(b), "service_time: 0.3") || !strings.Contains(string(b), "second") {
+		t.Errorf("kept after apply (%v):\n%s", err, b)
+	}
+	// The next start (which registers the kept ones): from the row, whole.
+	again := patchTestServer(t)
+	if d := applyGet(t, again, "/api/v1/recipes/file-recipe?form=apply"); getPath(d, "metadata.description") != "second" {
+		t.Errorf("after start: %v", d)
 	}
 }
 

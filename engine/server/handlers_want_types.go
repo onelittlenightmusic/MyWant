@@ -1,16 +1,17 @@
 package server
 
 import (
+	"encoding/json"
+	"log"
+
 	"fmt"
+	"gopkg.in/yaml.v3"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"regexp"
 
 	"github.com/gorilla/mux"
 	mywant "mywant/engine/core"
-	"mywant/engine/safefile"
 )
 
 // reloadUserCustomTypesAndSync reloads user custom types in the loader and syncs
@@ -146,9 +147,9 @@ func (s *Server) deleteWantType(w http.ResponseWriter, r *http.Request) {
 	// Remove from builder registry so new wants cannot use it.
 	s.globalBuilder.UnregisterWantType(name)
 
-	// Its file, the one the API kept (best-effort).
-	if path, err := apiWantTypePath(name); err == nil {
-		_ = os.Remove(path)
+	// Its row, the one the API kept.
+	if t, err := mywant.ResourceTable("want_types"); err == nil {
+		_ = t.Delete(name)
 	}
 
 	s.globalBuilder.LogAPIOperation("DELETE", "/want-types/"+name, name, "deleted", 0, "", "")
@@ -196,28 +197,52 @@ func (s *Server) applyWantType(def *mywant.WantTypeDefinition, rawYAML []byte) e
 	return nil
 }
 
-// persistWantTypeYAML keeps the YAML as ~/.mywant/custom-types/<name>.yaml,
-// where the next start reads it back (a loose file there: origin "user").
-// It was written under the server's working directory (engine/bundled/…,
-// relative), which nothing read again — gone at the next start.
+// persistWantTypeYAML keeps a want type sent through the API in resources.db
+// (one row a type, its document as JSON), registered again at the next start
+// (loadKeptWantTypes). It was written under the server's working directory
+// (engine/bundled/…, relative), which nothing read again.
 func persistWantTypeYAML(name string, data []byte) error {
-	path, err := apiWantTypePath(name)
+	if !validWantTypeName.MatchString(name) {
+		return fmt.Errorf("want type name %q contains invalid characters", name)
+	}
+	var doc any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	b, err := json.Marshal(doc)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return fmt.Errorf("failed to create custom dir: %w", err)
+	t, err := mywant.ResourceTable("want_types")
+	if err != nil {
+		return err
 	}
-	return safefile.Write(path, data, 0644)
+	return t.Put(name, b)
 }
 
-// apiWantTypePath is where a want type sent through the API is kept.
-func apiWantTypePath(name string) (string, error) {
-	// Sanitise name to prevent path traversal.
-	if !validWantTypeName.MatchString(name) {
-		return "", fmt.Errorf("want type name %q contains invalid characters", name)
+// loadKeptWantTypes registers the want types kept through the API, over what
+// came with the server (never over one made by Go code, or a custom's).
+func loadKeptWantTypes(loader *mywant.WantTypeLoader) {
+	t, err := mywant.ResourceTable("want_types")
+	if err != nil {
+		log.Printf("[WARN] kept want types: %v", err)
+		return
 	}
-	return filepath.Join(mywant.UserCustomTypesDir(), name+".yaml"), nil
+	_ = t.Each(func(name string, data []byte) error {
+		def, err := loader.ParseDefinitionFromYAML(data)
+		if err != nil {
+			log.Printf("[WARN] kept want type %s: %v", name, err)
+			return nil
+		}
+		if mywant.HasGoImplementation(name) {
+			return nil
+		}
+		if o := loader.GetOrigin(name); o != nil && o.Kind == mywant.WantTypeOriginCustom {
+			return nil
+		}
+		loader.RegisterDefinition(def)
+		return nil
+	})
 }
 
 var validWantTypeName = regexp.MustCompile(`^[a-zA-Z0-9_\-]+$`)

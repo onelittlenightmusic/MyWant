@@ -134,6 +134,9 @@ func (grl *GenericRecipeLoader) WithFallbackFS(fsys fs.FS) *GenericRecipeLoader 
 // ReadFile is a recipe file as written: from the filesystem, else the
 // embedded FS's recipes/.
 func (grl *GenericRecipeLoader) ReadFile(recipePath string) ([]byte, error) {
+	if IsKeptRecipePath(recipePath) {
+		return readKeptRecipe(recipePath)
+	}
 	data, err := os.ReadFile(recipePath)
 	if err != nil && grl.fallbackFS != nil {
 		// Ensure we look for the file within the 'recipes/' directory of the embedded FS
@@ -346,7 +349,7 @@ func (grl *GenericRecipeLoader) ValidateRecipe(recipePath string) error {
 	return err
 }
 func (grl *GenericRecipeLoader) GetRecipeParameters(recipePath string) (map[string]any, error) {
-	data, err := os.ReadFile(recipePath)
+	data, err := grl.ReadFile(recipePath)
 	if err != nil {
 		return nil, err
 	}
@@ -391,7 +394,7 @@ func (grl *GenericRecipeLoader) ListRecipes() ([]string, error) {
 	return recipes, err
 }
 func (grl *GenericRecipeLoader) GetRecipeMetadata(recipePath string) (GenericRecipeMetadata, error) {
-	data, err := os.ReadFile(recipePath)
+	data, err := grl.ReadFile(recipePath)
 	if err != nil {
 		return GenericRecipeMetadata{}, err
 	}
@@ -477,7 +480,7 @@ func LoadRecipe(recipePath string, params map[string]any) (*GenericRecipeConfig,
 }
 
 func (grl *GenericRecipeLoader) GetRecipeResult(recipePath string) (*RecipeResult, error) {
-	data, err := os.ReadFile(recipePath)
+	data, err := grl.ReadFile(recipePath)
 	if err != nil {
 		return nil, err
 	}
@@ -490,7 +493,7 @@ func (grl *GenericRecipeLoader) GetRecipeResult(recipePath string) (*RecipeResul
 	return genericRecipe.Recipe.Result, nil
 }
 func (grl *GenericRecipeLoader) GetRecipeState(recipePath string) ([]StateDef, error) {
-	data, err := os.ReadFile(recipePath)
+	data, err := grl.ReadFile(recipePath)
 	if err != nil {
 		return nil, err
 	}
@@ -502,7 +505,7 @@ func (grl *GenericRecipeLoader) GetRecipeState(recipePath string) ([]StateDef, e
 }
 
 func (grl *GenericRecipeLoader) GetRecipeFinalResultField(recipePath string) (string, error) {
-	data, err := os.ReadFile(recipePath)
+	data, err := grl.ReadFile(recipePath)
 	if err != nil {
 		return "", err
 	}

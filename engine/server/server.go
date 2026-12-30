@@ -162,10 +162,16 @@ func New(config Config) *Server {
 		_ = loadRecipeFilesIntoRegistryWithLoader(loader, mywant.RecipesDir, recipeRegistry)
 	}
 
-	// Load user-saved recipes from ~/.mywant/recipes/
+	// The person's own: plain files in ~/.mywant/recipes taken into
+	// resources.db first (core/kept_recipes.go); what stays there are a
+	// custom's links, read as files.
 	userRecipesDir := mywant.UserRecipesDir()
+	if _, err := mywant.TakeInUserRecipes(userRecipesDir); err != nil {
+		log.Printf("[WARN] taking in recipes from %s: %v", userRecipesDir, err)
+	}
 	_ = mywant.ScanAndRegisterCustomTypes(userRecipesDir, recipeRegistry)
 	_ = loadRecipeFilesIntoRegistry(userRecipesDir, recipeRegistry)
+	loadKeptRecipes(recipeRegistry)
 
 	// Load want type definitions
 	wantTypesDir := mywant.WantTypesDir
@@ -176,6 +182,8 @@ func New(config Config) *Server {
 	if err := wantTypeLoader.LoadAllWantTypes(); err != nil {
 		log.Printf("[WARN] Failed to load want types: %v", err)
 	}
+	// Those sent through the API, kept in resources.db.
+	loadKeptWantTypes(wantTypeLoader)
 
 	// Seed achievements: filesystem if present, otherwise embedded FS
 	if _, err := os.Stat(mywant.AchievementsDir); os.IsNotExist(err) {

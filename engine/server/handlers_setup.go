@@ -672,11 +672,44 @@ func loadRecipeFilesIntoRegistryWithLoader(loader *mywant.GenericRecipeLoader, r
 	for _, relativePath := range recipes {
 		// Use loader.LoadRecipe which now supports fallback to embedded FS
 		// For the loader, we need a consistent path.
-		fullPath := filepath.Join(recipeDir, relativePath)
+		if registerRecipeAt(loader, filepath.Join(recipeDir, relativePath), registry) {
+			loadedCount++
+		}
+	}
+
+	log.Printf("[SERVER] Successfully loaded %d/%d recipe files\n", loadedCount, len(recipes))
+	return nil
+}
+
+// loadKeptRecipes registers the person's own recipes, kept in resources.db
+// (core/kept_recipes.go) — as a file of theirs was: its custom type, if it
+// names one, and the recipe.
+func loadKeptRecipes(registry *mywant.CustomTargetTypeRegistry) {
+	keys, err := mywant.KeptRecipeKeys()
+	if err != nil {
+		log.Printf("[WARN] kept recipes: %v", err)
+		return
+	}
+	loader := mywant.NewGenericRecipeLoader(mywant.UserRecipesDir())
+	for _, key := range keys {
+		path := mywant.KeptRecipePath(key)
+		if md, err := loader.GetRecipeMetadata(path); err == nil && md.CustomType != "" {
+			params, _ := loader.GetRecipeParameters(path)
+			mywant.RegisterCustomTargetType(registry, md.CustomType, md.Description, path, params)
+		}
+		registerRecipeAt(loader, path, registry)
+	}
+}
+
+// registerRecipeAt puts the recipe at fullPath into the registry, as a
+// summary (each want's name and type); whether it did.
+func registerRecipeAt(loader *mywant.GenericRecipeLoader, fullPath string, registry *mywant.CustomTargetTypeRegistry) bool {
+	{
+		relativePath := fullPath
 		recipeConfig, err := loader.LoadRecipe(fullPath, nil)
 		if err != nil {
 			log.Printf("[SERVER] Warning: Failed to load recipe %s: %v\n", relativePath, err)
-			continue
+			return false
 		}
 
 		// Generate a dynamic GUID for the recipe ID (non-persistent)
@@ -711,17 +744,14 @@ func loadRecipeFilesIntoRegistryWithLoader(loader *mywant.GenericRecipeLoader, r
 
 		if err := registry.CreateRecipe(recipeID, &recipe); err != nil {
 			log.Printf("[SERVER] Warning: Failed to register recipe %s: %v\n", recipeID, err)
-			continue
+			return false
 		}
 		// The registry keeps a summary; the file is the recipe (apply reads it).
 		keepRecipeSource(recipeID, fullPath, func() ([]byte, error) { return loader.ReadFile(fullPath) })
 
 		log.Printf("[SERVER] ✅ Loaded recipe: %s (ID: %s)\n", recipeConfig.Metadata.Name, recipeID)
-		loadedCount++
+		return true
 	}
-
-	log.Printf("[SERVER] Successfully loaded %d/%d recipe files\n", loadedCount, len(recipes))
-	return nil
 }
 
 // loadRecipeFilesIntoRegistry loads recipe YAML files into the recipe registry for the API

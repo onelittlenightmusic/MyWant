@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
@@ -286,7 +284,7 @@ func (s *Server) recipeIDOf(key string) (string, error) {
 	for id, rec := range s.recipeRegistry.ListRecipes() {
 		if rec.Recipe.Metadata.Name == key {
 			ids = append(ids, id)
-			if src, _ := recipeSourceOf(id); src == "" || strings.HasPrefix(src, mywant.UserRecipesDir()) {
+			if src, _ := recipeSourceOf(id); src == "" || mywant.IsKeptRecipePath(src) {
 				mine = append(mine, id)
 			}
 		}
@@ -315,11 +313,7 @@ func (s *Server) recipeOnFile(id string) (mywant.RecipeContent, error) {
 		return mywant.RecipeContent{}, fmt.Errorf("no recipe %s", id)
 	}
 	// Where a change is kept (createRecipe, updateRecipe): the person's own.
-	fileBase := rec.Recipe.Metadata.CustomType
-	if fileBase == "" {
-		fileBase = rec.Recipe.Metadata.Name
-	}
-	data, err := os.ReadFile(filepath.Join(mywant.UserRecipesDir(), strings.ReplaceAll(fileBase, " ", "-")+".yaml"))
+	data, err := mywant.NewGenericRecipeLoader("").ReadFile(mywant.KeptRecipePath(mywant.KeptRecipeKey(rec.Recipe.Metadata.CustomType, rec.Recipe.Metadata.Name)))
 	if err != nil {
 		_, read := recipeSourceOf(id)
 		if read == nil {

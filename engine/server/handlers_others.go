@@ -298,23 +298,8 @@ func (s *Server) createRecipe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Save to file for persistence and to enable use as a custom target type
-	userRecipesDir := mywant.UserRecipesDir()
-	os.MkdirAll(userRecipesDir, 0755)
-
-	// Determine a meaningful filename based on custom_type or name
-	fileBase := recipe.Recipe.Metadata.CustomType
-	if fileBase == "" {
-		fileBase = recipe.Recipe.Metadata.Name
-	}
-	fileBase = strings.ReplaceAll(fileBase, " ", "-")
-	filename := fmt.Sprintf("%s/%s.yaml", userRecipesDir, fileBase)
-
-	// Create a copy for saving to disk without the dynamic ID
-	saveRecipe := recipe
-	saveRecipe.Recipe.Metadata.ID = "" // Don't persist the dynamic GUID
-	yamlData, _ := yaml.Marshal(saveRecipe)
-	os.WriteFile(filename, yamlData, 0644)
+	// Kept as the person's own, in resources.db (core/kept_recipes.go).
+	filename := keepUserRecipe(recipe)
 
 	// Immediately register as custom target type if custom_type is provided
 	if recipe.Recipe.Metadata.CustomType != "" {
@@ -330,6 +315,22 @@ func (s *Server) createRecipe(w http.ResponseWriter, r *http.Request) {
 
 	s.globalBuilder.LogAPIOperation("POST", "/api/v1/recipes", recipeID, "success", http.StatusCreated, "", "Recipe created")
 	s.JSONResponse(w, http.StatusCreated, map[string]string{"id": recipeID, "message": "Recipe created"})
+}
+
+// keepUserRecipe keeps a recipe as the person's own (resources.db), without
+// the registry's id; the path it is read by.
+func keepUserRecipe(recipe mywant.GenericRecipe) string {
+	save := recipe
+	save.Recipe.Metadata.ID = "" // the registry's, new each start
+	data, err := yaml.Marshal(save)
+	if err != nil {
+		log.Printf("[WARN] recipe %s: %v", recipe.Recipe.Metadata.Name, err)
+	}
+	path, err := mywant.KeepRecipe(mywant.KeptRecipeKey(recipe.Recipe.Metadata.CustomType, recipe.Recipe.Metadata.Name), data)
+	if err != nil {
+		log.Printf("[WARN] keeping recipe %s: %v", recipe.Recipe.Metadata.Name, err)
+	}
+	return path
 }
 
 func (s *Server) listRecipes(w http.ResponseWriter, r *http.Request) {
@@ -382,23 +383,8 @@ func (s *Server) updateRecipe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Persist changes to file
-	userRecipesDir := mywant.UserRecipesDir()
-	os.MkdirAll(userRecipesDir, 0755)
-
-	// Determine filename based on custom_type or name
-	fileBase := recipe.Recipe.Metadata.CustomType
-	if fileBase == "" {
-		fileBase = recipe.Recipe.Metadata.Name
-	}
-	fileBase = strings.ReplaceAll(fileBase, " ", "-")
-	filename := fmt.Sprintf("%s/%s.yaml", userRecipesDir, fileBase)
-
-	// Create a copy for saving to disk without the dynamic ID
-	saveRecipe := recipe
-	saveRecipe.Recipe.Metadata.ID = "" // Don't persist the dynamic GUID
-	yamlData, _ := yaml.Marshal(saveRecipe)
-	os.WriteFile(filename, yamlData, 0644)
+	// Kept as the person's own, in resources.db (core/kept_recipes.go).
+	filename := keepUserRecipe(recipe)
 
 	// Re-register as custom target type if custom_type is provided
 	if recipe.Recipe.Metadata.CustomType != "" {
@@ -431,20 +417,9 @@ func (s *Server) deleteRecipe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Also delete the file if it's in the user recipes directory
-	userRecipesDir := mywant.UserRecipesDir()
-
-	// Determine filename based on custom_type or name as saved
-	fileBase := recipe.Recipe.Metadata.CustomType
-	if fileBase == "" {
-		fileBase = recipe.Recipe.Metadata.Name
-	}
-	fileBase = strings.ReplaceAll(fileBase, " ", "-")
-	filename := fmt.Sprintf("%s/%s.yaml", userRecipesDir, fileBase)
-
-	if _, err := os.Stat(filename); err == nil {
-		os.Remove(filename)
-		log.Printf("[SERVER] 🗑️ Deleted recipe file: %s\n", filename)
+	// The person's own, kept: forgotten too.
+	if err := mywant.ForgetRecipe(mywant.KeptRecipeKey(recipe.Recipe.Metadata.CustomType, recipe.Recipe.Metadata.Name)); err != nil {
+		log.Printf("[WARN] forgetting recipe %s: %v", recipe.Recipe.Metadata.Name, err)
 	}
 
 	s.globalBuilder.LogAPIOperation("DELETE", "/api/v1/recipes/"+recipeID, recipeID, "success", http.StatusNoContent, "", "Recipe deleted")
@@ -595,21 +570,8 @@ func (s *Server) saveRecipeFromWant(w http.ResponseWriter, r *http.Request) {
 		s.recipeRegistry.UpdateRecipe(recipeID, &recipe)
 	}
 
-	// Save to file (~/.mywant/recipes/)
-	userRecipesDir := mywant.UserRecipesDir()
-	os.MkdirAll(userRecipesDir, 0755)
-
-	fileBase := recipe.Recipe.Metadata.CustomType
-	if fileBase == "" {
-		fileBase = recipe.Recipe.Metadata.Name
-	}
-	fileBase = strings.ReplaceAll(fileBase, " ", "-")
-	filename := fmt.Sprintf("%s/%s.yaml", userRecipesDir, fileBase)
-
-	saveRecipe := recipe
-	saveRecipe.Recipe.Metadata.ID = ""
-	yamlData, _ := yaml.Marshal(saveRecipe)
-	os.WriteFile(filename, yamlData, 0644)
+	// Kept as the person's own, in resources.db (core/kept_recipes.go).
+	filename := keepUserRecipe(recipe)
 
 	if recipe.Recipe.Metadata.CustomType != "" {
 		mywant.RegisterCustomTargetType(

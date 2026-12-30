@@ -5,7 +5,6 @@ import (
 	"log"
 	"mywant/engine/labels"
 	"mywant/engine/safefile"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -804,7 +803,8 @@ func (cb *ChainBuilder) synchronizePathsToWants() {
 
 func (cb *ChainBuilder) buildTargetParameterSubscriptions(target *Target) error {
 	// Read and parse the recipe file
-	recipeData, err := os.ReadFile(target.RecipePath)
+	// Through the loader: a kept recipe (resources.db) as well as a file.
+	recipeData, err := (&GenericRecipeLoader{}).ReadFile(target.RecipePath)
 	if err != nil {
 		return fmt.Errorf("failed to read recipe file: %w", err)
 	}
