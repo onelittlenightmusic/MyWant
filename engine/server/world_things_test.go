@@ -10,7 +10,7 @@ import (
 // in, a copy made under another name, a bundle read and written whole, and a
 // switch of world reading the other one.
 func TestWorldThingsKeptInItsDatabase(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "worlds")
 	things := filepath.Join(dir, "things")
 	_ = os.MkdirAll(things, 0o755)
 	_ = os.WriteFile(worldThingsPath(dir, "w1"), []byte("version: 2\nthings:\n  - {id: a, catalog: cities, value: Nakano}\n  - {id: b, catalog: stations, value: Ogikubo}\n"), 0o644)
@@ -38,7 +38,7 @@ func TestWorldThingsKeptInItsDatabase(t *testing.T) {
 			t.Errorf("%s not .imported", f)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(things, "w1.db")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "w1.db")); err != nil {
 		t.Fatal("no w1.db")
 	}
 

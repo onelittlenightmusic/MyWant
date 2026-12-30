@@ -5,9 +5,10 @@ package mywant
 // A world's things were three files in <worlds>/things: <world>.yaml (the
 // things), <world>-labels.yaml (where each sits, its groups), <world>-reads.yaml
 // (when each was last read). Each change wrote its whole file. They are now the
-// tables things, labels and reads of <worlds>/things/<world>.db, a row each,
-// written only when it changed. One file a world, as before: a world switched
-// is the stores pointed at another file, a world deleted is its file gone.
+// tables things, labels and reads of the world's database, <worlds>/<world>.db
+// (world_wants.go: its wants are there too), a row each, written only when it
+// changed. One file a world: a world switched is the stores pointed at
+// another file.
 //
 // The stores still go by those file paths (SetPath): WorldThingTable maps one
 // to its table, and takes a file found there in — the one from before, or one
@@ -26,15 +27,11 @@ func IsWorldThingPath(path string) bool {
 	return filepath.Base(filepath.Dir(path)) == worldThingsDirName && strings.HasSuffix(path, ".yaml")
 }
 
-func isWorldThingsDB(path string) bool {
-	return filepath.Base(filepath.Dir(path)) == worldThingsDirName && strings.HasSuffix(path, ".db")
-}
-
 // WorldThingDB is the database and the table of a world's things path:
-// <dir>/<w>.yaml → <dir>/<w>.db things, <w>-labels.yaml → labels,
-// <w>-reads.yaml → reads.
+// <worlds>/things/<w>.yaml → <worlds>/<w>.db things, <w>-labels.yaml →
+// labels, <w>-reads.yaml → reads.
 func WorldThingDB(path string) (db, table string) {
-	dir := filepath.Dir(path)
+	dir := filepath.Dir(filepath.Dir(path))
 	stem := strings.TrimSuffix(filepath.Base(path), ".yaml")
 	table = "things"
 	for _, t := range []string{"labels", "reads"} {
@@ -67,12 +64,3 @@ func WorldThingTable(path string, rows func([]byte) ([]KeptRow, error)) (*KeptTa
 	return t, nil
 }
 
-// WorldHasThings: the world named has things kept, in a database or a file.
-func WorldHasThings(dir, name string) bool {
-	for _, p := range []string{name + ".db", name + ".yaml", name + "-labels.yaml"} {
-		if fileExists(filepath.Join(dir, p)) {
-			return true
-		}
-	}
-	return false
-}

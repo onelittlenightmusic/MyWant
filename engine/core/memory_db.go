@@ -65,7 +65,7 @@ func openMemoryDB(path string) (*memoryDB, error) {
 	// The wants' database (state.db, or a test's own): its wants table, and
 	// a state.yaml beside it taken in. Others (resources.db, a world's
 	// things) hold other kinds.
-	if filepath.Base(path) != ResourcesDBFile && !isWorldThingsDB(path) {
+	if filepath.Base(path) != ResourcesDBFile && !isWorldDB(path) {
 		if _, err := m.table("wants"); err != nil {
 			db.Close()
 			return nil, err

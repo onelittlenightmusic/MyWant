@@ -177,7 +177,7 @@ description: "Luxury hotel bookings with automated upgrades."
 
 Where each kind is kept: bundled ones in the binary, a custom's in its checkout (files), the person's own in SQLite (`engine/core/memory_db.go` KeptTable — a row each, written only when changed). A file from before found where a table now is, is taken in at first use and renamed `.imported`; backups carry each database as a copy (VACUUM INTO) and export still gives YAML.
 
-**`~/.mywant/`** - config.yaml • state.db (wants, notices — what changes often) • resources.db (what changes seldom, a row each: agents, capabilities, characters, character_skills, the person's own recipes and API want types, plans, acts, thing_events) • worlds/things/<world>.db (a world's things, labels, reads) • server.pid/log • agent-service.pid/port/log • flight-server.log
+**`~/.mywant/`** - config.yaml • state.db (system wants — on every board —, notices) • resources.db (what changes seldom, a row each: agents, capabilities, characters, character_skills, the person's own recipes and API want types, plans, acts, thing_events) • worlds/<world>.db (a world: its wants, things, labels, reads — a switch opens another file; core/world_wants.go) • server.pid/log • agent-service.pid/port/log • flight-server.log
 
 **Customs (`mywant custom`):** `customs.yaml` (registry) • `customs/<name>/` (store) → linked into `custom-types/` • `design-plugin/` • `recipes/` • `icons/`
 Logic lives in `engine/core/custom_store.go` (shared by CLI and server); API in `engine/server/handlers_customs.go` (`/api/v1/customs`). Remote contexts install onto the server's machine.

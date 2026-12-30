@@ -2,6 +2,7 @@ package server
 
 import (
 	"log"
+	mywant "mywant/engine/core"
 	"mywant/engine/safefile"
 	"os"
 	"path/filepath"
@@ -99,8 +100,8 @@ func (s *Server) adoptLegacyThingsInto(name string) {
 	if existing, _ := filepath.Glob(filepath.Join(worldThingsDir(dir), "*.yaml")); len(existing) > 0 {
 		return
 	}
-	// Or a database of a world's things (core/thing_db.go), its files taken in.
-	if existing, _ := filepath.Glob(filepath.Join(worldThingsDir(dir), "*.db")); len(existing) > 0 {
+	// Or taken into a world's database (core/thing_db.go), as .imported.
+	if existing, _ := filepath.Glob(filepath.Join(worldThingsDir(dir), "*.imported")); len(existing) > 0 {
 		return
 	}
 	pairs := [2][2]string{
@@ -157,4 +158,15 @@ func (s *Server) currentWorldName() string {
 		return defaultWorldName
 	}
 	return s.config.CurrentWorld
+}
+
+// worldExists: a world of that name is kept (its database, or a snapshot
+// from before not yet taken in).
+func worldExists(dir, name string) bool {
+	for _, p := range []string{mywant.WorldDBPath(dir, name), worldFilePath(dir, name)} {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
 }

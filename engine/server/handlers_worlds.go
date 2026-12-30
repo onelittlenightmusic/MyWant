@@ -53,7 +53,7 @@ func (s *Server) ensureDefaultWorld() {
 		return
 	}
 	for _, entry := range entries {
-		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".yaml") {
+		if !entry.IsDir() && (strings.HasSuffix(entry.Name(), ".yaml") || strings.HasSuffix(entry.Name(), ".db")) {
 			return
 		}
 	}
@@ -66,7 +66,7 @@ func (s *Server) ensureDefaultWorld() {
 		s.config.CurrentWorld = defaultWorldName
 		s.saveFrontendConfig()
 	}
-	log.Printf("[Worlds] Seeded default world at %s", worldFilePath(dir, defaultWorldName))
+	log.Printf("[Worlds] Seeded default world at %s", mywant.WorldDBPath(dir, defaultWorldName))
 }
 
 // worldThumbPath returns <worldsDir>/thumbs/<name>.png — the canvas screenshot
@@ -106,22 +106,35 @@ func (s *Server) listWorlds(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	summaries := make([]WorldSummary, 0, len(entries))
+	// A world is its database (<name>.db), or a snapshot from before not yet
+	// taken into one (<name>.yaml).
+	names := map[string]bool{}
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") {
+		n := entry.Name()
+		if entry.IsDir() {
 			continue
 		}
-		name := strings.TrimSuffix(entry.Name(), ".yaml")
-		path := filepath.Join(dir, entry.Name())
-
-		modifiedAt := ""
-		if info, err := entry.Info(); err == nil {
-			modifiedAt = info.ModTime().Format(time.RFC3339)
+		if strings.HasSuffix(n, ".db") {
+			names[strings.TrimSuffix(n, ".db")] = true
+		} else if strings.HasSuffix(n, ".yaml") {
+			names[strings.TrimSuffix(n, ".yaml")] = true
 		}
-
-		count := 0
-		if wants, err := mywant.LoadWantsFromMemoryFile(path); err == nil {
-			count = len(wants)
+	}
+	summaries := make([]WorldSummary, 0, len(names))
+	for name := range names {
+		path := mywant.WorldDBPath(dir, name)
+		count := mywant.WorldWantCount(path) // a snapshot from before taken in here
+		if name == s.currentWorldName() {
+			count = 0
+			for _, w := range s.exportableWants(false) {
+				if !w.Metadata.IsSystemWant {
+					count++
+				}
+			}
+		}
+		modifiedAt := ""
+		if mod := mywant.WorldModified(path); mod > 0 {
+			modifiedAt = time.Unix(mod, 0).Format(time.RFC3339)
 		}
 
 		thumbnailAt := ""
@@ -143,14 +156,17 @@ func (s *Server) listWorlds(w http.ResponseWriter, r *http.Request) {
 	s.JSONResponse(w, http.StatusOK, summaries)
 }
 
-// saveWorldSnapshot writes every currently-running non-system want to
-// <worldsDir>/<name>.yaml, overwriting any existing snapshot of that name.
+// saveWorldSnapshot keeps every currently-running non-system want as the
+// wants of world name (<worldsDir>/<name>.db, core/world_wants.go). The open
+// world's are written there as they change: for it, they are written now.
 func (s *Server) saveWorldSnapshot(name string) error {
 	dir, err := s.worldsDir()
 	if err != nil {
 		return err
 	}
-	if err := safefile.WriteYAML(worldFilePath(dir, name), s.exportableWants(false)); err != nil {
+	if name == s.currentWorldName() && s.globalBuilder != nil && s.globalBuilder.KeepsWorldWants() {
+		s.globalBuilder.FlushMemory()
+	} else if err := mywant.KeepWorldWants(mywant.WorldDBPath(dir, name), s.exportableWants(false)); err != nil {
 		return err
 	}
 	// Where the characters were standing is part of the snapshot: a world
@@ -273,10 +289,9 @@ func (s *Server) importWorld(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	path := worldFilePath(dir, name)
 	overwrite := strings.ToLower(r.URL.Query().Get("overwrite")) == "true"
 	if !overwrite {
-		if _, err := os.Stat(path); err == nil {
+		if worldExists(dir, name) {
 			s.JSONError(w, r, http.StatusConflict, "World already exists", name)
 			return
 		}
@@ -361,6 +376,14 @@ func (s *Server) openWorld(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// From here the world's wants are written nowhere until the next world's
+	// are up (core/world_wants.go): tearing them down must not empty the
+	// world being left, nor half-started ones the world being entered.
+	kept := s.globalBuilder.KeepsWorldWants()
+	if kept {
+		s.globalBuilder.HoldWorldWants()
+	}
+
 	if err := s.clearNonSystemWants(); err != nil {
 		s.JSONError(w, r, http.StatusInternalServerError, "Failed to clear current wants", err.Error())
 		return
@@ -373,9 +396,9 @@ func (s *Server) openWorld(w http.ResponseWriter, r *http.Request) {
 	}
 
 	loadedCount := 0
-	targetPath := worldFilePath(dir, name)
-	if _, statErr := os.Stat(targetPath); statErr == nil {
-		wants, err := mywant.LoadWantsFromMemoryFile(targetPath)
+	targetPath := mywant.WorldDBPath(dir, name)
+	{
+		wants, err := mywant.LoadWorldWants(targetPath) // none: a new world
 		if err != nil {
 			s.JSONError(w, r, http.StatusInternalServerError, "Failed to load world", err.Error())
 			return
@@ -406,7 +429,9 @@ func (s *Server) openWorld(w http.ResponseWriter, r *http.Request) {
 				s.JSONError(w, r, http.StatusInternalServerError, "Failed to load world wants", err.Error())
 				return
 			}
-			for i := 0; i < 100; i++ {
+			// All up before the world's wants are written again: one not
+			// yet up would be left out of the world's database.
+			for i := 0; i < 500; i++ {
 				if s.globalBuilder.AreWantsAdded(wantIDs) {
 					break
 				}
@@ -424,6 +449,11 @@ func (s *Server) openWorld(w http.ResponseWriter, r *http.Request) {
 		loadedCount = len(wants)
 	}
 
+	if kept {
+		if err := s.globalBuilder.UseWorldWants(targetPath); err != nil {
+			log.Printf("[WARN] worlds: %q: its wants not kept: %v", name, err)
+		}
+	}
 	s.config.CurrentWorld = name
 	s.saveFrontendConfig()
 

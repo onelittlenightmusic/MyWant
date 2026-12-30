@@ -105,6 +105,10 @@ type ChainBuilder struct {
 	configPath           string                          // Path to original config file
 	memoryPath           string                          // Path to memory file (watched for changes)
 	memDB                *memoryDB                       // the memory, when memoryPath is a .db (memory_db.go)
+	memWriteMu           sync.Mutex                      // one write of the memory at a time
+	worldMu              sync.Mutex                      // guards the two below
+	worldSplit           bool                            // the open world's wants kept apart (world_wants.go)
+	worldWants           *KeptTable                      // where they go; nil while a world is switched
 	memCache             memoryCache                     // each want's bytes in the memory file, made again only when it changed (memory_cache.go)
 	wants                map[string]*runtimeWant         // Runtime want registry, keyed by ID
 	wantNameToID         map[string]string               // Name → ID index for O(1) name lookups (protected by wantsMu)

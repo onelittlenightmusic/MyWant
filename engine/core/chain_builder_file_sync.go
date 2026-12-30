@@ -95,6 +95,9 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 	if cb.memoryPath == "" {
 		return
 	}
+	// One write at a time: the save loop's, and a world's flushed on a switch.
+	cb.memWriteMu.Lock()
+	defer cb.memWriteMu.Unlock()
 
 	// Nothing has changed since the last write, so rebuilding every want and
 	// marshalling them to YAML would only produce bytes we already wrote. The
@@ -148,6 +151,11 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 	// Into the database (memory_db.go): each want's bytes are its row.
 	asDB := cb.memDB != nil
 	var entries []KeptRow
+	// The open world's wants go to its database (world_wants.go), the
+	// system's to state.db; while a world is being switched, its are held.
+	worldWants, split := cb.worldWantsTable()
+	var worldEntries []KeptRow
+	isWorld := map[string]bool{}
 	var f *os.File
 	var w *bufio.Writer
 	tmpPath := cb.memoryPath + ".tmp"
@@ -165,7 +173,11 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 	asJSON := asDB || memoryIsJSON(cb.memoryPath)
 	put := func(id string, data []byte) {
 		if asDB {
-			entries = append(entries, KeptRow{ID: id, Data: data})
+			if split && isWorld[id] {
+				worldEntries = append(worldEntries, KeptRow{ID: id, Data: data})
+			} else {
+				entries = append(entries, KeptRow{ID: id, Data: data})
+			}
 			written++
 			return
 		}
@@ -220,6 +232,7 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 		seenIDs[want.Metadata.ID] = true
 		configWantMap[want.Metadata.Name] = true
 		runtimeWant, exists := wantsSnapshot[want.Metadata.ID]
+		isWorld[want.Metadata.ID] = !want.Metadata.IsSystemWant
 		var running *Want
 		if exists {
 			running = runtimeWant.want
@@ -264,6 +277,7 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 		if !configWantMap[wantName] {
 			// This want exists in runtime but not in config - include it
 			id := runtimeWant.want.Metadata.ID
+			isWorld[id] = !runtimeWant.want.GetMetadata().IsSystemWant
 			key := memoryKeyOf(nil, runtimeWant.want, asJSON)
 			if cached(id, key) {
 				continue
@@ -288,6 +302,13 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 		}
 	}
 	if asDB {
+		// The world's first: a want moving out of state.db is never in neither.
+		if split && worldWants != nil {
+			if err := worldWants.Sync(worldEntries); err != nil {
+				ErrorLog("[MEMORY-DB] writing the world's wants: %v", err)
+				return
+			}
+		}
 		if err := cb.memDB.wants().Sync(entries); err != nil {
 			ErrorLog("[MEMORY-DB] writing the wants: %v", err)
 			return // the cache is not taken: everything is made again next time

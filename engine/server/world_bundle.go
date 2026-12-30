@@ -41,12 +41,12 @@ type worldBundle struct {
 // Only the wants are required: a world with nothing in it yet is still a world,
 // and a missing things file means exactly that rather than an error.
 func readWorldBundle(dir, name string) (*worldBundle, error) {
-	wantsData, err := os.ReadFile(worldFilePath(dir, name))
-	if err != nil {
-		return nil, err
+	if !worldExists(dir, name) {
+		return nil, os.ErrNotExist
 	}
-	var wants []*mywant.Want
-	if err := yaml.Unmarshal(wantsData, &wants); err != nil {
+	// Its wants, kept in its database (core/world_wants.go).
+	wants, err := mywant.LoadWorldWants(mywant.WorldDBPath(dir, name))
+	if err != nil {
 		return nil, err
 	}
 
@@ -108,7 +108,7 @@ func parseWorldUpload(data []byte) (bundle *worldBundle, bundled bool, err error
 // they were. A bundle that carries none, on the other hand, is saying so, and
 // the files are cleared to match.
 func writeWorldBundle(dir, name string, b *worldBundle, bundled bool) error {
-	if err := safefile.WriteYAML(worldFilePath(dir, name), b.Wants); err != nil {
+	if err := mywant.KeepWorldWants(mywant.WorldDBPath(dir, name), b.Wants); err != nil {
 		return err
 	}
 	if !bundled {

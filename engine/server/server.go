@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -236,6 +237,36 @@ func New(config Config) *Server {
 			} else {
 				log.Printf("[WARN] Failed to load memory file %s: %v", config.MemoryPath, err)
 			}
+		}
+	}
+
+	// The open world's wants are kept in its database, <worlds>/<world>.db
+	// (core/world_wants.go); state.db the system's. Non-system wants still in
+	// state.db are the open world's as they last were (kept there before, or
+	// by an older build since): they stand, and move at the first write.
+	if strings.HasSuffix(config.MemoryPath, ".db") {
+		world := config.CurrentWorld
+		if world == "" {
+			world = defaultWorldName
+		}
+		worldDB := mywant.WorldDBPath(filepath.Join(filepath.Dir(config.ConfigPath), "worlds"), world)
+		inState := false
+		for _, w := range initialWants {
+			if !w.Metadata.IsSystemWant {
+				inState = true
+				break
+			}
+		}
+		if !inState {
+			if kept, err := mywant.LoadWorldWants(worldDB); err == nil {
+				initialWants = append(initialWants, kept...)
+				log.Printf("[SERVER] Restored %d wants of world %q from %s\n", len(kept), world, worldDB)
+			} else {
+				log.Printf("[WARN] world %q: %v", world, err)
+			}
+		}
+		if err := globalBuilder.UseWorldWants(worldDB); err != nil {
+			log.Printf("[WARN] world %q: its wants are kept in state.db: %v", world, err)
 		}
 	}
 

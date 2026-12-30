@@ -26,9 +26,9 @@ func TestBackupCarriesWorldThingsDB(t *testing.T) {
 	var db []byte
 	for _, s := range srcs {
 		switch s.path {
-		case "worlds/things/w.db":
+		case "worlds/w.db":
 			db = s.data
-		case "worlds/things/w.db-wal", "worlds/things/w.db-shm":
+		case "worlds/w.db-wal", "worlds/w.db-shm":
 			t.Errorf("side file in the backup: %s", s.path)
 		}
 	}
@@ -46,7 +46,7 @@ func TestBackupCarriesWorldThingsDB(t *testing.T) {
 	if err := c.QueryRow(`SELECT count(*) FROM things`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("copy: %d %v", n, err)
 	}
-	if _, err := os.Stat(filepath.Join(home, "worlds", "things", "w.db")); err != nil {
+	if _, err := os.Stat(filepath.Join(home, "worlds", "w.db")); err != nil {
 		t.Fatal(err)
 	}
 }
