@@ -97,8 +97,21 @@ func offerPrompt(req offerRequest, speakerName, personName string) string {
 		fmt.Fprintf(&b, "いま: %s\n", strings.TrimSpace(req.Situation))
 	}
 	b.WriteString("候補:")
+	rated := false
 	for i, c := range req.Cands {
-		fmt.Fprintf(&b, "\n%d. %s", i+1, c.Text)
+		r := offerRates.rateWords(c)
+		rated = rated || r != ""
+		fmt.Fprintf(&b, "\n%d. %s%s", i+1, c.Text, r)
+	}
+	// What was taken up before (offer_rates.go), once enough is counted.
+	if avoid := offerRates.avoided(); rated || len(avoid) > 0 {
+		b.WriteString("\n（受けられた率は、これまでに勧めて、はい・いいえの答えがあったもののうち、はいの割合）")
+		if len(avoid) > 0 {
+			b.WriteString("\n断られやすい勧め:")
+			for _, a := range avoid {
+				b.WriteString("\n- " + a)
+			}
+		}
 	}
 	fmt.Fprintf(&b, "\n答え方: 勧めるものを1行に1つ「番号: 一言」（一言は30字以内の問いかけ）、最大%dつ。勧めるものがなければ「%s」とだけ。", req.Max, types.MindQuiet)
 	return b.String()

@@ -171,7 +171,7 @@ func (s *Server) rateNotice(w http.ResponseWriter, r *http.Request) {
 		l.Reason = "the person took back the rating of the notice"
 	}
 	noticesMu.Lock()
-	err := appendJSONLine(initiativeHomeFile("robot-initiative-labels.jsonl"), l)
+	err := keepLabel(l)
 	if err == nil {
 		err = noticeStore().Rate(id, body.Rating, l.At, body.Character, body.Device)
 	}
@@ -203,12 +203,12 @@ func (s *Server) rateNotice(w http.ResponseWriter, r *http.Request) {
 // noticeDecisionID is the decision a rating of the notice labels: the one the
 // robot recorded for it, else one entered now (its words, the news question).
 func (s *Server) noticeDecisionID(n noticeRecord) string {
-	logPath := initiativeHomeFile("robot-initiative.jsonl")
-	if ri := s.initiative; ri != nil {
-		logPath = ri.logPath
-	}
 	found := ""
-	readJSONLines(logPath, func(rec initiativeRecord) {
+	since := time.Now().Add(-48 * time.Hour)
+	if at, err := time.Parse(time.RFC3339, n.At); err == nil {
+		since = at.Add(-time.Hour)
+	}
+	eachDecision(since, func(rec initiativeRecord) {
 		if rec.NoticeID == n.ID && rec.ID != "" && rec.State != "" {
 			found = rec.ID
 		}
@@ -225,7 +225,7 @@ func (s *Server) noticeDecisionID(n noticeRecord) string {
 	if n.News != nil {
 		rec.Answers = map[string]decisionAnswer{newsQuestionID: *n.News}
 	}
-	_ = appendJSONLine(logPath, rec)
+	keepDecision(rec)
 	return rec.ID
 }
 

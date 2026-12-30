@@ -71,7 +71,7 @@ func (s *Server) outputNews(w *mywant.Want, msg, moment string) (decisionAnswer,
 	if ri == nil || w == nil || characterWantTypes[w.Metadata.Type] || !pushFiltered(w) {
 		return decisionAnswer{}, "", false
 	}
-	text := outputNewsText(w.Metadata.Name, msg, moment)
+	text := outputNewsText(w.Metadata.Name, msg, moment) + newsFacts(newestCursorCharacter(), w.Metadata.Type, time.Now())
 	d := pushDecision{
 		At: time.Now().Format(time.RFC3339), WantID: w.Metadata.ID, Want: w.Metadata.Name,
 		WantType: w.Metadata.Type, Text: text, Min: pushNewsThreshold(), Push: "sent",

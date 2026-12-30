@@ -173,8 +173,9 @@ func (s *Server) characterOffersStep(now time.Time) {
 func (s *Server) characterOffer(c, p, speaker string) {
 	now := time.Now()
 	cands := s.gateOffers(s.bondOffers(p, c, "", "", now), mywant.AnswerWant, now)
-	picks := s.decideOffer(offerRequest{Trigger: triggerBeside, Speaker: c, Person: p,
-		Situation: offerNow(now), Cands: cands, Max: 1})
+	req := offerRequest{Trigger: triggerBeside, Speaker: c, Person: p,
+		Situation: offerNow(now), Cands: cands, Max: 1}
+	picks := s.decideOffer(req)
 	if len(picks) == 0 {
 		return
 	}
@@ -183,6 +184,7 @@ func (s *Server) characterOffer(c, p, speaker string) {
 		return
 	}
 	pick := picks[0]
+	offerID := s.offerMade("", req, pick.Cand, now)
 	recordSpeech(c, pick.Words, "offer")
 	s.appendToCharacterChat(c, pick.Words)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -193,6 +195,13 @@ func (s *Server) characterOffer(c, p, speaker string) {
 	})
 	mywant.StoreStateMulti(mouth, map[string]any{"mind_status": "idle"})
 	log.Printf("[offer] beside %s → %s: %s (%v)", c, p, pick.Cand.Key, chosen)
+	if ok {
+		outcome := offerDeclined
+		if chosen == "yes" {
+			outcome = offerAccepted
+		}
+		offerLog.answered(offerID, outcome, time.Now())
+	}
 	if !ok || chosen != "yes" || pick.Cand.run == nil {
 		return
 	}

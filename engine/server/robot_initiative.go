@@ -37,7 +37,6 @@ import (
 	"log"
 	"mywant/engine/safefile"
 	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -486,7 +485,8 @@ func initiativeEventText(sit initiativeSituation) string {
 	if sit.Event.Kind != initiativeOutput {
 		return ""
 	}
-	return outputNewsText(sit.Event.WantName, sit.Event.Message, sit.Event.Moment)
+	return outputNewsText(sit.Event.WantName, sit.Event.Message, sit.Event.Moment) +
+		newsFacts(newestCursorCharacter(), sit.Event.WantType, sit.Event.At)
 }
 
 // outputNewsText is a want's new answer as Laya reads it — the same words for
@@ -575,7 +575,6 @@ type robotInitiative struct {
 	lastSpoke time.Time // the robot said something unasked
 	lastEvent time.Time // the last event, or the start
 	idleFired bool      // the current quiet has had its event
-	logPath   string
 }
 
 func robotInitiativeEnabled() bool {
@@ -598,7 +597,6 @@ func (s *Server) startRobotInitiative() {
 		events:    make(chan initiativeEvent, 16),
 		started:   time.Now(),
 		lastEvent: time.Now(),
-		logPath:   filepath.Join(mywant.MyWantHomeDir(), "robot-initiative.jsonl"),
 	}
 	ri.decider = &robotDecider{}
 	s.initiative = ri
@@ -834,22 +832,10 @@ func (s *Server) robotTakeInitiative(ri *robotInitiative, ev initiativeEvent) in
 	return rec
 }
 
-// keep appends the decision to the log: the rows to teach Laya with.
+// keep puts the decision in the robot's story: the rows to teach Laya with
+// (robot_decisions.go).
 func (ri *robotInitiative) keep(rec initiativeRecord) {
-	if ri.logPath == "" {
-		return
-	}
-	line, err := json.Marshal(rec)
-	if err != nil {
-		return
-	}
-	f, err := os.OpenFile(ri.logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		log.Printf("[initiative] could not keep the decision: %v", err)
-		return
-	}
-	defer f.Close()
-	_, _ = f.Write(append(line, '\n'))
+	keepDecision(rec)
 }
 
 // chebyshev is the distance in cells, diagonals counting one.

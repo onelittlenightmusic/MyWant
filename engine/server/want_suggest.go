@@ -246,7 +246,8 @@ func (g *wantSuggester) make(k suggestKey, gen int, offered []string) {
 	// is ~9 s), it is not offered.
 	// Asked through the one interface every offer has (offer_model.go:
 	// trigger stay, the want offering), its one candidate the rules chose.
-	cand := offerCandidate{Text: strings.TrimRight(sg.Fact, "。") + "。" + sg.Label, Ask: suggestPlain(sg)}
+	cand := offerCandidate{Key: "visitor", Text: strings.TrimRight(sg.Fact, "。") + "。" + sg.Label, Ask: suggestPlain(sg),
+		Type: g.typeOfWant(k.want), Capability: sg.Capability}
 	req := offerRequest{Trigger: triggerStay, Speaker: k.want, Person: k.character,
 		Situation: offerNow(now), Cands: []offerCandidate{cand}, Max: 1}
 	ctx, cancel := context.WithTimeout(context.Background(), suggestAfter-time.Second)
@@ -310,6 +311,10 @@ func (g *wantSuggester) say(k suggestKey, gen int) {
 	v.offered = append(v.offered, sg.Capability)
 	g.byID[sg.ID] = sg
 	g.hour[k.character] = append(g.hour[k.character], now)
+	if g.noticeFn == nil { // a test's offers are not kept
+		offerLog.made(offerRow{ID: sg.ID, Speaker: k.want, SpeakerKind: "want", Person: k.character,
+			Trigger: string(triggerStay), Kind: "visitor", Type: g.typeOfWant(k.want), Capability: sg.Capability, Want: k.want}, now)
+	}
 	g.publish("want_suggest", sg)
 	g.notice(sg)
 	log.Printf("[visitor-offer] said %s → %s %s %s", k.want, k.character, sg.Capability, sg.ID)
@@ -404,6 +409,7 @@ func (g *wantSuggester) takenLocked(k suggestKey, v *suggestVisit) {
 	sg := v.open
 	sg.taken = true
 	v.open = nil
+	offerLog.answered(sg.ID, offerAccepted, g.now())
 	g.store.suggestOutcome(k.want, k.character, true, g.now())
 	if len(v.offered) < suggestPerVisit && v.leftAt.IsZero() {
 		g.scheduleLocked(k, v, suggestNextAfter)
@@ -478,6 +484,7 @@ func (g *wantSuggester) decline(id, character string, device ...string) bool {
 	log.Printf("[visitor-offer] declined %s → %s %s %s", sg.Want, sg.Character, sg.Capability, sg.ID)
 	noticeAnsweredBy(sg.ID, offerReply(1), rowReader{Character: sg.Character, Device: firstOf(device)})
 	k := suggestKey{sg.Want, sg.Character}
+	offerLog.answered(sg.ID, offerDeclined, g.now())
 	g.judgeLocked(k, sg)
 	delete(g.byID, id)
 	if v := g.visits[k]; v != nil && v.open == sg {
@@ -510,6 +517,7 @@ func (g *wantSuggester) take(id, character string, device ...string) (*suggestio
 		}
 		sg.taken = true
 		g.store.suggestOutcome(sg.Want, sg.Character, true, g.now())
+		offerLog.answered(sg.ID, offerAccepted, g.now())
 	}
 	return sg, true
 }
@@ -539,7 +547,8 @@ func (g *wantSuggester) boardCandidate(wantID string, offered []string, now time
 	if name := s.typeSpokenName(w.Metadata.Type); name != "" {
 		role = name
 	}
-	sg, ok := suggestFrom(def.Capabilities, func(name string) bool {
+	// Best-taken first, once enough is counted (offer_rates.go).
+	sg, ok := suggestFrom(offerRates.orderCaps(w.Metadata.Type, def.Capabilities), func(name string) bool {
 		for _, o := range offered {
 			if o == name {
 				return false
@@ -1142,5 +1151,16 @@ func (g *wantSuggester) toldAlready(k suggestKey, sg *suggestion) string {
 		return "told already: " + key
 	}
 	sg.items = []string{key}
+	return ""
+}
+
+// typeOfWant is the type of the want (none in a test without a server).
+func (g *wantSuggester) typeOfWant(id string) string {
+	if g.s == nil {
+		return ""
+	}
+	if w := g.s.findWantByIDOrName(id); w != nil {
+		return w.Metadata.Type
+	}
 	return ""
 }

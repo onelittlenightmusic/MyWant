@@ -117,13 +117,10 @@ func appendJSONLine(path string, v any) error {
 	return err
 }
 
-// initiativeLabels is the label of each decision, the last one given winning.
+// initiativeLabels is the label of each decision learnt from, the last one
+// given winning.
 func initiativeLabels() map[string]initiativeLabel {
-	out := map[string]initiativeLabel{}
-	readJSONLines(initiativeHomeFile("robot-initiative-labels.jsonl"), func(l initiativeLabel) {
-		out[l.ID] = l
-	})
-	return out
+	return labelsSince(learnSince(time.Now()))
 }
 
 // robotLabelInitiatives labels the decisions old enough to have an outcome.
@@ -131,7 +128,7 @@ func (s *Server) robotLabelInitiatives(ri *robotInitiative, now time.Time) {
 	labels := initiativeLabels()
 	wait := initiativeLabelWait()
 	spokenTo := s.robotLastSpokenTo()
-	readJSONLines(ri.logPath, func(rec initiativeRecord) {
+	eachDecision(learnSince(now), func(rec initiativeRecord) {
 		if rec.ID == "" || rec.Event != initiativeOutput || rec.WantID == "" || rec.Injected {
 			return
 		}
@@ -151,7 +148,7 @@ func (s *Server) robotLabelInitiatives(ri *robotInitiative, now time.Time) {
 		} else if !spokenTo.Before(at) && spokenTo.Sub(at) <= wait {
 			l.Gold[newsQuestionID], l.Reason = "news", "the person spoke to the robot after it"
 		}
-		if err := appendJSONLine(initiativeHomeFile("robot-initiative-labels.jsonl"), l); err == nil {
+		if err := keepLabel(l); err == nil {
 			log.Printf("[initiative] %s (%s) labelled %s: %s", rec.ID, rec.Want, l.Interrupt, l.Reason)
 		}
 	})
@@ -219,12 +216,12 @@ type initiativeExample struct {
 // initiativeTrainingRows are the labelled decisions as training rows: those
 // within the window as they are, the older compressed — and every question
 // asked, as last worded.
-func initiativeTrainingRows(logPath string, now time.Time) (recent, older []map[string]any, questions map[string]decisionQuestion) {
-	labels := initiativeLabels()
+func initiativeTrainingRows(now time.Time) (recent, older []map[string]any, questions map[string]decisionQuestion) {
+	labels := labelsSince(learnSince(now))
 	questions = initiativeQuestions(nil)
 	questions[offerQuestionID] = offerQuestion
 	var examples []initiativeExample
-	readJSONLines(logPath, func(rec initiativeRecord) {
+	eachDecision(learnSince(now), func(rec initiativeRecord) {
 		for id, q := range rec.Questions {
 			questions[id] = q
 		}
@@ -321,7 +318,7 @@ func (s *Server) robotRetrain(ri *robotInitiative, labels int) bool {
 	}
 	go func() {
 		defer initiativeTraining.Store(false)
-		recent, older, questions := initiativeTrainingRows(ri.logPath, time.Now())
+		recent, older, questions := initiativeTrainingRows(time.Now())
 		rows := initiativeTrainingSet(recent, older, s.offerSeedRows())
 		log.Printf("[initiative] retraining on %d recent replies, %d rows from older ones (%d rows with the made ones)",
 			len(recent), len(older), len(rows))
@@ -343,7 +340,7 @@ func (s *Server) robotRetrain(ri *robotInitiative, labels int) bool {
 func (s *Server) initiativeStatus() map[string]any {
 	decisions := 0
 	if s.initiative != nil {
-		readJSONLines(s.initiative.logPath, func(initiativeRecord) { decisions++ })
+		eachDecision(learnSince(time.Now()), func(initiativeRecord) { decisions++ })
 	}
 	labels := len(initiativeLabels())
 	last := initiativeLastTrained()

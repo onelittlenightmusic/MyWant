@@ -599,6 +599,9 @@ func (s *Server) Start() error {
 	// A character offering what it can, in its own model's words, to a person
 	// who stays beside it (character_offer.go) — not in a conversation.
 	go s.watchCharacterOffers()
+	// What happened, counted once an hour into statistics; how offers were
+	// taken up read back for the next (stats_batch.go, offer_rates.go).
+	s.startStats()
 	// A character in charge of a theme coming to tell somebody something
 	// (character_theme.go).
 	go s.watchThemes()
@@ -696,6 +699,9 @@ func (s *Server) Start() error {
 		log.Printf("[notices] %d offers ended: their visitor is out of hearing of the want", n)
 	}
 
+	// The robot's decisions are its story's now (robot_decisions.go): the
+	// files of before taken in once.
+	takeInDecisionFiles(time.Now())
 	// The robot acting on events, not only when spoken to (off unless asked).
 	s.startRobotInitiative()
 

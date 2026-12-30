@@ -230,8 +230,9 @@ func (s *Server) pickSuggestions(base string, cands []offerCandidate, now time.T
 	}
 	ri := s.initiative
 	by := s.offerModelOf(robotCharacterID)
-	picks := s.decideOffer(offerRequest{Trigger: triggerChatOpen, Speaker: robotCharacterID,
-		Person: newestCursorCharacter(), Situation: base, Cands: cands, Max: suggestMaxAll})
+	req := offerRequest{Trigger: triggerChatOpen, Speaker: robotCharacterID,
+		Person: newestCursorCharacter(), Situation: base, Cands: cands, Max: suggestMaxAll}
+	picks := s.decideOffer(req)
 	var shown []shownSuggestion
 	batch := fmt.Sprintf("suggest-%d", now.UnixNano())
 	for i, pk := range picks {
@@ -248,6 +249,7 @@ func (s *Server) pickSuggestions(base string, cands []offerCandidate, now time.T
 		if ri != nil {
 			ri.keep(rec)
 		}
+		s.offerMade(rec.ID, req, c, now)
 		shown = append(shown, shownSuggestion{
 			robotSuggestion: robotSuggestion{ID: rec.ID, Pill: pill, Ask: c.Ask, WantID: c.WantID, Type: c.Type},
 			cand:            c, batch: batch, at: now,
@@ -289,12 +291,15 @@ func (s *Server) takeSuggestion(id string) (string, bool) {
 	robotSuggests.kept = kept
 	robotSuggests.shown, robotSuggests.state = nil, ""
 	robotSuggests.Unlock()
+	offerLog.answered(taken.ID, offerAccepted, time.Now())
+	for _, o := range others {
+		offerLog.answered(o.ID, offerDeclined, time.Now())
+	}
 	at := time.Now().Format(time.RFC3339)
-	labels := initiativeHomeFile("robot-initiative-labels.jsonl")
-	_ = appendJSONLine(labels, initiativeLabel{ID: taken.ID, At: at, By: "person",
+	_ = keepLabel(initiativeLabel{ID: taken.ID, At: at, By: "person",
 		Gold: map[string]string{offerQuestionID: "accept"}, Reason: "the person pressed the pill: " + taken.Pill})
 	for _, o := range others {
-		_ = appendJSONLine(labels, initiativeLabel{ID: o.ID, At: at, By: "person",
+		_ = keepLabel(initiativeLabel{ID: o.ID, At: at, By: "person",
 			Gold: map[string]string{offerQuestionID: "skip"}, Reason: "another pill was pressed: " + taken.Pill})
 	}
 	return taken.Pill, true

@@ -93,7 +93,7 @@ func (s *Server) handleRobotInitiativeLabel(w http.ResponseWriter, r *http.Reque
 	}
 	l := initiativeLabel{ID: req.ID, At: time.Now().Format(time.RFC3339), Gold: map[string]string{newsQuestionID: gold},
 		By: "person", Reason: "the person said so"}
-	if err := appendJSONLine(initiativeHomeFile("robot-initiative-labels.jsonl"), l); err != nil {
+	if err := keepLabel(l); err != nil {
 		httpError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

@@ -342,8 +342,9 @@ func (s *Server) robotOffer(ri *robotInitiative, sit initiativeSituation) {
 	tiles, _ := s.robotTiles()
 	situation := initiativeEventText(sit) + offerNow(now) + offerWhere(sit.PersonX, sit.PersonY, sit.HasPerson, tiles)
 	person := newestCursorCharacter()
-	picks := s.decideOffer(offerRequest{Trigger: triggerNews, Speaker: robotCharacterID, Person: person,
-		Situation: situation, Cands: cands, Max: 1})
+	req := offerRequest{Trigger: triggerNews, Speaker: robotCharacterID, Person: person,
+		Situation: situation, Cands: cands, Max: 1}
+	picks := s.decideOffer(req)
 	if len(picks) == 0 {
 		return
 	}
@@ -359,6 +360,7 @@ func (s *Server) robotOffer(ri *robotInitiative, sit initiativeSituation) {
 		rec.Offered = append(rec.Offered, x.Key)
 	}
 	ri.keep(rec)
+	s.offerMade(rec.ID, req, c, now)
 	robotOffers.Lock()
 	robotOffers.pending = &pendingOffer{ID: rec.ID, Cand: c, At: now, Asked: c.Ask, Injected: sit.Event.Injected}
 	robotOffers.Unlock()
@@ -425,11 +427,12 @@ func (s *Server) robotOfferReply(said string) (string, bool) {
 	robotOffers.Unlock()
 	s.showOffer("", "")
 	if !p.Proposal {
-		_ = appendJSONLine(initiativeHomeFile("robot-initiative-labels.jsonl"), initiativeLabel{
+		_ = keepLabel(initiativeLabel{
 			ID: p.ID, At: time.Now().Format(time.RFC3339), By: "person",
 			Gold: map[string]string{offerQuestionID: kind}, Reason: "the person answered the offer: " + said,
 		})
 	}
+	offerLog.answered(p.ID, map[string]string{"accept": offerAccepted, "skip": offerDeclined}[kind], time.Now())
 	if kind == "skip" {
 		log.Printf("[offer] %s declined", p.Cand.Key)
 		return "わかりました。やめておきます。", true
@@ -471,7 +474,7 @@ func robotOfferExpire(now time.Time) bool {
 	if p.Injected || p.Proposal {
 		return true
 	}
-	_ = appendJSONLine(initiativeHomeFile("robot-initiative-labels.jsonl"), initiativeLabel{
+	_ = keepLabel(initiativeLabel{
 		ID: p.ID, At: now.Format(time.RFC3339), By: "outcome",
 		Gold: map[string]string{offerQuestionID: "skip"}, Reason: "no reply to the offer",
 	})
