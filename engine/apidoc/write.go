@@ -135,7 +135,10 @@ func Pages(routes []Route) (map[string][]byte, []byte) {
 		s = strings.ReplaceAll(s, "&", "&amp;")
 		s = strings.ReplaceAll(s, "<", "&lt;")
 		s = strings.ReplaceAll(s, ">", "&gt;")
-		s = strings.ReplaceAll(s, "{{", "&#123;&#123;")
+		// Every brace, not only Vue's {{: markdown-it-attrs reads a {…} that ends a
+		// line as attributes ({"how": "ride" | …} failed the build as a duplicate).
+		s = strings.ReplaceAll(s, "{", "&#123;")
+		s = strings.ReplaceAll(s, "}", "&#125;")
 		return s
 	}
 	cell := func(s string) string { return strings.ReplaceAll(esc(s), "|", "\\|") }
