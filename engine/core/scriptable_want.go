@@ -43,6 +43,7 @@ func (s *ScriptableWant) Initialize() {
 	// GetParameter/GetStringParam call) to see an unset value even though a
 	// default was declared.
 	if len(s.WantTypeDefinition.Parameters) > 0 {
+		s.metadataMutex.Lock() // as GetSpec clones under it
 		if s.Spec.Params == nil {
 			s.Spec.Params = make(map[string]any)
 		}
@@ -54,6 +55,7 @@ func (s *ScriptableWant) Initialize() {
 				s.Spec.Params[paramDef.Name] = paramDef.Default
 			}
 		}
+		s.metadataMutex.Unlock()
 	}
 
 	// Copy spec params into state using declared labels.

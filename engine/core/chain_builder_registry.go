@@ -2,6 +2,7 @@ package mywant
 
 import (
 	"fmt"
+	"maps"
 	"mywant/engine/bundled"
 )
 
@@ -300,7 +301,9 @@ func (cb *ChainBuilder) createCustomTargetWant(want *Want) (any, error) {
 func (cb *ChainBuilder) mergeWithCustomDefaults(spec WantSpec, config CustomTargetTypeConfig) WantSpec {
 	merged := spec
 
-	// Merge default parameters (user params take precedence)
+	// Merge default parameters (user params take precedence) — into a map of
+	// its own: spec's is the want's, read by others meanwhile (GetSpec).
+	merged.Params = maps.Clone(merged.Params)
 	if merged.Params == nil {
 		merged.Params = make(map[string]any)
 	}

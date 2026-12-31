@@ -159,42 +159,44 @@ func migrateGlobalKeys(wants []*mywant.Want, renames map[string]string) int {
 		}
 		changed := false
 
-		for i := range w.Spec.Exposes {
-			e := &w.Spec.Exposes[i]
-			for _, field := range []*string{&e.As, &e.AsGoal, &e.AsPlan, &e.AsGlobalParam} {
-				if neu, ok := rename(*field); ok {
-					*field = neu
+		w.EditSpec(func(sp *mywant.WantSpec) {
+			for i := range sp.Exposes {
+				e := &sp.Exposes[i]
+				for _, field := range []*string{&e.As, &e.AsGoal, &e.AsPlan, &e.AsGlobalParam} {
+					if neu, ok := rename(*field); ok {
+						*field = neu
+						changed = true
+					}
+				}
+			}
+
+			if len(sp.Imports) > 0 {
+				imports := make(map[string]string, len(sp.Imports))
+				for k, v := range sp.Imports {
+					if neu, ok := rename(k); ok {
+						imports[neu] = v
+						changed = true
+						continue
+					}
+					imports[k] = v
+				}
+				sp.Imports = imports
+			}
+
+			for k, v := range sp.Params {
+				if neu, ok := renameParamRef(v, renames); ok {
+					sp.Params[k] = neu
 					changed = true
 				}
 			}
-		}
 
-		if len(w.Spec.Imports) > 0 {
-			imports := make(map[string]string, len(w.Spec.Imports))
-			for k, v := range w.Spec.Imports {
-				if neu, ok := rename(k); ok {
-					imports[neu] = v
+			for i := range sp.When {
+				if neu, ok := rename(sp.When[i].FromGlobalParam); ok {
+					sp.When[i].FromGlobalParam = neu
 					changed = true
-					continue
 				}
-				imports[k] = v
 			}
-			w.Spec.Imports = imports
-		}
-
-		for k, v := range w.Spec.Params {
-			if neu, ok := renameParamRef(v, renames); ok {
-				w.Spec.Params[k] = neu
-				changed = true
-			}
-		}
-
-		for i := range w.Spec.When {
-			if neu, ok := rename(w.Spec.When[i].FromGlobalParam); ok {
-				w.Spec.When[i].FromGlobalParam = neu
-				changed = true
-			}
-		}
+		})
 
 		// Correlation labels carry the key inside them
 		// ("stateAccess/consumer:expose/<key>"). They are derived from the specs

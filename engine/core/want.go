@@ -1974,9 +1974,14 @@ func (n *Want) SetWantTypeDefinition(typeDef *WantTypeDefinition) {
 	//   2. spec.params {fromGlobalParam: key}   (want-level global ref)
 	//   3. want-type YAML default value
 	//   4. want-type defaultGlobalParameter      (lowest)
+	// Written under metadataMutex, as GetSpec clones under it: a reconcile
+	// cloning the spec while the defaults go in crashed the process
+	// ("concurrent map clone and map write").
+	n.metadataMutex.Lock()
 	if n.Spec.Params == nil {
 		n.Spec.Params = make(map[string]any)
 	}
+	n.metadataMutex.Unlock()
 
 	// Priority 2: resolve any {fromGlobalParam: key} entries. Resolved values go
 	// into n.resolvedParams, NOT n.Spec.Params — see the resolvedParams field
@@ -1995,6 +2000,7 @@ func (n *Want) SetWantTypeDefinition(typeDef *WantTypeDefinition) {
 		}
 	}
 
+	n.metadataMutex.Lock()
 	for _, paramDef := range typeDef.Parameters {
 		if _, exists := n.Spec.Params[paramDef.Name]; exists {
 			// Priority 1 or 2 already resolved — keep as-is
@@ -2022,6 +2028,7 @@ func (n *Want) SetWantTypeDefinition(typeDef *WantTypeDefinition) {
 			}
 		}
 	}
+	n.metadataMutex.Unlock()
 
 	// globalOverrideFrom: if the named global parameter exists and is a JSON object,
 	// its fields are spread into spec.params with the highest priority — overriding
@@ -2039,7 +2046,9 @@ func (n *Want) SetWantTypeDefinition(typeDef *WantTypeDefinition) {
 				}
 			}
 			if obj != nil {
+				n.metadataMutex.Lock()
 				maps.Copy(n.Spec.Params, obj)
+				n.metadataMutex.Unlock()
 				n.StoreLog("[PARAM] globalOverrideFrom: applied %d fields from global param %q", len(obj), typeDef.GlobalOverrideFrom)
 			}
 		}
@@ -2137,6 +2146,19 @@ func cloneMetadata(m Metadata) Metadata {
 		m.Correlation = append([]CorrelationEntry(nil), m.Correlation...)
 	}
 	return m
+}
+
+// EditSpec changes the want's Spec under metadataMutex, the lock GetSpec
+// copies it under: a write to its maps (Params, Imports) from outside the lock
+// while a reconcile copies them stops the process ("concurrent map clone and
+// map write"). fn must not call the want's own locking methods.
+func (w *Want) EditSpec(fn func(spec *WantSpec)) {
+	if w == nil {
+		return
+	}
+	w.metadataMutex.Lock()
+	defer w.metadataMutex.Unlock()
+	fn(&w.Spec)
 }
 
 // GetSpec returns a deep copy of the want's Spec, snapshotted under

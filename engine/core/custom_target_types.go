@@ -2,6 +2,7 @@ package mywant
 
 import (
 	"fmt"
+	"maps"
 	"sync"
 )
 
@@ -169,7 +170,9 @@ func RegisterCustomTargetType(registry *CustomTargetTypeRegistry, typeName, desc
 		DefaultRecipe: recipePath,
 		DefaultParams: defaultParams,
 		CreateTargetFunc: func(metadata Metadata, spec WantSpec) *Target {
-			// Merge default params with provided params
+			// Merge default params with provided params — into a map of its
+			// own: spec's is shared with the want it came from (GetSpec).
+			spec.Params = maps.Clone(spec.Params)
 			if spec.Params == nil {
 				spec.Params = make(map[string]any)
 			}

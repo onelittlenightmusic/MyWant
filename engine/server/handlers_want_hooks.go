@@ -712,7 +712,8 @@ func (h *DatetimeWordsHook) Run(want *mywant.Want, _ []*mywant.Want, _ []*mywant
 		if !ok {
 			return fmt.Errorf("%s: 「%s」を日時として読めません（明日、土曜の朝、明日 9時、12/3 18:00 など）", pd.Name, s)
 		}
-		want.Spec.Params[pd.Name] = t.Format(time.RFC3339)
+		at := t.Format(time.RFC3339)
+		want.EditSpec(func(sp *mywant.WantSpec) { sp.Params[pd.Name] = at })
 	}
 	return nil
 }
