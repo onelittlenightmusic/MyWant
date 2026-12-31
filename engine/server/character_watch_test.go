@@ -255,3 +255,54 @@ once: "{day}"
 		}
 	}
 }
+
+// A trigger's with: each line told too is a stop of its own want, in order
+// (a tour goes to them); one not holding is no stop.
+func TestWatchWithStops(t *testing.T) {
+	woke := tellFrom(t, `
+if: woke_by
+say: "おはようございます。"
+once: "{woke_by}"
+`)
+	final := tellFrom(t, `
+if: game_final
+checkedAt: game_start
+fresh: 18h
+say: "{team_name} {team_score}-{opponent_score} {opponent_name}"
+once: "{game_start}"
+`)
+	sunny := tellFrom(t, `
+if: summary
+say: "{summary}"
+once: "{summary}"
+`)
+	tells := map[string]mywant.CapabilityTell{"bed": woke, "game_score": final, "weather": sunny}
+	tellOf := func(w, c string) (mywant.CapabilityTell, bool) { v, ok := tells[w]; return v, ok }
+	now := testAt("2027-01-04 07:30")
+	states := map[string]map[string]any{
+		"bed":        {"woke_by": "me"},
+		"game_score": {"game_final": true, "game_start": "2027-01-03T21:25Z", "team_name": "49ers", "team_score": 27, "opponent_score": 20, "opponent_name": "Eagles"},
+		"weather":    {"summary": "快晴 7°C"},
+	}
+	read := func(wt string) (watchRead, bool) {
+		st, ok := states[wt]
+		if !ok {
+			return watchRead{}, false
+		}
+		r := watchOf(st)
+		r.ID = "id-" + wt
+		return r, true
+	}
+	watch := mywant.CharacterWatch{Triggers: []ws.CharacterTrigger{{WantType: "bed", Capability: "woke", With: []string{"weather#today", "gmail#travel_mail", "game_score#final"}}}}
+	w, ok := watchWord(watch, tellOf, read, now)
+	if !ok || w.Text != "おはようございます。\n快晴 7°C\n49ers 27-20 Eagles" {
+		t.Fatalf("%v %q", ok, w.Text)
+	}
+	if len(w.Stops) != 2 || w.Stops[0].WantID != "id-weather" || w.Stops[1].WantID != "id-game_score" || w.Stops[1].Text != "49ers 27-20 Eagles" {
+		t.Fatalf("%+v", w.Stops)
+	}
+	// The game long over (a day and more after kickoff): not told.
+	if w, _ := watchWord(watch, tellOf, read, testAt("2027-01-05 07:30")); len(w.Stops) != 1 {
+		t.Fatalf("an old game told: %+v", w.Stops)
+	}
+}

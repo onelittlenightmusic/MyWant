@@ -143,6 +143,7 @@ func watchWith(word themeWord, with []string, tellOf func(wantType, capability s
 		if more, ok := watchTell(wt, c, t, read, now); ok {
 			word.Text += "\n" + more.Text
 			word.Next += "\n" + more.Text
+			word.Stops = append(word.Stops, themeStop{WantID: more.WantID, Text: more.Text, Items: more.Items})
 		}
 	}
 	return word
@@ -399,6 +400,10 @@ func watchTime(field func(string) any, at string) time.Time {
 	}
 	v := strings.ReplaceAll(strings.TrimSpace(watchFill(at, field)), "/", "-")
 	if t, err := time.Parse(time.RFC3339, v); err == nil {
+		return t.In(time.Local)
+	}
+	// Minutes and a zone, no seconds (ESPN's "2027-01-03T21:25Z").
+	if t, err := time.Parse("2006-01-02T15:04Z07:00", v); err == nil {
 		return t.In(time.Local)
 	}
 	for _, layout := range []string{"2006-01-02 15:04", "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02T15:04"} {

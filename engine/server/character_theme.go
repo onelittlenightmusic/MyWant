@@ -93,6 +93,9 @@ type themeWord struct {
 	// Items: the answer items it tells of — read when it reaches them
 	// (told_items.go).
 	Items []string `json:"items,omitempty"`
+	// Stops: what of its trigger's with was told too, each from its own want
+	// — where a tour takes them (ride_flow.go), in order.
+	Stops []themeStop `json:"stops,omitempty"`
 	// What it was told by: the want type, the answer (its result history
 	// entry, whose trace it is told in), the tell's conditions (tellRule),
 	// and when the thing told of is.
@@ -100,6 +103,13 @@ type themeWord struct {
 	Answer   string    `json:"answer,omitempty"`
 	Rule     string    `json:"rule,omitempty"`
 	At       time.Time `json:"at,omitzero"`
+}
+
+// themeStop is one want a tour stops at, and what is said there.
+type themeStop struct {
+	WantID string   `json:"wantId"`
+	Text   string   `json:"text"`
+	Items  []string `json:"items,omitempty"`
 }
 
 // themeVisit is a character come to tell a person something.

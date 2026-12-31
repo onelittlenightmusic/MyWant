@@ -6,6 +6,9 @@ package server
 //	ride    — it asks the person to ride with it (its vehicle, spec.ride);
 //	          declined, or not answered in rideAskWait, nothing more is done.
 //	takeTo  — it walks to the want it told of, the person riding with it.
+//	tour    — it takes them, riding, to each want what it told came from
+//	          (its trigger's with, in order), saying there what it told of
+//	          it; they are let down at the last. 止める stops it on the way.
 //	ask     — it says to its own mind what to do of what it told (the
 //	          words, {item.<field>} filled in), as the person would: a
 //	          mind's character goes on to do it.
@@ -59,6 +62,7 @@ type rideFlow struct {
 	Vehicle   string    `json:"vehicle"`
 	WantID    string    `json:"wantId"`
 	Items     []string  `json:"items,omitempty"`
+	stops     []themeStop
 	Phase     string    `json:"phase"` // asking | riding | there | off | stopped
 	Say       string    `json:"say,omitempty"`
 	At        time.Time `json:"at"`
@@ -66,6 +70,7 @@ type rideFlow struct {
 	trace     string
 	answer    chan string
 	rode      bool
+	went      bool // 行きましょう said: a tour's next stops go on without it
 	off       bool // let down where it took them
 	// stop: closed when the person stops it (やめる, Escape) — at any line.
 	stop     chan struct{}
@@ -194,7 +199,7 @@ func (s *Server) startRide(v *themeVisit, how string) bool {
 		return false
 	}
 	f := &rideFlow{ID: "ride-" + time.Now().UTC().Format("20060102T150405.000000000"), Character: v.Character,
-		Person: v.Person, Vehicle: vehicle, WantID: v.Word.WantID, Items: v.Word.Items, At: time.Now(),
+		Person: v.Person, Vehicle: vehicle, WantID: v.Word.WantID, Items: v.Word.Items, stops: v.Word.Stops, At: time.Now(),
 		actions: acts, trace: v.Trace, answer: make(chan string, 1), stop: make(chan struct{}), stopOnce: &sync.Once{}}
 	rides.byPerson[v.Person] = f
 	rides.Unlock()
@@ -237,6 +242,11 @@ func (s *Server) runRide(f *rideFlow) {
 			}
 		case ws.TriggerDoTakeTo:
 			if !s.takeTo(f) {
+				outcome = "not reached"
+				return
+			}
+		case ws.TriggerDoTour:
+			if !s.tour(f) {
 				outcome = "not reached"
 				return
 			}
@@ -330,6 +340,74 @@ func (s *Server) setRiding(person, mount string) {
 	go broadcastSSE("gui_state", resp)
 }
 
+// tour takes f's person, riding, to each of its stops in turn, saying there
+// what was told of it; they are let down at the last (as takeTo does). A
+// stop whose want is gone or has no cell is passed by; none reached: false.
+func (s *Server) tour(f *rideFlow) bool {
+	var stops []themeStop
+	for _, st := range f.stops {
+		if w, _, ok := s.globalBuilder.FindWantByID(st.WantID); ok {
+			if _, _, ok := wantCell(w); ok {
+				stops = append(stops, st)
+			}
+		}
+	}
+	if len(stops) == 0 {
+		return false
+	}
+	for i, st := range stops {
+		last := i == len(stops)-1
+		rides.Lock()
+		f.WantID, f.Items = st.WantID, st.Items
+		rides.Unlock()
+		if last {
+			return s.takeTo(f) && s.sayAt(f, st.Text)
+		}
+		if !s.walkWith(f, i == 0) {
+			return false
+		}
+		if !s.sayAt(f, st.Text) {
+			return false
+		}
+	}
+	return true
+}
+
+// sayAt says, at a stop of a tour, what was told of it: false when stopped.
+func (s *Server) sayAt(f *rideFlow, words string) bool {
+	if f.stopped() {
+		return false
+	}
+	s.rideSay(f, words)
+	return !f.stopped()
+}
+
+// walkWith walks f's character beside its want with its person riding on,
+// not let down (a tour's stop on the way): whether it got there. first: just
+// got on — a moment to see it, then 行きましょう.
+func (s *Server) walkWith(f *rideFlow, first bool) bool {
+	w, _, ok := s.globalBuilder.FindWantByID(f.WantID)
+	if !ok {
+		return false
+	}
+	x, y, ok := wantCell(w)
+	if !ok {
+		return false
+	}
+	to := themeSpot{x, y}
+	if first && f.rode && !f.went {
+		if !f.wait(rideSettle) {
+			return false
+		}
+		s.rideSay(f, "行きましょう。")
+		f.went = true
+	}
+	arrived := s.themeWalk(f.Character, func() (themeSpot, bool) { return to, !f.stopped() }, 1,
+		func(themeSpot) bool { return !f.stopped() })
+	themeEvent(f.trace, "ride.took", f.Character, f.Person, attribute.Bool("ride.arrived", arrived), attribute.String("ride.stop", f.WantID))
+	return arrived && !f.stopped()
+}
+
 // takeTo walks f's character beside its want.
 func (s *Server) takeTo(f *rideFlow) bool {
 	w, _, ok := s.globalBuilder.FindWantByID(f.WantID)
@@ -341,12 +419,13 @@ func (s *Server) takeTo(f *rideFlow) bool {
 		return false
 	}
 	to := themeSpot{x, y}
-	if f.rode {
+	if f.rode && !f.went {
 		// Got on: a moment to see it, then off they go — said, so it is known.
 		if !f.wait(rideSettle) {
 			return false
 		}
 		s.rideSay(f, "行きましょう。")
+		f.went = true
 	}
 	arrived := s.themeWalk(f.Character, func() (themeSpot, bool) { return to, !f.stopped() }, 1,
 		func(themeSpot) bool { return !f.stopped() })

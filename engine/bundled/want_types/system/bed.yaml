@@ -18,7 +18,8 @@ wantType:
       # Who stands on it, kept by the server without drawing it as a button.
       occupancy: "true"
       # Drawn as a bed (guiex forms/surfaces/bed): someone asleep in it while
-      # anyone is on it.
+      # anyone is on it, and a digital clock on its head board showing the
+      # alarm (dark when none, red while it rings, a sun once up).
       form-style: bed
       type-icon: "BedDouble"
       category-icon: "House"
@@ -89,8 +90,10 @@ wantType:
     - name: alarm
       description: 目覚ましの時刻（"07:00"）。空なら鳴らない。鳴るのは誰かが寝ているときだけ、1日1回
       type: string
+      subType: time          # サイドバーで時刻として選ぶ（時計が開く）
       required: false
       default: ""
+      example: "07:00"
 
   state:
     - name: alarm_rang_at
