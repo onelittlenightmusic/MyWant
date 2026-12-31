@@ -88,7 +88,7 @@ func executeBackupToGoogle(ctx context.Context, want *Want) error {
 			want.StoreLog("[BACKUP-GOOGLE] no refresh token yet — authorize with Google (state=%s)", want.Metadata.Name)
 			return nil
 		}
-		redirectURI := firstNonEmpty(GetCurrent(want, "oauth_redirect_uri", ""), "http://localhost:8080/api/v1/oauth/callback")
+		redirectURI := googleOAuth.consentRedirect(want)
 		rt, err := googleOAuth.ExchangeCode(ctx, clientID, clientSecret, code, redirectURI)
 		if err != nil {
 			return backupGoogleFail(want, "code exchange", err)

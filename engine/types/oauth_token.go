@@ -45,10 +45,9 @@ type OAuthProvider struct {
 	// ClientIDField, ClientSecretField: want-state fields that may name the
 	// app instead (google_client_id), for wants made before the environments.
 	ClientIDField, ClientSecretField string
-	// DefaultRedirect is where the consent screen comes back to when the want
-	// was not told (its oauth_redirect_uri); empty: the engine's callback at
-	// its public URL (OAuthRedirectURI). It must be a Redirect URI registered
-	// for the app.
+	// DefaultRedirect is where the consent screen comes back to; empty: the
+	// engine's callback at its public URL as it is now (OAuthRedirectURI). It
+	// must be a Redirect URI registered for the app.
 	DefaultRedirect string
 	// AuthParams are put on the consent screen's URL besides the usual.
 	AuthParams map[string]string
@@ -100,8 +99,19 @@ func (p OAuthProvider) ClientID(want *Want) string {
 	return id
 }
 
-func (p OAuthProvider) redirect(want *Want) string {
-	return firstNonEmpty(GetCurrent(want, "oauth_redirect_uri", ""), p.DefaultRedirect, OAuthRedirectURI())
+// redirect is where a consent screen asked for now comes back to: made each
+// time from the engine's public URL as it is now. What a want kept from an
+// earlier consent (oauth_redirect_uri) is not read for it — kept from before
+// the public URL was set, it sent fly's sign-in back to 127.0.0.1.
+func (p OAuthProvider) redirect() string {
+	return firstNonEmpty(p.DefaultRedirect, OAuthRedirectURI())
+}
+
+// consentRedirect is the one the consent screen that sent want its code was
+// asked with (kept by AskConsent): a code is exchanged with the redirect it
+// was issued for.
+func (p OAuthProvider) consentRedirect(want *Want) string {
+	return firstNonEmpty(GetCurrent(want, "oauth_redirect_uri", ""), p.redirect())
 }
 
 // RefreshToken is the server's refresh token of the provider, or "" — one
@@ -161,7 +171,7 @@ func (p OAuthProvider) ConsentURL(want *Want, scope string) string {
 	}
 	q := url.Values{}
 	q.Set("client_id", p.ClientID(want))
-	q.Set("redirect_uri", p.redirect(want))
+	q.Set("redirect_uri", p.redirect())
 	q.Set("response_type", "code")
 	q.Set("scope", scope)
 	for k, v := range p.AuthParams {
@@ -175,12 +185,11 @@ func (p OAuthProvider) ConsentURL(want *Want, scope string) string {
 // token on file, if any, cannot do what was asked — and returns
 // ErrOAuthConsent, with why when the provider said.
 func (p OAuthProvider) AskConsent(want *Want, scope, why string) error {
-	redirectURI := p.redirect(want)
 	want.SetCurrent("authorized", false)
 	want.SetCurrent("auth_url", p.ConsentURL(want, scope))
-	if GetCurrent(want, "oauth_redirect_uri", "") == "" {
-		want.SetCurrent("oauth_redirect_uri", redirectURI)
-	}
+	// The one this consent was asked with, each time: its code is exchanged
+	// with it (consentRedirect).
+	want.SetCurrent("oauth_redirect_uri", p.redirect())
 	if why != "" {
 		return fmt.Errorf("%w: %s", ErrOAuthConsent, why)
 	}
@@ -204,7 +213,8 @@ type oauthAccess struct {
 // token — or, none on file, from the code the consent screen sent back
 // (oauth_code). With neither, the want's auth_url is set to the consent
 // screen for scope and ErrOAuthConsent returned. The want keeps oauth_code,
-// oauth_redirect_uri, authorized and auth_url (current).
+// oauth_redirect_uri (the redirect its last consent was asked with),
+// authorized and auth_url (current).
 func (p OAuthProvider) Access(ctx context.Context, want *Want, scope string) (string, error) {
 	id, secret := p.client(want)
 	if id == "" || secret == "" {
@@ -215,7 +225,7 @@ func (p OAuthProvider) Access(ctx context.Context, want *Want, scope string) (st
 	if code := GetCurrent(want, "oauth_code", ""); code != "" {
 		// A code just sent back: it carries the scope asked for now, so it
 		// wins over a token on file that may not.
-		rt, err := p.ExchangeCode(ctx, id, secret, code, p.redirect(want))
+		rt, err := p.ExchangeCode(ctx, id, secret, code, p.consentRedirect(want))
 		want.SetCurrent("oauth_code", "") // one use, whatever came of it
 		if err != nil {
 			return "", fmt.Errorf("code exchange: %w", err)

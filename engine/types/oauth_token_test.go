@@ -122,3 +122,48 @@ func TestOAuthProviderLendsAndRenews(t *testing.T) {
 		t.Fatalf("a revoked token kept: %q", got)
 	}
 }
+
+// The redirect a consent screen comes back to is made from the engine's public
+// URL as it is now — not from what a want kept from an earlier consent. Fly's
+// Spotify sign-in went back to 127.0.0.1: the want had kept the redirect from
+// before MYWANT_PUBLIC_URL was set, and read it before the public URL. The one
+// kept is still what a code is exchanged with: the one it was issued for.
+func TestOAuthRedirectFromPublicURLNow(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("X_CLIENT_ID", "cid")
+	t.Setenv("X_CLIENT_SECRET", "csecret")
+	defer SetPublicURL("", 0)
+	p := OAuthProvider{Name: "x", Title: "X", AuthURL: "https://x.example/authorize", ClientIDEnv: "X_CLIENT_ID", ClientSecretEnv: "X_CLIENT_SECRET"}
+	w := &Want{Metadata: Metadata{ID: "w1", Name: "player", Type: "x"}}
+	def := &WantTypeDefinition{}
+	for _, f := range []string{"oauth_code", "auth_url", "authorized", "oauth_redirect_uri"} {
+		def.State = append(def.State, StateDef{Name: f, Label: WantTypeStateLabelCurrent})
+	}
+	w.SetWantTypeDefinition(def)
+	redirectOf := func(u string) string {
+		pu, err := url.Parse(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pu.Query().Get("redirect_uri")
+	}
+
+	SetPublicURL("", 8080)
+	_ = p.AskConsent(w, "s", "")
+	if got := GetCurrent(w, "oauth_redirect_uri", ""); got != "http://127.0.0.1:8080/api/v1/oauth/callback" {
+		t.Fatalf("kept before the public URL = %q", got)
+	}
+
+	// The public URL set (fly): the next consent comes back there.
+	SetPublicURL("https://x.fly.dev", 8080)
+	_ = p.AskConsent(w, "s", "")
+	if got := redirectOf(GetCurrent(w, "auth_url", "")); got != "https://x.fly.dev/api/v1/oauth/callback" {
+		t.Fatalf("consent comes back to %q, want the public URL", got)
+	}
+	if got := GetCurrent(w, "oauth_redirect_uri", ""); got != "https://x.fly.dev/api/v1/oauth/callback" {
+		t.Fatalf("kept after = %q", got)
+	}
+	if got := p.consentRedirect(w); got != "https://x.fly.dev/api/v1/oauth/callback" {
+		t.Fatalf("exchanged with %q", got)
+	}
+}
