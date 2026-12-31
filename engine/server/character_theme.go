@@ -340,18 +340,56 @@ func (s *Server) themeTell(c mywant.Character, person string, w themeWord, now t
 	default:
 		return false
 	}
+	return s.themeSetOff(c, person, w, rec) == ""
+}
+
+// themeSetOff has c go and tell person w now, held or not: "" when it set
+// off, else why not.
+func (s *Server) themeSetOff(c mywant.Character, person string, w themeWord, rec themeTold) string {
 	if _, ok := s.personSpot(person); !ok {
-		return false
+		return "the person is not on the board"
 	}
 	lockThemes()
 	defer themes.Unlock()
 	if themes.away[c.ID] || themes.visits[c.ID] != nil {
-		return false
+		return "already on its way or there"
 	}
 	themes.away[c.ID] = true
 	ctx, sp := themeSpan(c, person, w, "")
 	go s.themeGo(ctx, sp, c, person, w, rec)
-	return true
+	return ""
+}
+
+// tellCharacterThemeNow: POST /characters/{id}/theme[?for=person] — the
+// character goes and tells now what its triggers would tell, though it was
+// told today or held: for trying a character out (mywant characters trigger
+// fire). Still nothing when no trigger holds of the wants now.
+func (s *Server) tellCharacterThemeNow(w http.ResponseWriter, r *http.Request) {
+	c, ok := mywant.GetCharacter(mux.Vars(r)["id"])
+	if !ok {
+		s.JSONError(w, r, http.StatusNotFound, "Character not found", mux.Vars(r)["id"])
+		return
+	}
+	if c.Watch == nil {
+		s.JSONError(w, r, http.StatusNotFound, "Looks after nothing (its spec.watch)", c.Name)
+		return
+	}
+	person := strings.TrimSpace(r.URL.Query().Get("for"))
+	if person == "" {
+		person = newestCursorCharacter()
+	}
+	now := time.Now()
+	word, ok := s.watchWordFor(*c.Watch, person, now)
+	if !ok {
+		s.JSONError(w, r, http.StatusConflict, "None of its triggers holds now", c.Name)
+		return
+	}
+	rec := themeTold{At: now.Format(time.RFC3339), Character: c.ID, Person: person, Kind: word.Kind, Key: word.Key}
+	if why := s.themeSetOff(*c, person, word, rec); why != "" {
+		s.JSONError(w, r, http.StatusConflict, why, c.Name)
+		return
+	}
+	s.JSONResponse(w, http.StatusAccepted, map[string]any{"character": c.ID, "for": person, "tell": word})
 }
 
 // themeKept is every tell kept, and what became of each — from the offers'

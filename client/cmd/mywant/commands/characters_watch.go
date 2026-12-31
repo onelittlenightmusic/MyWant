@@ -185,6 +185,27 @@ func saveTriggers(c *client.Client, id string, triggers []ws.CharacterTrigger) {
 	printTriggers(doc.Spec.Watch.Triggers, tellsHere(c))
 }
 
+var charactersTriggerFireCmd = &cobra.Command{
+	Use:   "fire <name-or-id>",
+	Short: "Send it now to tell what its triggers hold, though it told it today: for trying one out",
+	Example: `  mywant characters trigger fire DJ
+  mywant characters trigger fire DJ --for Hero`,
+	Args: cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		c := memoClient()
+		ch := findCharacter(c, args[0])
+		person, _ := cmd.Flags().GetString("for")
+		if person != "" {
+			person = findCharacter(c, person).ID
+		}
+		text, err := c.TellThemeNow(ch.ID, person)
+		if err != nil {
+			exitErr("sending it", err)
+		}
+		fmt.Printf("%s is on its way: %s\n", ch.Name, text)
+	},
+}
+
 var charactersTriggerListCmd = &cobra.Command{
 	Use:     "list [<name-or-id>]",
 	Aliases: []string{"l", "ls"},
@@ -318,6 +339,8 @@ func init() {
 	}
 	charactersTriggerAddCmd.Flags().Bool("off", false, "Add it turned off")
 	charactersTriggerAddCmd.Flags().Bool("first", false, "Before the rest: the first worth telling is told")
+	charactersTriggerFireCmd.Flags().String("for", "", "The person it goes to (default: whoever moved last on the board)")
+	charactersTriggerCmd.AddCommand(charactersTriggerFireCmd)
 	charactersTriggerCmd.AddCommand(charactersTriggerListCmd, charactersTriggerAddCmd,
 		changeTriggers("on", "Turn a trigger on", turnTrigger(true)),
 		changeTriggers("off", "Turn it off, kept in its place", turnTrigger(false)),

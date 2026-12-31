@@ -94,6 +94,27 @@ func (c *Client) SetCharacterWatch(id string, watch map[string]any) (*ws.Charact
 	return c.ApplyCharacter(doc)
 }
 
+// TellThemeNow sends character id to tell person (empty: whoever moved last)
+// what its triggers hold now, though told today or held (POST
+// /characters/{id}/theme): what it tells.
+func (c *Client) TellThemeNow(id, person string) (string, error) {
+	path := "/api/v1/characters/" + url.PathEscape(id) + "/theme"
+	if person != "" {
+		path += "?for=" + url.QueryEscape(person)
+	}
+	b, err := c.RawRequest("POST", path, nil, "application/json")
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Tell struct {
+			Text string `json:"text"`
+		} `json:"tell"`
+	}
+	_ = json.Unmarshal(b, &out)
+	return out.Tell.Text, nil
+}
+
 // ExportCharacters is characters (all, no ids given) as a CharacterList, YAML.
 func (c *Client) ExportCharacters(ids []string) ([]byte, error) {
 	path := "/api/v1/characters/export"
