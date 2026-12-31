@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -46,29 +47,86 @@ type watchRead struct {
 }
 
 // watchReads finds the want of a type to read for a person: theirs, else
-// nobody's.
-func (s *Server) watchReads(person string) func(string) (watchRead, bool) {
+// nobody's — and of several, as the trigger picks it (pick, by type):
+// ws.PickUsual the one they come to most at this part of the day (their
+// commute of a morning among many routes: want_bonds' parts,
+// watchUsualLeast visits at least); else the last.
+func (s *Server) watchReads(person string, pick map[string]string) func(string) (watchRead, bool) {
 	return func(wantType string) (watchRead, bool) {
-		var got *mywant.Want
 		if s.globalBuilder == nil {
 			return watchRead{}, false
 		}
+		var theirs, nobodys []*mywant.Want
 		for _, w := range s.globalBuilder.GetWants() {
 			labels := w.GetLabels()
 			owner := labels[wantLabelOwnerCharacter]
 			if w.Metadata.Type != wantType || labels[robotArchived] == "true" || (owner != "" && owner != person) {
 				continue
 			}
-			if got == nil || owner != "" {
-				got = w
+			if owner != "" {
+				theirs = append(theirs, w)
+			} else {
+				nobodys = append(nobodys, w)
 			}
+		}
+		of := theirs
+		if len(of) == 0 {
+			of = nobodys
+		}
+		var got *mywant.Want
+		if len(of) > 0 {
+			got = of[len(of)-1]
+		}
+		if pick[wantType] == ws.PickUsual {
+			got = watchUsualWant(of, func(id string) int {
+				return wantContexts.partVisits(id, person, dayPart(time.Now()))
+			})
 		}
 		if got == nil {
 			return watchRead{}, false
 		}
-		return watchRead{ID: got.Metadata.ID, Person: person, Answers: got.ResultHistoryEntries(),
-			Field: func(f string) any { v, _ := got.GetCurrent(f); return v }}, true
+		answers := got.ResultHistoryEntries()
+		return watchRead{ID: got.Metadata.ID, Person: person, Answers: answers,
+			Field: func(f string) any {
+				if v, ok := got.GetCurrent(f); ok {
+					return v
+				}
+				// When it last found its answer (found again counts): a tell's
+				// checkedAt for a want that keeps no time of its own.
+				if f == watchAnsweredAt && len(answers) > 0 {
+					a := answers[len(answers)-1]
+					if a.LastSeen.After(a.Timestamp) {
+						return a.LastSeen.Format(time.RFC3339)
+					}
+					return a.Timestamp.Format(time.RFC3339)
+				}
+				return nil
+			}}, true
 	}
+}
+
+// watchAnsweredAt: the field a tell reads for when its want last answered.
+const watchAnsweredAt = "answered_at"
+
+// watchUsualLeast: visits at this part of the day that make a want the usual one.
+const watchUsualLeast = 3
+
+// watchUsualWant is the one of wants come to most now (visits), at least
+// watchUsualLeast times; else the last of them.
+func watchUsualWant(wants []*mywant.Want, visits func(id string) int) *mywant.Want {
+	if len(wants) == 0 {
+		return nil
+	}
+	got, most := wants[len(wants)-1], 0
+	if len(wants) == 1 {
+		return got
+	}
+	for _, w := range wants {
+		if n := visits(w.Metadata.ID); n >= watchUsualLeast && n > most {
+			got, most = w, n
+		}
+	}
+	return got
 }
 
 // tellOf is the tell of a want type's capability.
@@ -114,15 +172,23 @@ func (s *Server) listTells(w http.ResponseWriter, r *http.Request) {
 
 // watchWordFor is what a watch has to tell person now.
 func (s *Server) watchWordFor(w mywant.CharacterWatch, person string, now time.Time) (themeWord, bool) {
-	return watchWord(w, s.tellOf, s.watchReads(person), now)
+	return watchWordBy(w, s.tellOf, func(pick map[string]string) func(string) (watchRead, bool) {
+		return s.watchReads(person, pick)
+	}, now)
 }
 
 // watchWord is the first of a watch's triggers that is worth telling now.
 func watchWord(w mywant.CharacterWatch, tellOf func(wantType, capability string) (mywant.CapabilityTell, bool), read func(string) (watchRead, bool), now time.Time) (themeWord, bool) {
+	return watchWordBy(w, tellOf, func(map[string]string) func(string) (watchRead, bool) { return read }, now)
+}
+
+// watchWordBy is watchWord with the wants read as each trigger picks them (its pick).
+func watchWordBy(w mywant.CharacterWatch, tellOf func(wantType, capability string) (mywant.CapabilityTell, bool), readOf func(pick map[string]string) func(string) (watchRead, bool), now time.Time) (themeWord, bool) {
 	for _, a := range w.Triggers {
 		if !a.On() {
 			continue
 		}
+		read := readOf(a.Pick)
 		if t, ok := tellOf(a.WantType, a.Capability); ok {
 			if word, ok := watchTell(a.WantType, a.Capability, t, read, now); ok {
 				return watchWith(word, a.With, tellOf, read, now), true
@@ -143,10 +209,34 @@ func watchWith(word themeWord, with []string, tellOf func(wantType, capability s
 		if more, ok := watchTell(wt, c, t, read, now); ok {
 			word.Text += "\n" + more.Text
 			word.Next += "\n" + more.Text
-			word.Stops = append(word.Stops, themeStop{WantID: more.WantID, Text: more.Text, Items: more.Items})
+			// Two lines of one want (its train, its delay): one stop, both said there.
+			if n := len(word.Stops); n > 0 && word.Stops[n-1].WantID == more.WantID {
+				word.Stops[n-1].Text += "\n" + more.Text
+				word.Stops[n-1].Items = append(word.Stops[n-1].Items, more.Items...)
+			} else {
+				word.Stops = append(word.Stops, themeStop{WantID: more.WantID, Text: more.Text, Items: more.Items})
+			}
+		}
+		// Held but for being old: looked up again before it is told
+		// (character_theme.go themeRefresh), so this morning's train is said.
+		if id, stale := watchStale(wt, t, read, now); stale && !slices.Contains(word.Stale, id) {
+			word.Stale = append(word.Stale, id)
 		}
 	}
 	return word
+}
+
+// watchStale says whether a tell of wantType is held back only by its answer
+// being old (its fresh), and of which want.
+func watchStale(wantType string, t mywant.CapabilityTell, read func(string) (watchRead, bool), now time.Time) (string, bool) {
+	if t.Fresh == "" || t.Each {
+		return "", false
+	}
+	r, ok := read(wantType)
+	if !ok {
+		return "", false
+	}
+	return r.ID, now.Sub(watchTime(r.Field, t.CheckedAt)) > watchSpan(t.Fresh)
 }
 
 func watchTell(wantType, capability string, t mywant.CapabilityTell, read func(string) (watchRead, bool), now time.Time) (themeWord, bool) {

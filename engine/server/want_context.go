@@ -1050,6 +1050,19 @@ func (c *wantContextStore) standing(wantID, character string) bool {
 	return wc != nil && wc.Characters[character] != nil && wc.Characters[character].StandingSince != ""
 }
 
+// partVisits is how many times character came to want in part of the day
+// (朝, 昼, …): what makes it their usual one then (watchReads).
+func (c *wantContextStore) partVisits(wantID, character, part string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.loadLocked()
+	wc := c.byWant[wantID]
+	if wc == nil || wc.Characters[character] == nil {
+		return 0
+	}
+	return wc.Characters[character].Parts[part]
+}
+
 // standingOn is the characters on want now.
 func (c *wantContextStore) standingOn(wantID string) []string {
 	c.mu.Lock()

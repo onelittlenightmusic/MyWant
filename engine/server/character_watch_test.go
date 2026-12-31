@@ -306,3 +306,52 @@ once: "{summary}"
 		t.Fatalf("an old game told: %+v", w.Stops)
 	}
 }
+
+// Of several wants of a type, the one come to most at this part of the day
+// (3 times at least); else the last.
+func TestWatchUsualWant(t *testing.T) {
+	mk := func(id string) *mywant.Want { w := &mywant.Want{}; w.Metadata.ID = id; return w }
+	ws3 := []*mywant.Want{mk("a"), mk("b"), mk("c")}
+	visits := map[string]int{"a": 5, "b": 2}
+	if got := watchUsualWant(ws3, func(id string) int { return visits[id] }); got.Metadata.ID != "a" {
+		t.Fatalf("usual: %s", got.Metadata.ID)
+	}
+	if got := watchUsualWant(ws3, func(string) int { return 2 }); got.Metadata.ID != "c" {
+		t.Fatalf("none usual, the last: %s", got.Metadata.ID)
+	}
+}
+
+// A with-line held back only by an old answer is to be looked up again.
+func TestWatchWithStale(t *testing.T) {
+	woke := tellFrom(t, `
+if: woke_by
+say: "おはようございます。"
+once: "{woke_by}"
+`)
+	train := tellFrom(t, `
+if: departure
+checkedAt: answered_at
+fresh: 30m
+say: "{departure}発"
+once: "{departure}"
+`)
+	tells := map[string]mywant.CapabilityTell{"bed": woke, "transit_search": train}
+	tellOf := func(w, c string) (mywant.CapabilityTell, bool) { v, ok := tells[w]; return v, ok }
+	now := testAt("2027-01-04 07:30")
+	answered := "2027-01-03T20:00:00+09:00"
+	read := func(wt string) (watchRead, bool) {
+		st := map[string]any{"woke_by": "me", "departure": "08:12", "answered_at": answered}
+		r := watchOf(st)
+		r.ID = "id-" + wt
+		return r, true
+	}
+	watch := mywant.CharacterWatch{Triggers: []ws.CharacterTrigger{{WantType: "bed", Capability: "woke", With: []string{"transit_search#commute"}}}}
+	w, ok := watchWord(watch, tellOf, read, now)
+	if !ok || len(w.Stops) != 0 || len(w.Stale) != 1 || w.Stale[0] != "id-transit_search" {
+		t.Fatalf("yesterday's train: %v %+v %v", ok, w.Stops, w.Stale)
+	}
+	answered = now.Add(-5 * time.Minute).Format(time.RFC3339)
+	if w, _ := watchWord(watch, tellOf, read, now); len(w.Stops) != 1 || len(w.Stale) != 0 || w.Stops[0].Text != "08:12発" {
+		t.Fatalf("this morning's: %+v %v", w.Stops, w.Stale)
+	}
+}

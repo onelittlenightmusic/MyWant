@@ -96,6 +96,9 @@ type themeWord struct {
 	// Stops: what of its trigger's with was told too, each from its own want
 	// — where a tour takes them (ride_flow.go), in order.
 	Stops []themeStop `json:"stops,omitempty"`
+	// Stale: wants of its with-lines held back only by an old answer — run
+	// again before it is told (themeRefresh). Not kept.
+	Stale []string `json:"-"`
 	// What it was told by: the want type, the answer (its result history
 	// entry, whose trace it is told in), the tell's conditions (tellRule),
 	// and when the thing told of is.
@@ -308,6 +311,9 @@ func (s *Server) themesStep(now time.Time) {
 				continue
 			}
 			w, ok := s.watchWordFor(*c.Watch, p.ID, now)
+			if ok && s.themeRefresh(w, now) {
+				continue // what it tells with is being looked up again: told once it is in
+			}
 			if ok && holdOffer(p.ID, "visit", c.ID, w.Text, w.WantID) {
 				continue // being taken somewhere: told afterwards (ride_flow.go)
 			}
@@ -316,6 +322,44 @@ func (s *Server) themesStep(now time.Time) {
 			}
 		}
 	}
+}
+
+// themeRefreshWait: how long a tell waits for what it tells with to be
+// looked up again; then it is told without it.
+const themeRefreshWait = 90 * time.Second
+
+var themeRefreshing = struct {
+	sync.Mutex
+	at map[string]time.Time // a tell's key → when its with-lines were run again
+}{at: map[string]time.Time{}}
+
+// themeRefresh runs again the wants w tells with whose answers are too old
+// (w.Stale: this morning's train, not yesterday's) and says to wait — once a
+// tell, themeRefreshWait at most; their answers in, it is told with them.
+func (s *Server) themeRefresh(w themeWord, now time.Time) bool {
+	if len(w.Stale) == 0 {
+		return false
+	}
+	themeRefreshing.Lock()
+	defer themeRefreshing.Unlock()
+	for k, at := range themeRefreshing.at {
+		if now.Sub(at) > 24*time.Hour {
+			delete(themeRefreshing.at, k)
+		}
+	}
+	at, asked := themeRefreshing.at[w.Key]
+	if asked {
+		return now.Sub(at) < themeRefreshWait
+	}
+	themeRefreshing.at[w.Key] = now
+	for _, id := range w.Stale {
+		if err := s.backend("POST", "/api/v1/wants/"+id+"/restart", nil, nil); err != nil {
+			log.Printf("[theme] run again %s: %v", id, err)
+			continue
+		}
+		log.Printf("[theme] %s: run again before telling %q", id, w.Kind)
+	}
+	return true
 }
 
 // themeSettle puts one that has never stood anywhere beside a want of a type.
