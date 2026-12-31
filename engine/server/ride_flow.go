@@ -20,7 +20,7 @@ package server
 // held (heldOffers), to be seen afterwards (GET /offers/held).
 //
 //	GET  /api/v1/rides?for=<person>          → {ride?}   the ride asked or under way
-//	POST /api/v1/rides/{id} {"how": "ride" | "decline" | "stop"}   stop: at any line (やめる, Escape)
+//	POST /api/v1/rides/{id} {"how": "ride" | "decline" | "stop"}   stop: at any line on the way (やめる, Escape) — not once there
 //	GET  /api/v1/offers/held?for=<person>    → {held: [heldOffer]}
 //	DELETE /api/v1/offers/held/{id}?for=<person>
 //	PUT  /api/v1/characters/{id}/ride {"vehicle"}
@@ -59,7 +59,7 @@ type rideFlow struct {
 	Vehicle   string    `json:"vehicle"`
 	WantID    string    `json:"wantId"`
 	Items     []string  `json:"items,omitempty"`
-	Phase     string    `json:"phase"` // asking | riding | there
+	Phase     string    `json:"phase"` // asking | riding | there | off | stopped
 	Say       string    `json:"say,omitempty"`
 	At        time.Time `json:"at"`
 	actions   []ws.TriggerAction
@@ -211,6 +211,11 @@ func (s *Server) runRide(f *rideFlow) {
 		}
 		switch outcome {
 		case "stopped":
+			// Phase "stopped": nothing left to stop (no やめる under it), and
+			// not "off" — the person is not taken on to the want.
+			rides.Lock()
+			f.Phase = "stopped"
+			rides.Unlock()
 			s.rideSayNow(f, "中止しました。")
 			time.Sleep(ridePause) // seen and heard before it is gone
 		case "done":
@@ -274,7 +279,8 @@ func (s *Server) askRide(f *rideFlow) bool {
 	f.Phase, f.rode, f.Say = "riding", true, ""
 	rides.Unlock()
 	s.publishRide(f)
-	s.rideSay(f, "乗りましたね。しっかりつかまってください。")
+	// Nothing said on getting on: a moment on the vehicle, then 行きましょう.
+	f.wait(ridePause)
 	return true
 }
 
@@ -662,7 +668,8 @@ func (s *Server) answerRide(w http.ResponseWriter, r *http.Request) {
 	rides.Lock()
 	var f *rideFlow
 	for _, x := range rides.byPerson {
-		if x.ID == id && (x.Phase == "asking" || body.How == "stop") {
+		// stop: on the way only — once there (着きました) it is not stopped.
+		if x.ID == id && (x.Phase == "asking" || (body.How == "stop" && x.Phase == "riding")) {
 			f = x
 		}
 	}
