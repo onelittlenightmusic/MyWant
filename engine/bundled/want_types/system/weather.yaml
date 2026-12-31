@@ -164,6 +164,16 @@ wantType:
       label: current
       initialValue: null
 
+  # 朝のまとめ（Secretary の with）に添える今日の天気。
+  capabilities:
+    - name: today
+      icon: sun
+      description: 今日の天気をひとこと
+      tell:
+        if: weather_text
+        say: "{weather_text}"
+        once: "{weather_date}"
+
   onInitialize:
     params:
       weather_city: at

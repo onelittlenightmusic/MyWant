@@ -49,6 +49,10 @@ func (s *Server) wakes(w *mywant.Want, timings []string) bool {
 	if w == nil || len(beds) == 0 {
 		return false
 	}
+	// A bed's own alarm wakes whoever sleeps in it (bed_alarm.go).
+	if w.Metadata.Type == bedType && hearsAt([]string{bedAlarmTiming}, timings) {
+		return true
+	}
 	var wants []*mywant.Want
 	for _, bed := range beds {
 		spec := bed.GetSpec()

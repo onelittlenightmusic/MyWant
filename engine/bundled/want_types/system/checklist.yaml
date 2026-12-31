@@ -64,6 +64,32 @@ wantType:
   hearing:
     kind: propose
     description: 共有されたものはすぐリストに足し、持っていくといいものは足すか聞く
+  # 残っている項目を、見張るキャラクター（Claude など）が知らせに来る。Claude の
+  # 使用量が今週 80% を超えていれば控える（claude_info の want があるとき）。
+  capabilities:
+  - name: left
+    icon: list-todo
+    description: 終わっていない項目があれば、ひとつ知らせる
+    tell:
+      each: true
+      if: "!done"
+      unless: {wantType: claude_info, if: "weekly_usage_pct >= 80"}
+      say: "残っている「{text}」、今のうちに片付けましょうか。"
+      next: "「{text}」がまだ残っています。"
+      open: 見に行く
+      later: あとで
+      once: "{id}"
+  - name: show_item
+    icon: list-checks
+    description: 知らせた項目を開いて見せる
+    by:
+      character: true
+      needs: [ride]
+    auto:
+      card: maximize
+      highlight: "{item}"
+      say: "これです。「{item.text}」"
+      guideBy: rider
   parameters:
   - name: items
     description: Initial checklist lines, plain strings — each becomes an unchecked item

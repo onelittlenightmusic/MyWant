@@ -6,6 +6,9 @@ package server
 //	ride    — it asks the person to ride with it (its vehicle, spec.ride);
 //	          declined, or not answered in rideAskWait, nothing more is done.
 //	takeTo  — it walks to the want it told of, the person riding with it.
+//	ask     — it says to its own mind what to do of what it told (the
+//	          words, {item.<field>} filled in), as the person would: a
+//	          mind's character goes on to do it.
 //	use     — it uses a capability of that want for them, one whose `by`
 //	          lets a character (and whose needs hold: ride — they rode); what
 //	          is shown is the capability's `auto`: the card opened full, the
@@ -17,7 +20,7 @@ package server
 // held (heldOffers), to be seen afterwards (GET /offers/held).
 //
 //	GET  /api/v1/rides?for=<person>          → {ride?}   the ride asked or under way
-//	POST /api/v1/rides/{id} {"how": "ride" | "decline"}
+//	POST /api/v1/rides/{id} {"how": "ride" | "decline" | "stop"}   stop: at any line (やめる, Escape)
 //	GET  /api/v1/offers/held?for=<person>    → {held: [heldOffer]}
 //	DELETE /api/v1/offers/held/{id}?for=<person>
 //	PUT  /api/v1/characters/{id}/ride {"vehicle"}
@@ -63,6 +66,33 @@ type rideFlow struct {
 	trace     string
 	answer    chan string
 	rode      bool
+	off       bool // let down where it took them
+	// stop: closed when the person stops it (やめる, Escape) — at any line.
+	stop     chan struct{}
+	stopOnce *sync.Once // a pointer: a rideFlow is copied to be published
+}
+
+// halt stops f wherever it is (POST /rides/{id} {"how":"stop"}).
+func (f *rideFlow) halt() { f.stopOnce.Do(func() { close(f.stop) }) }
+
+// stopped says whether f has been stopped.
+func (f *rideFlow) stopped() bool {
+	select {
+	case <-f.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// wait sleeps d unless f is stopped meanwhile: false when it was.
+func (f *rideFlow) wait(d time.Duration) bool {
+	select {
+	case <-f.stop:
+		return false
+	case <-time.After(d):
+		return true
+	}
 }
 
 // heldOffer is an offer not made while its person was taken somewhere.
@@ -165,7 +195,7 @@ func (s *Server) startRide(v *themeVisit, how string) bool {
 	}
 	f := &rideFlow{ID: "ride-" + time.Now().UTC().Format("20060102T150405.000000000"), Character: v.Character,
 		Person: v.Person, Vehicle: vehicle, WantID: v.Word.WantID, Items: v.Word.Items, At: time.Now(),
-		actions: acts, trace: v.Trace, answer: make(chan string, 1)}
+		actions: acts, trace: v.Trace, answer: make(chan string, 1), stop: make(chan struct{}), stopOnce: &sync.Once{}}
 	rides.byPerson[v.Person] = f
 	rides.Unlock()
 	go s.runRide(f)
@@ -175,8 +205,25 @@ func (s *Server) startRide(v *themeVisit, how string) bool {
 // runRide does f's actions in order; one not taken up ends it.
 func (s *Server) runRide(f *rideFlow) {
 	outcome := "done"
-	defer func() { s.endRide(f, outcome) }()
+	defer func() {
+		if f.stopped() {
+			outcome = "stopped"
+		}
+		switch outcome {
+		case "stopped":
+			s.rideSayNow(f, "中止しました。")
+			time.Sleep(ridePause) // seen and heard before it is gone
+		case "done":
+			s.rideSay(f, "では、また。")
+		case "declined":
+			s.rideSay(f, "わかりました。また今度。")
+		}
+		s.endRide(f, outcome)
+	}()
 	for _, a := range f.actions {
+		if f.stopped() {
+			return
+		}
 		switch a.Do {
 		case ws.TriggerDoRide:
 			if !s.askRide(f) {
@@ -191,6 +238,11 @@ func (s *Server) runRide(f *rideFlow) {
 		case ws.TriggerDoUse:
 			if !s.useFor(f, a.Arg) {
 				outcome = "not used"
+				return
+			}
+		case ws.TriggerDoAsk:
+			if !s.askMind(f, a.Arg) {
+				outcome = "not asked"
 				return
 			}
 		default:
@@ -222,6 +274,7 @@ func (s *Server) askRide(f *rideFlow) bool {
 	f.Phase, f.rode, f.Say = "riding", true, ""
 	rides.Unlock()
 	s.publishRide(f)
+	s.rideSay(f, "乗りましたね。しっかりつかまってください。")
 	return true
 }
 
@@ -235,6 +288,8 @@ func (s *Server) askRideOnly(f *rideFlow) bool {
 		}
 	case <-time.After(rideAskWait):
 		themeEvent(f.trace, "ride.unanswered", f.Person, f.Character)
+		return false
+	case <-f.stop:
 		return false
 	}
 	return true
@@ -280,30 +335,86 @@ func (s *Server) takeTo(f *rideFlow) bool {
 		return false
 	}
 	to := themeSpot{x, y}
-	arrived := s.themeWalk(f.Character, func() (themeSpot, bool) { return to, true }, 1, nil)
+	if f.rode {
+		// Got on: a moment to see it, then off they go — said, so it is known.
+		if !f.wait(rideSettle) {
+			return false
+		}
+		s.rideSay(f, "行きましょう。")
+	}
+	arrived := s.themeWalk(f.Character, func() (themeSpot, bool) { return to, !f.stopped() }, 1,
+		func(themeSpot) bool { return !f.stopped() })
+	if f.stopped() {
+		return false
+	}
 	themeEvent(f.trace, "ride.took", f.Character, f.Person, attribute.Bool("ride.arrived", arrived))
 	if arrived {
 		rides.Lock()
 		f.Phase = "there"
 		rides.Unlock()
+		if f.rode {
+			s.rideSay(f, "着きました。") // and let down at once
+			// Let down onto the want itself. Phase "off" first: a person with a
+			// tab is put there by the tab (it moves them onto WantID, as it
+			// moved them along on the vehicle — useRideFollow), for a tab
+			// numbers its own writes and takes no position pushed at it.
+			rides.Lock()
+			f.Phase, f.off = "off", true
+			rides.Unlock()
+			s.publishRide(f)
+			s.setRiding(f.Person, "")
+			// Without a tab, and for their story: the server puts them there.
+			s.moveCharacterTo(f.Person, float64(to.x), float64(to.y))
+		}
 		s.publishRide(f)
 	}
 	return arrived
 }
 
+// How long it waits once they are on, and after saying something.
+const (
+	rideSettle = 1500 * time.Millisecond
+	ridePause  = 2 * time.Second
+)
+
+// rideSay has f's character say words, as the ride goes.
+func (s *Server) rideSay(f *rideFlow, words string) {
+	if f.stopped() {
+		return
+	}
+	rides.Lock()
+	f.Say = words
+	rides.Unlock()
+	s.appendToCharacterChatIn(f.Character, words, f.trace)
+	s.publishRide(f)
+	themeEvent(f.trace, "ride.said", f.Character, f.Person, attribute.String("text.say", words))
+	f.wait(ridePause) // every step said, and given time to be seen — unless stopped
+}
+
+// rideSayNow says words at once and goes on: its last line (中止しました).
+func (s *Server) rideSayNow(f *rideFlow, words string) {
+	rides.Lock()
+	f.Say = words
+	rides.Unlock()
+	s.appendToCharacterChatIn(f.Character, words, f.trace)
+	s.publishRide(f)
+	themeEvent(f.trace, "ride.said", f.Character, f.Person, attribute.String("text.say", words))
+}
+
 // autoShown is what a capability used by a character shows (SSE
 // character_auto): to its person's page.
 type autoShown struct {
-	Person     string         `json:"person"`
-	Character  string         `json:"character"`
-	WantID     string         `json:"wantId"`
-	Capability string         `json:"capability"`
-	Card       string         `json:"card,omitempty"`
-	Highlight  string         `json:"highlight,omitempty"`
-	Item       map[string]any `json:"item,omitempty"`
-	Say        string         `json:"say,omitempty"`
-	Open       map[string]any `json:"open,omitempty"`
-	GuideBy    string         `json:"guideBy,omitempty"`
+	Person     string            `json:"person"`
+	Character  string            `json:"character"`
+	WantID     string            `json:"wantId"`
+	Capability string            `json:"capability"`
+	Card       string            `json:"card,omitempty"`
+	Highlight  string            `json:"highlight,omitempty"`
+	Set        map[string]string `json:"set,omitempty"`
+	Item       map[string]any    `json:"item,omitempty"`
+	Say        string            `json:"say,omitempty"`
+	Open       map[string]any    `json:"open,omitempty"`
+	GuideBy    string            `json:"guideBy,omitempty"`
 }
 
 // useFor uses f's want's capability name for f's person: whether it could.
@@ -333,7 +444,12 @@ func (s *Server) useFor(f *rideFlow, name string) bool {
 		out.Say = fillItem(a.Say, item)
 		if a.Open != nil {
 			urlField, valuesField := firstNonEmptyStr(a.Open.URL, "url"), firstNonEmptyStr(a.Open.GotoValues, "goto_values")
-			if u, _ := itemField(item, urlField).(string); u != "" {
+			u, _ := itemField(item, urlField).(string)
+			if u == "" && item == nil {
+				// Told of no item: the want's own field (its sign-in page).
+				u = mywant.GetState[string](w, urlField, "")
+			}
+			if u != "" {
 				out.Open = map[string]any{"url": u, "goto_values": itemField(item, valuesField)}
 			}
 		}
@@ -342,11 +458,29 @@ func (s *Server) useFor(f *rideFlow, name string) bool {
 		}
 	}
 	if out.Say != "" {
-		s.appendToCharacterChatIn(f.Character, out.Say, f.trace)
+		// Said where the ride is seen, then done a moment after: what it does
+		// is told before it is done.
+		s.rideSay(f, out.Say)
+	} else {
+		s.rideSay(f, "やってみますね。")
+	}
+	if a := cp.Auto; a != nil && len(a.Set) > 0 {
+		// As its own buttons would (PUT /states/{id}/{key}): the person said yes.
+		for k, v := range a.Set {
+			w.StoreState(k, fillItem(v, item))
+			if w.StateLabels.Is(k, mywant.LabelPlan) {
+				w.TriggerMonitorAgents()
+			}
+		}
+		s.globalBuilder.TriggerSave()
+		out.Set = a.Set
 	}
 	themeEvent(f.trace, "ride.used", f.Character, f.Person, attribute.String("ride.capability", name),
 		attribute.String("ride.highlight", out.Highlight))
 	broadcastSSE(autoEvent, out)
+	if out.Set != nil || out.Open != nil {
+		s.rideSay(f, "できました。")
+	} // only shown — the person does it: nothing to say done
 	log.Printf("[ride] %s used %s#%s for %s", f.Character, w.Metadata.Type, name, f.Person)
 	return true
 }
@@ -367,6 +501,35 @@ func mayUse(cp *mywant.WantCapabilityDef, rode bool) string {
 	return ""
 }
 
+// askMind says to f's character's own mind the words, filled in with the
+// item it told of, from the person who answered yes.
+func (s *Server) askMind(f *rideFlow, words string) bool {
+	w, _, ok := s.globalBuilder.FindWantByID(f.WantID)
+	if !ok || strings.TrimSpace(words) == "" {
+		return false
+	}
+	text := fillItem(words, autoItem(w, f.Items))
+	if strings.Contains(text, "{item") {
+		return false // the item is gone: not asked to do nothing
+	}
+	from := f.Person
+	if p, ok := mywant.GetCharacter(f.Person); ok && p.Name != "" {
+		from = p.Name
+	}
+	_, code, why := s.sayFromOutside(ws.Murmur{Spec: ws.MurmurSpec{
+		From: ws.MurmurParty{Kind: ws.MurmurPartyOutside, Name: from},
+		To:   &ws.MurmurParty{Kind: ws.MurmurPartyCharacter, ID: f.Character},
+		Text: text,
+	}})
+	if code >= 300 {
+		log.Printf("[ride] %s: ask: %s", f.Character, why)
+		return false
+	}
+	themeEvent(f.trace, "ride.asked_mind", f.Character, f.Person, attribute.String("ride.ask", text))
+	s.rideSay(f, "取りかかりますね。")
+	return true
+}
+
 // autoItem is the item of w's answer the first of keys names; nil if none.
 type answerItem struct {
 	Key    string
@@ -379,11 +542,18 @@ func autoItem(w *mywant.Want, keys []string) *answerItem {
 	}
 	es := w.ResultHistoryEntries()
 	for i := len(es) - 1; i >= 0; i-- {
-		list, _ := es[i].Result.([]any)
-		for _, v := range list {
-			if mywant.ItemKey(v) == keys[0] {
-				m, _ := v.(map[string]any)
-				return &answerItem{Key: keys[0], Fields: m}
+		// The answer, else a list among its fields (a tell's items: emails).
+		lists := []any{es[i].Result}
+		for _, f := range es[i].Fields {
+			lists = append(lists, f)
+		}
+		for _, l := range lists {
+			list, _ := l.([]any)
+			for _, v := range list {
+				if mywant.ItemKey(v) == keys[0] {
+					m, _ := v.(map[string]any)
+					return &answerItem{Key: keys[0], Fields: m}
+				}
 			}
 		}
 	}
@@ -421,7 +591,7 @@ func (s *Server) endRide(f *rideFlow, outcome string) {
 	}
 	held := len(rides.held[f.Person])
 	rides.Unlock()
-	if f.rode {
+	if f.rode && !f.off {
 		s.setRiding(f.Person, "")
 	}
 	themeEvent(f.trace, "ride."+strings.ReplaceAll(outcome, " ", "_"), f.Character, f.Person)
@@ -476,7 +646,7 @@ func (s *Server) getRide(w http.ResponseWriter, r *http.Request) {
 	s.JSONResponse(w, http.StatusOK, map[string]any{"ride": out})
 }
 
-// POST /api/v1/rides/{id} {"how": "ride" | "decline"}
+// POST /api/v1/rides/{id} {"how": "ride" | "decline" | "stop"}
 func (s *Server) answerRide(w http.ResponseWriter, r *http.Request) {
 	id := mux.Vars(r)["id"]
 	var body struct {
@@ -485,18 +655,23 @@ func (s *Server) answerRide(w http.ResponseWriter, r *http.Request) {
 	if !s.decodeBody(w, r, &body) {
 		return
 	}
-	if body.How != "ride" && body.How != "decline" {
-		s.JSONError(w, r, http.StatusBadRequest, "how is ride or decline", body.How)
+	if body.How != "ride" && body.How != "decline" && body.How != "stop" {
+		s.JSONError(w, r, http.StatusBadRequest, "how is ride, decline or stop", body.How)
 		return
 	}
 	rides.Lock()
 	var f *rideFlow
 	for _, x := range rides.byPerson {
-		if x.ID == id && x.Phase == "asking" {
+		if x.ID == id && (x.Phase == "asking" || body.How == "stop") {
 			f = x
 		}
 	}
 	rides.Unlock()
+	if f != nil && body.How == "stop" {
+		f.halt()
+		s.JSONResponse(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
 	if f == nil {
 		s.JSONError(w, r, http.StatusNotFound, "No ride asked", id)
 		return

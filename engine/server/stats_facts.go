@@ -50,6 +50,20 @@ func (b *storyFactBook) visitsOf(character, typ, part string) int64 {
 	return b.visits[character+"|"+typ+"|"+part]
 }
 
+// usualPart is the part of the day character most comes to wants of typ in,
+// and how many times then; "" when never.
+func (b *storyFactBook) usualPart(character, typ string) (string, int64) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	best, most := "", int64(0)
+	for _, p := range dayParts {
+		if n := b.visits[character+"|"+typ+"|"+p.Name]; n > most {
+			best, most = p.Name, n
+		}
+	}
+	return best, most
+}
+
 // newsFacts is what is added to a want's news as Laya reads it: "" when
 // nothing is counted enough.
 func newsFacts(person, wantType string, at time.Time) string {

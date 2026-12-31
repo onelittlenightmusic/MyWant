@@ -148,7 +148,7 @@ func TestWatchItemsAt(t *testing.T) {
 		{ID: "out-2", Timestamp: at, Result: list("16:00")},
 		{ID: "out-3", Timestamp: at.Add(8 * time.Hour), Result: list("16:00")},
 		{Timestamp: at.Add(9 * time.Hour), Status: "failed"},
-	})
+	}, "")
 	if len(items) != 1 || items[0]("time") != "16:00" || !seen.Equal(at) || id != "out-2" {
 		t.Errorf("%d items seen %v id %q", len(items), seen, id)
 	}
@@ -189,5 +189,69 @@ func TestTellRule(t *testing.T) {
 	want := "each at={date} {time} from=1h within=12h if=available like=smartgolf_check_reserved(same=store hour=2h)"
 	if got != want {
 		t.Errorf("rule\n got %q\nwant %q", got, want)
+	}
+}
+
+// A tell with no at is now: told while its if holds, once as its once says.
+func TestWatchNowTell(t *testing.T) {
+	mail := tellFrom(t, `
+each: true
+items: emails
+if: "subject ~ チェックイン|搭乗 && !read"
+say: "{sender}から「{subject}」が来ています。"
+open: メールを見る
+once: "{id}"
+`)
+	tellOf := func(w, c string) (mywant.CapabilityTell, bool) { return mail, w == "gmail" }
+	watch := mywant.CharacterWatch{Triggers: []ws.CharacterTrigger{{WantType: "gmail", Capability: "travel_mail"}}}
+	now := testAt("2026-12-30 19:00")
+	read := func(items ...any) func(string) (watchRead, bool) {
+		r := watchOf(nil, "未読2通")
+		r.Answers[0].Timestamp, r.Answers[0].Fields = now.Add(-time.Minute), map[string]any{"emails": items}
+		return func(string) (watchRead, bool) { return r, true }
+	}
+	m := func(id, sender, subject string, read bool) any {
+		return map[string]any{"id": id, "sender": sender, "subject": subject, "read": read}
+	}
+	w, ok := watchWord(watch, tellOf, read(m("1", "店", "セールのお知らせ", false), m("2", "ANA", "【ANA】チェックインのご案内", false)), now)
+	if !ok || w.Text != "ANAから「【ANA】チェックインのご案内」が来ています。" || w.Key != "travel_mail 2" || !w.Until.After(now) {
+		t.Fatalf("%v %+v", ok, w)
+	}
+	if _, ok := watchWord(watch, tellOf, read(m("2", "ANA", "【ANA】チェックインのご案内", true)), now); ok {
+		t.Fatal("told of one read")
+	}
+}
+
+// A tell with usual is told only in the part of the day the person most
+// comes to the type in, counted enough.
+func TestWatchUsualTell(t *testing.T) {
+	saved := storyFacts
+	t.Cleanup(func() { storyFacts = saved })
+	now := testAt("2026-12-30 21:00")
+	storyFacts = &storyFactBook{now: func() time.Time { return now }}
+	storyFacts.load(map[string]*statsCounts{
+		"p|spotify|夜|2026-12": {N: map[string]int64{"arrive": 12}},
+		"p|spotify|昼|2026-12": {N: map[string]int64{"arrive": 4}},
+		"q|spotify|夜|2026-12": {N: map[string]int64{"arrive": 3}},
+	})
+	tell := tellFrom(t, `
+usual: {least: 10}
+if: "!is_playing"
+say: いつもの時間ですね。
+once: "{day}"
+`)
+	tellOf := func(w, c string) (mywant.CapabilityTell, bool) { return tell, true }
+	watch := mywant.CharacterWatch{Triggers: []ws.CharacterTrigger{{WantType: "spotify", Capability: "usual_time"}}}
+	for _, c := range []struct {
+		person string
+		at     time.Time
+		told   bool
+	}{{"p", now, true}, {"p", testAt("2026-12-30 13:00"), false}, {"q", now, false}} {
+		read := func(string) (watchRead, bool) {
+			return watchRead{ID: "s", Person: c.person, Field: func(string) any { return false }}, true
+		}
+		if _, ok := watchWord(watch, tellOf, read, c.at); ok != c.told {
+			t.Errorf("%s at %v: told %v", c.person, c.at, ok)
+		}
 	}
 }

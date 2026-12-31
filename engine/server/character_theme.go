@@ -84,6 +84,10 @@ type themeWord struct {
 	Yes    string `json:"yes,omitempty"`
 	Later  string `json:"later"`
 	WantID string `json:"wantId,omitempty"`
+	// Takes: a yes is done by the character (its trigger's yes actions,
+	// ride_flow.go) — the board does not go to WantID itself, or the person
+	// is already there before being asked to get on.
+	Takes bool `json:"takes,omitempty"`
 	// Until: not worth telling after this.
 	Until time.Time `json:"until"`
 	// Items: the answer items it tells of — read when it reaches them
@@ -239,7 +243,9 @@ func (s *Server) watchThemes() {
 	t := time.NewTicker(themeTick)
 	defer t.Stop()
 	for range t.C {
-		s.themesStep(time.Now())
+		now := time.Now()
+		s.bedAlarms(now) // a bed's alarm rung, who got up (bed_alarm.go)
+		s.themesStep(now)
 	}
 }
 
@@ -387,6 +393,13 @@ var themeHowOutcome = map[string]string{"yes": offerAccepted, "dismissed": offer
 // keepThemeTold keeps a tell (How "") or what became of it on its row.
 func keepThemeTold(k themeTold) error {
 	takeInThemeTells()
+	return keepThemeToldNow(k)
+}
+
+// keepThemeToldNow keeps it, the file of before not looked for: what the
+// take-in itself keeps with (in its sync.Once — asking it again waits for
+// itself, for ever).
+func keepThemeToldNow(k themeTold) error {
 	if _, err := offerLog.tableErr(); err != nil {
 		return err
 	}
@@ -429,7 +442,7 @@ func takeInThemeTells() {
 		var all []themeTold
 		readJSONLines(file, func(k themeTold) { all = append(all, k) })
 		for _, k := range all {
-			_ = keepThemeTold(k)
+			_ = keepThemeToldNow(k)
 		}
 		_ = os.Rename(file, file+".imported")
 	})
@@ -448,6 +461,7 @@ func (s *Server) themeGo(ctx context.Context, sp trace.Span, c mywant.Character,
 		themes.Unlock()
 	}()
 	tp := mywant.Traceparent(ctx)
+	w.Takes = len(actionsFor(&themeVisit{Character: c.ID, Word: w}, "yes")) > 0
 	v := &themeVisit{ID: "visit-" + time.Now().UTC().Format("20060102T150405.000000000"), Character: c.ID, Person: person, Word: w, Trace: tp}
 	told := false
 	tell := func() bool {

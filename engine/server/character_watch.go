@@ -27,9 +27,20 @@ import (
 // watchSayWhen: what was seen longer ago than this is told with when it was.
 const watchSayWhen = time.Hour
 
+// watchUsual: now is in the part of the day person most comes to a want of
+// the type in, and they came then least times at least (stats_facts.go).
+var watchUsual = func(person, wantType string, least int, now time.Time) bool {
+	part, n := storyFacts.usualPart(person, wantType)
+	return part != "" && part == dayPart(now) && n >= int64(least)
+}
+
+// watchNowFor: a tell with no at (it is now) is worth telling this long.
+const watchNowFor = 3 * time.Hour
+
 // watchRead is a want as a watch reads it.
 type watchRead struct {
 	ID      string
+	Person  string // whose it is read for (a tell's usual)
 	Field   func(string) any
 	Answers []mywant.ResultHistoryEntry
 }
@@ -55,7 +66,7 @@ func (s *Server) watchReads(person string) func(string) (watchRead, bool) {
 		if got == nil {
 			return watchRead{}, false
 		}
-		return watchRead{ID: got.Metadata.ID, Answers: got.ResultHistoryEntries(),
+		return watchRead{ID: got.Metadata.ID, Person: person, Answers: got.ResultHistoryEntries(),
 			Field: func(f string) any { v, _ := got.GetCurrent(f); return v }}, true
 	}
 }
@@ -114,11 +125,27 @@ func watchWord(w mywant.CharacterWatch, tellOf func(wantType, capability string)
 		}
 		if t, ok := tellOf(a.WantType, a.Capability); ok {
 			if word, ok := watchTell(a.WantType, a.Capability, t, read, now); ok {
-				return word, true
+				return watchWith(word, a.With, tellOf, read, now), true
 			}
 		}
 	}
 	return themeWord{}, false
+}
+
+// watchWith adds to word what of with holds now, each on a line of its own.
+func watchWith(word themeWord, with []string, tellOf func(wantType, capability string) (mywant.CapabilityTell, bool), read func(string) (watchRead, bool), now time.Time) themeWord {
+	for _, k := range with {
+		wt, c, _ := strings.Cut(k, "#")
+		t, ok := tellOf(wt, c)
+		if !ok {
+			continue
+		}
+		if more, ok := watchTell(wt, c, t, read, now); ok {
+			word.Text += "\n" + more.Text
+			word.Next += "\n" + more.Text
+		}
+	}
+	return word
 }
 
 func watchTell(wantType, capability string, t mywant.CapabilityTell, read func(string) (watchRead, bool), now time.Time) (themeWord, bool) {
@@ -126,10 +153,13 @@ func watchTell(wantType, capability string, t mywant.CapabilityTell, read func(s
 	if !ok || (t.Unless != nil && watchStands(*t.Unless, read, now)) {
 		return themeWord{}, false
 	}
+	if t.Usual != nil && !watchUsual(r.Person, wantType, t.Usual.Most(), now) {
+		return themeWord{}, false
+	}
 	of, seen := []func(string) any{r.Field}, watchTime(r.Field, t.CheckedAt)
 	// The answer it is told of: the first of the last answer found again and
 	// again — whose trace what is told of it goes in.
-	items, came, answer := watchItems(r.Answers)
+	items, came, answer := watchItems(r.Answers, t.Items)
 	if t.Each {
 		of, seen = items, came
 	}
@@ -148,10 +178,16 @@ func watchTell(wantType, capability string, t mywant.CapabilityTell, read func(s
 		if key, _ := f(watchItemKey).(string); t.Each && key != "" && watchToldItem(r.ID, key) {
 			continue
 		}
-		when := watchTime(f, t.At)
-		off := when.Sub(now)
-		if off <= 0 || off < watchSpan(t.From) || (t.Within != "" && off > watchSpan(t.Within)) ||
-			(t.If != "" && !truthy(f(t.If))) || !like(f, when) {
+		// No at: it is now, told while If holds.
+		when := now
+		if t.At != "" {
+			when = watchTime(f, t.At)
+			off := when.Sub(now)
+			if off <= 0 || off < watchSpan(t.From) || (t.Within != "" && off > watchSpan(t.Within)) {
+				continue
+			}
+		}
+		if (t.If != "" && !ws.TellIfHolds(t.If, f)) || !like(f, when) {
 			continue
 		}
 		if best == nil || when.Before(at) {
@@ -183,8 +219,12 @@ func watchTell(wantType, capability string, t mywant.CapabilityTell, read func(s
 	if later == "" {
 		later = "あとで"
 	}
+	until := at.Add(-watchSpan(t.From))
+	if t.At == "" { // now: worth telling for a while
+		until = now.Add(watchNowFor)
+	}
 	word := themeWord{Kind: capability, Key: capability + " " + say(once), Text: say(t.Say), Next: say(t.Next),
-		Yes: t.Open, Later: later, WantID: r.ID, Until: at.Add(-watchSpan(t.From)),
+		Yes: t.Open, Later: later, WantID: r.ID, Until: until,
 		WantType: wantType, Answer: answer, Rule: tellRule(t), At: at}
 	if key, _ := best(watchItemKey).(string); t.Each && key != "" {
 		word.Items = []string{key}
@@ -207,7 +247,7 @@ func watchStands(u ws.TellUnless, read func(string) (watchRead, bool), now time.
 	if u.If == "" && u.At == "" {
 		return false
 	}
-	return (u.If == "" || truthy(r.Field(u.If))) && (u.At == "" || watchTime(r.Field, u.At).After(now))
+	return (u.If == "" || ws.TellIfHolds(u.If, r.Field)) && (u.At == "" || watchTime(r.Field, u.At).After(now))
 }
 
 // watchHabit says whether something at a time is as the person usually does.
@@ -256,20 +296,26 @@ func watchHabit(h ws.TellHabit, read func(string) (watchRead, bool), now time.Ti
 // watchItems is the items of the last answer, when it came and its id: an
 // answer read back at a restart is kept again, so the first of the same in a
 // row.
-func watchItems(entries []mywant.ResultHistoryEntry) (items []func(string) any, at time.Time, id string) {
+func watchItems(entries []mywant.ResultHistoryEntry, field string) (items []func(string) any, at time.Time, id string) {
+	listOf := func(e mywant.ResultHistoryEntry) any {
+		if field != "" {
+			return e.Fields[field]
+		}
+		return e.Result
+	}
 	last := ""
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
 		if e.Status == "failed" {
 			continue
 		}
-		b, _ := json.Marshal(e.Result)
+		b, _ := json.Marshal(listOf(e))
 		if last != "" && string(b) != last {
 			break
 		}
 		if last == "" {
 			last = string(b)
-			list, _ := e.Result.([]any)
+			list, _ := listOf(e).([]any)
 			for _, v := range list {
 				if m, ok := v.(map[string]any); ok {
 					key := mywant.ItemKey(v)

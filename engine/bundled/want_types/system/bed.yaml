@@ -47,6 +47,35 @@ wantType:
       onIncrease: characters
       murmur: true
       notify: false
+    # Its alarm rang (bed_alarm.go): pushed though the board is quiet.
+    - name: alarm
+      description: 目覚ましが鳴ったとき
+      icon: alarm-clock
+      onChange: alarm_rang_at
+      murmur: true
+      notify: true
+    # Someone got out near the alarm's time: up for the day.
+    - name: woke
+      description: 目覚ましのころに起きたとき
+      icon: sunrise
+      onChange: woke_at
+      murmur: true
+      notify: false
+
+  # 起きたら、見張るキャラクター（Secretary）が来て朝のことを伝える
+  # （その受け持ちの with: 天気・旅のメール・残りの用事）。
+  capabilities:
+    - name: woke
+      icon: sunrise
+      description: 目覚ましのころに起きたら、おはようと言いに行く
+      tell:
+        if: woke_by
+        checkedAt: woke_at
+        fresh: 1h
+        say: "おはようございます。"
+        open: 見る
+        later: あとで
+        once: "{woke_at}"
 
   # What it hears (spec.hear): what must wake whoever sleeps in it. A want
   # it hears — a reminder or an alarm set beside it (its type, the nearest of
@@ -57,12 +86,31 @@ wantType:
     description: 寝ていても知らせてよい want（目覚まし、アラート）。聞いている want の通知だけは届く
 
   parameters:
-    - name: _dummy
-      description: Internal dummy parameter
+    - name: alarm
+      description: 目覚ましの時刻（"07:00"）。空なら鳴らない。鳴るのは誰かが寝ているときだけ、1日1回
       type: string
       required: false
+      default: ""
 
   state:
+    - name: alarm_rang_at
+      description: 目覚ましが最後に鳴った時刻（RFC3339、bed_alarm.go）
+      type: string
+      label: current
+      persistent: true
+      initialValue: ""
+    - name: woke_at
+      description: 目覚ましのころにベッドを出た時刻（RFC3339）
+      type: string
+      label: current
+      persistent: true
+      initialValue: ""
+    - name: woke_by
+      description: そのとき起きたキャラクターの id
+      type: string
+      label: current
+      persistent: true
+      initialValue: ""
     - name: characters
       description: Character IDs on the bed now (kept by the occupancy rule — see button_occupancy.go)
       type: array
