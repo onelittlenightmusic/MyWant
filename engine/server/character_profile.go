@@ -76,5 +76,5 @@ func (s *Server) setCharacterAbout(w http.ResponseWriter, r *http.Request) {
 	}
 	s.refreshProfile(s.findWantByIDOrName(characterChatWantName(id)))
 	go broadcastSSE("character_changed", id)
-	s.JSONResponse(w, http.StatusOK, c)
+	s.writeDocument(w, r, http.StatusOK, c.Document())
 }

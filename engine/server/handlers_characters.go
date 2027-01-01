@@ -18,21 +18,11 @@ import (
 // listCharacters returns all characters.
 func (s *Server) listCharacters(w http.ResponseWriter, r *http.Request) {
 	characters := mywant.ListCharacters()
-	if characters == nil {
-		characters = []mywant.Character{}
+	docs := make([]mywant.CharacterDocument, 0, len(characters))
+	for _, c := range characters {
+		docs = append(docs, c.Document())
 	}
-	if specForm(r) {
-		docs := make([]mywant.CharacterDocument, 0, len(characters))
-		for _, c := range characters {
-			docs = append(docs, c.Document())
-		}
-		s.writeDocument(w, r, http.StatusOK, specList(ws.CharacterKind, docs))
-		return
-	}
-	s.JSONResponse(w, http.StatusOK, typedList(ws.CharacterKind, map[string]any{
-		"characters": characters,
-		"count":      len(characters),
-	}))
+	s.writeDocument(w, r, http.StatusOK, specList(ws.CharacterKind, docs))
 }
 
 // getCharacter returns a single character by ID.
@@ -43,13 +33,7 @@ func (s *Server) getCharacter(w http.ResponseWriter, r *http.Request) {
 		s.JSONError(w, r, http.StatusNotFound, "Character not found", id)
 		return
 	}
-	// ?form=spec (?format=yaml): as want-spec's Character document
-	// (character_documents.go).
-	if specForm(r) {
-		s.writeDocument(w, r, http.StatusOK, c.Document())
-		return
-	}
-	s.JSONResponse(w, http.StatusOK, typed(ws.CharacterKind, c))
+	s.writeDocument(w, r, http.StatusOK, c.Document())
 }
 
 // deleteCharacter removes a character. Assigned devices become unassigned automatically
@@ -88,7 +72,7 @@ func (s *Server) assignDevicesToCharacter(w http.ResponseWriter, r *http.Request
 		return
 	}
 	go broadcastSSE("character_changed", id)
-	s.JSONResponse(w, http.StatusOK, c)
+	s.writeDocument(w, r, http.StatusOK, c.Document())
 }
 
 // setCharacterAuraDefault marks (or, with an empty value, clears) an aura mark
@@ -179,7 +163,7 @@ func (s *Server) setCharacterAuraDefault(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	go broadcastSSE("character_changed", id)
-	s.JSONResponse(w, http.StatusOK, c)
+	s.writeDocument(w, r, http.StatusOK, c.Document())
 }
 
 // recordThingEvent appends one line to the thing ledger.
@@ -231,7 +215,7 @@ func (s *Server) setCharacterAuraCardWant(w http.ResponseWriter, r *http.Request
 		return
 	}
 	go broadcastSSE("character_changed", id)
-	s.JSONResponse(w, http.StatusOK, c)
+	s.writeDocument(w, r, http.StatusOK, c.Document())
 }
 
 // cardNameKindValue resolves, for the field a want's aura mark is ABOUT, the
@@ -493,7 +477,7 @@ func (s *Server) setCharacterDesign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	go broadcastSSE("character_changed", id)
-	s.JSONResponse(w, http.StatusOK, c)
+	s.writeDocument(w, r, http.StatusOK, c.Document())
 }
 
 // setCharacterDisplay replaces a character's look-and-feel choices — the
@@ -513,7 +497,7 @@ func (s *Server) setCharacterDisplay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	go broadcastSSE("character_changed", id)
-	s.JSONResponse(w, http.StatusOK, c)
+	s.writeDocument(w, r, http.StatusOK, c.Document())
 }
 
 // maxAvatarImage is the most a character's picture may weigh, as its data:
@@ -555,7 +539,7 @@ func (s *Server) setCharacterAvatarImage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	go broadcastSSE("character_changed", id)
-	s.JSONResponse(w, http.StatusOK, c)
+	s.writeDocument(w, r, http.StatusOK, c.Document())
 }
 
 // pruneCharacterDevices removes stale device IDs from all character assignments.
@@ -593,7 +577,7 @@ func (s *Server) setCharacterLabel(w http.ResponseWriter, r *http.Request) {
 		s.ensureCharacterChatWant(id) // a robot now, or a person again
 	}
 	go broadcastSSE("character_changed", id)
-	s.JSONResponse(w, http.StatusOK, c)
+	s.writeDocument(w, r, http.StatusOK, c.Document())
 }
 
 // DELETE /api/v1/characters/{id}/labels/{key}
@@ -608,7 +592,7 @@ func (s *Server) removeCharacterLabel(w http.ResponseWriter, r *http.Request) {
 		s.ensureCharacterChatWant(vars["id"])
 	}
 	go broadcastSSE("character_changed", vars["id"])
-	s.JSONResponse(w, http.StatusOK, c)
+	s.writeDocument(w, r, http.StatusOK, c.Document())
 }
 
 // As a want is a resource (handlers_wants.go), so is a character: besides
@@ -686,7 +670,7 @@ func (s *Server) setCharacterMind(w http.ResponseWriter, r *http.Request) {
 		} else {
 			c, _ = mywant.GetCharacterManager().SetLabel(id, robotMindLabel, mind.Agent)
 		}
-		s.JSONResponse(w, http.StatusOK, c)
+		s.writeDocument(w, r, http.StatusOK, c.Document())
 		return
 	}
 	c, _ := mywant.SetCharacterMind(id, mind)
@@ -696,7 +680,7 @@ func (s *Server) setCharacterMind(w http.ResponseWriter, r *http.Request) {
 	if id != robotCharacterID {
 		s.remakeCharacterMouth(id)
 	}
-	s.JSONResponse(w, http.StatusOK, c)
+	s.writeDocument(w, r, http.StatusOK, c.Document())
 }
 
 // remakeCharacterMouth makes a character's chat again, with their mind's

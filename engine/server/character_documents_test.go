@@ -70,12 +70,6 @@ spec:
 		t.Errorf("taken away %+v", got.Spec)
 	}
 
-	// The form from before: who they are, the rest as it is.
-	do("PUT", "/characters/chr-doc-test", `{"name":"doc-test","avatar":"🏌️","color":"#111111"}`, 200)
-	if got := doc(do("GET", "/characters/chr-doc-test?form=spec", "", 200)); got.Spec.Avatar != "🏌️" || got.Spec.Display.ColorMode != "dark" {
-		t.Errorf("from before %+v", got.Spec)
-	}
-
 	// Put in place: what is left out is left out, the server's own kept.
 	got = doc(do("PUT", "/characters/chr-doc-test", "kind: Character\nmetadata: {name: doc-test}\nspec: {avatar: x}\nstatus: {createdAt: \"2001-01-01T00:00:00Z\"}\n", 200))
 	if got.Spec.Avatar != "x" || got.Spec.Display != nil || len(got.Metadata.Labels) != 0 || got.Status.CreatedAt != made.Status.CreatedAt {
@@ -83,14 +77,14 @@ spec:
 	}
 
 	for name, body := range map[string]string{
-		"misspelt":     "metadata: {name: doc-test}\nspec: {avatr: x}",
-		"other kind":   "kind: Want\nmetadata: {name: doc-test}\nspec: {}",
-		"no name":      "kind: Character\nspec: {avatar: x}",
-		"other id":     "metadata: {id: chr-other, name: doc-test}\nspec: {}",
-		"watch":        "metadata: {name: doc-test}\nspec: {watch: {hours: 22-7}}",
-		"no mind":      "metadata: {name: doc-test}\nspec: {mind: {agent: nobody}}",
-		"nothing":      "{}",
-		"before, bare": `{"avatar":"x"}`,
+		"misspelt":    "metadata: {name: doc-test}\nspec: {avatr: x}",
+		"other kind":  "kind: Want\nmetadata: {name: doc-test}\nspec: {}",
+		"no name":     "kind: Character\nspec: {avatar: x}",
+		"other id":    "metadata: {id: chr-other, name: doc-test}\nspec: {}",
+		"watch":       "metadata: {name: doc-test}\nspec: {watch: {hours: 22-7}}",
+		"no mind":     "metadata: {name: doc-test}\nspec: {mind: {agent: nobody}}",
+		"nothing":     "{}",
+		"from before": `{"name":"doc-test","avatar":"x"}`,
 	} {
 		t.Run(name, func(t *testing.T) { do("PUT", "/characters/chr-doc-test", body, 400) })
 	}

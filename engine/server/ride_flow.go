@@ -820,5 +820,5 @@ func (s *Server) setCharacterRide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	go broadcastSSE("character_changed", id)
-	s.JSONResponse(w, http.StatusOK, c)
+	s.writeDocument(w, r, http.StatusOK, c.Document())
 }

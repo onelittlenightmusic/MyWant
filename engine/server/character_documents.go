@@ -18,8 +18,8 @@ package server
 //	POST /api/v1/characters/import  one read back in
 //
 // YAML or JSON. characters.yaml is a CharacterList too (core's
-// character_document.go). POST and PUT read the form from before it (name,
-// avatar, … at the top) as well, for the clients that still send it.
+// character_document.go). Every answer that is a character is one, and GET
+// /characters a CharacterList.
 
 import (
 	"bytes"
@@ -37,8 +37,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// isCharacterDocument says whether a body is a document, not the form from
-// before: it has a metadata or a spec.
+// isCharacterDocument says whether what is imported is one document: it has a
+// metadata or a spec.
 func isCharacterDocument(body []byte) bool {
 	var at map[string]yaml.Node
 	if yaml.Unmarshal(body, &at) != nil {
@@ -165,10 +165,15 @@ func characterNamed(id, name string) *mywant.Character {
 	return nil
 }
 
-// createCharacterDocument makes the character a document is of.
-func (s *Server) createCharacterDocument(w http.ResponseWriter, r *http.Request, body []byte) {
+// createCharacter handles POST /api/v1/characters: a Character document, made.
+func (s *Server) createCharacter(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+		return
+	}
 	var doc mywant.CharacterDocument
-	err := readCharacterDocument(body, &doc)
+	err = readCharacterDocument(body, &doc)
 	if err == nil {
 		err = s.checkCharacterDocument(doc)
 	}
@@ -183,15 +188,22 @@ func (s *Server) createCharacterDocument(w http.ResponseWriter, r *http.Request,
 	s.writeDocument(w, r, http.StatusCreated, s.makeCharacterOf(doc).Document())
 }
 
-// replaceCharacterDocument puts a document in place of character id's.
-func (s *Server) replaceCharacterDocument(w http.ResponseWriter, r *http.Request, id string, body []byte) {
+// updateCharacter handles PUT /api/v1/characters/{id}: a Character document,
+// put in place of theirs.
+func (s *Server) updateCharacter(w http.ResponseWriter, r *http.Request) {
+	id := mux.Vars(r)["id"]
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
+		return
+	}
 	was, ok := mywant.GetCharacter(id)
 	if !ok {
 		s.JSONError(w, r, http.StatusNotFound, "Character not found", id)
 		return
 	}
 	var doc mywant.CharacterDocument
-	err := readCharacterDocument(body, &doc)
+	err = readCharacterDocument(body, &doc)
 	if err == nil && doc.Metadata.ID != "" && doc.Metadata.ID != id {
 		err = fmt.Errorf("metadata.id is %s, not %s", doc.Metadata.ID, id)
 	}
@@ -324,60 +336,4 @@ func (s *Server) importCharacters(w http.ResponseWriter, r *http.Request) {
 		ids = append(ids, s.makeCharacterOf(doc).ID)
 	}
 	s.JSONResponse(w, http.StatusOK, map[string]any{"imported": ids})
-}
-
-// createCharacter handles POST /api/v1/characters: a Character document, made.
-func (s *Server) createCharacter(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
-		return
-	}
-	if isCharacterDocument(body) {
-		s.createCharacterDocument(w, r, body)
-		return
-	}
-	// The form from before.
-	r.Body = io.NopCloser(bytes.NewReader(body))
-	var c mywant.Character
-	if !s.decodeBody(w, r, &c) {
-		return
-	}
-	if err := s.checkCharacterDocument(c.Document()); err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid character", err.Error())
-		return
-	}
-	s.JSONResponse(w, http.StatusCreated, s.addCharacter(c))
-}
-
-// updateCharacter handles PUT /api/v1/characters/{id}: a Character document,
-// put in place of theirs. In the form from before, only who they are (name,
-// avatar, color, shape) is replaced.
-func (s *Server) updateCharacter(w http.ResponseWriter, r *http.Request) {
-	id := mux.Vars(r)["id"]
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		s.JSONError(w, r, http.StatusBadRequest, "Invalid request body", err.Error())
-		return
-	}
-	if isCharacterDocument(body) {
-		s.replaceCharacterDocument(w, r, id, body)
-		return
-	}
-	r.Body = io.NopCloser(bytes.NewReader(body))
-	var updated mywant.Character
-	if !s.decodeBody(w, r, &updated) {
-		return
-	}
-	if strings.TrimSpace(updated.Name) == "" {
-		s.JSONError(w, r, http.StatusBadRequest, "name is required", "")
-		return
-	}
-	if !mywant.UpdateCharacter(id, updated) {
-		s.JSONError(w, r, http.StatusNotFound, "Character not found", id)
-		return
-	}
-	c, _ := mywant.GetCharacter(id)
-	go broadcastSSE("character_changed", id)
-	s.JSONResponse(w, http.StatusOK, c)
 }

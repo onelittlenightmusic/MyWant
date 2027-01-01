@@ -11,7 +11,7 @@ import (
 
 func TestCharacterMouthAnswersWhoTheyAre(t *testing.T) {
 	s := askTestServer(t)
-	rec := patchTestDo(t, s, "POST", "/api/v1/characters", map[string]any{"name": "Hana", "avatar": "🦊", "color": "#f97316"})
+	rec := patchTestDo(t, s, "POST", "/api/v1/characters", map[string]any{"metadata": map[string]any{"name": "Hana"}, "spec": map[string]any{"avatar": "🦊", "color": "#f97316"}})
 	if rec.Code >= 300 {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
 	}
@@ -36,7 +36,7 @@ func TestCharacterMouthAnswersWhoTheyAre(t *testing.T) {
 		t.Fatalf("about: %d %s", rec.Code, rec.Body.String())
 	}
 	// A general update (name, colour) keeps who they say they are.
-	if rec := patchTestDo(t, s, "PUT", "/api/v1/characters/"+c.ID, map[string]any{"name": "Hana", "avatar": "🦊", "color": "#000000"}); rec.Code != http.StatusOK {
+	if rec := patchTestDo(t, s, "POST", "/api/v1/characters/apply", map[string]any{"metadata": map[string]any{"id": c.ID}, "spec": map[string]any{"color": "#000000"}}); rec.Code != http.StatusOK {
 		t.Fatalf("update: %d", rec.Code)
 	}
 	got, err := mywant.Inquire(mouth, "about")

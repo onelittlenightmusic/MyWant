@@ -20,7 +20,7 @@ type CharacterMind struct {
 	Params map[string]any `json:"params,omitempty" yaml:"params,omitempty"`
 }
 
-// Character is a character as the API gives it, the parts the CLI reads.
+// Character is the parts of a character the CLI reads.
 type Character struct {
 	ID     string         `json:"id" yaml:"id"`
 	Name   string         `json:"name" yaml:"name"`
@@ -31,13 +31,21 @@ type Character struct {
 
 // ListCharacters is every character.
 func (c *Client) ListCharacters() ([]Character, error) {
-	var out struct {
-		Characters []Character `json:"characters"`
+	docs, err := c.CharacterDocuments()
+	out := make([]Character, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, characterOf(d))
 	}
-	if err := c.Request("GET", "/api/v1/characters", nil, &out); err != nil {
-		return nil, err
+	return out, err
+}
+
+// characterOf is the parts of a document the CLI reads.
+func characterOf(d ws.Character) Character {
+	c := Character{ID: d.Metadata.ID, Name: d.Metadata.Name, Avatar: d.Spec.Avatar, Color: d.Spec.Color}
+	if m := d.Spec.Mind; m != nil {
+		c.Mind = &CharacterMind{Agent: m.Agent, Params: m.Params}
 	}
-	return out.Characters, nil
+	return c
 }
 
 // CharacterDocuments is every character as a document (want-spec's Character).
@@ -310,16 +318,18 @@ func (c *Client) DeleteContext(character, name string) error {
 // SetCharacterMind changes the model that answers for character id ("" for
 // none); its context goes on.
 func (c *Client) SetCharacterMind(id, agent string, params map[string]any) (*Character, error) {
-	var out Character
+	var doc ws.Character
 	err := c.Request("PUT", "/api/v1/characters/"+url.PathEscape(id)+"/mind",
-		map[string]any{"agent": agent, "params": params}, &out)
+		map[string]any{"agent": agent, "params": params}, &doc)
+	out := characterOf(doc)
 	return &out, err
 }
 
 // SetCharacterRide changes the vehicle a person rides with a character in
 // ("" or piggyback: on their shoulders).
 func (c *Client) SetCharacterRide(id, vehicle string) (*Character, error) {
-	var out Character
-	err := c.Request("PUT", "/api/v1/characters/"+url.PathEscape(id)+"/ride", map[string]any{"vehicle": vehicle}, &out)
+	var doc ws.Character
+	err := c.Request("PUT", "/api/v1/characters/"+url.PathEscape(id)+"/ride", map[string]any{"vehicle": vehicle}, &doc)
+	out := characterOf(doc)
 	return &out, err
 }

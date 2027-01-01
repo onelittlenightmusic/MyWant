@@ -7,26 +7,37 @@ from typing import Any, Iterable, Optional, Union
 from .client import _csv, _q, _send
 
 
+def _document(metadata: dict, spec: dict) -> dict:
+    return {"apiVersion": "mywant.io/v1", "kind": "Character", "metadata": metadata, "spec": spec}
+
+
 class Characters:
     def __init__(self, client):
         self._c = client
 
     def list(self) -> list:
-        got = self._c.request("GET", "/api/v1/characters")
-        return got.get("characters") or [] if isinstance(got, dict) else got or []
+        """Every one, as a Character document: metadata, spec, status."""
+        return self._c.request("GET", "/api/v1/characters").get("items") or []
 
     def get(self, id: str) -> dict:
         return self._c.request("GET", f"/api/v1/characters/{_q(id)}")
 
-    def create(self, name: str, *, avatar: str = "", color: str = "", shape: str = "") -> dict:
-        body = {"name": name, "avatar": avatar, "color": color}
-        if shape:
-            body["shape"] = shape
-        return self._c.request("POST", "/api/v1/characters", body)
+    def create(self, name: str, *, labels: Optional[dict] = None, **spec: Any) -> dict:
+        """Their spec: avatar, color, shape, about, watch, …"""
+        return self._c.request("POST", "/api/v1/characters", _document({"name": name, "labels": labels or {}}, spec))
 
-    def update(self, id: str, **fields: Any) -> dict:
-        """Who they are: name, avatar, color, shape (their display and labels have their own calls)."""
-        return self._c.request("PUT", f"/api/v1/characters/{_q(id)}", fields)
+    def update(self, id: str, *, name: Optional[str] = None, labels: Optional[dict] = None, **spec: Any) -> dict:
+        """What is given of their spec, laid on it; None takes away, the rest is left as it is."""
+        metadata = {"id": id}
+        if name is not None:
+            metadata["name"] = name
+        if labels is not None:
+            metadata["labels"] = labels
+        return self._c.request("POST", "/api/v1/characters/apply", _document(metadata, spec))
+
+    def apply(self, document: dict) -> dict:
+        """Lay a Character document on the one it names (by id, else by name), or make one."""
+        return self._c.request("POST", "/api/v1/characters/apply", document)
 
     def delete(self, *ids: str) -> Any:
         """One, or several in one request."""

@@ -45,7 +45,7 @@ func (c *Client) GetStory(character string, q StoryQuery) ([]ws.StoryEvent, erro
 	return out.Events, nil
 }
 
-// CharacterRef is a character as GET /api/v1/characters lists it.
+// CharacterRef is a character by id and name.
 type CharacterRef struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -53,13 +53,12 @@ type CharacterRef struct {
 
 // ListCharacterRefs is the characters, by id and name.
 func (c *Client) ListCharacterRefs() ([]CharacterRef, error) {
-	var out struct {
-		Characters []CharacterRef `json:"characters"`
+	docs, err := c.CharacterDocuments()
+	out := make([]CharacterRef, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, CharacterRef{ID: d.Metadata.ID, Name: d.Metadata.Name})
 	}
-	if err := c.Request("GET", "/api/v1/characters", nil, &out); err != nil {
-		return nil, err
-	}
-	return out.Characters, nil
+	return out, err
 }
 
 // GetDigests is a character's days, one digest each, oldest first: since and
