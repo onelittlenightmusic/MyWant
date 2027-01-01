@@ -997,6 +997,9 @@ func (s *Server) openInBrowser(w http.ResponseWriter, r *http.Request) {
 		// GuideBy: the character who guides on the page (a capability's
 		// auto.guideBy: the one they rode with); left out, the robot.
 		GuideBy string `json:"guide_by,omitempty"`
+		// Rider: the person who rode there with GuideBy, drawn in its
+		// vehicle beside it on the page.
+		Rider string `json:"rider,omitempty"`
 	}
 	if !s.decodeBody(w, r, &body) {
 		return
@@ -1007,7 +1010,7 @@ func (s *Server) openInBrowser(w http.ResponseWriter, r *http.Request) {
 		s.JSONError(w, r, http.StatusBadRequest, "url must be http(s)", body.URL)
 		return
 	}
-	enqueueNavLaunch(navLaunchClaim{TargetURL: body.URL, Steps: body.Steps, Elements: body.Elements, Then: body.Then, Title: body.Title, Device: body.Device, GuideBy: body.GuideBy})
+	enqueueNavLaunch(navLaunchClaim{TargetURL: body.URL, Steps: body.Steps, Elements: body.Elements, Then: body.Then, Title: body.Title, Device: body.Device, GuideBy: body.GuideBy, Rider: body.Rider})
 	s.JSONResponse(w, http.StatusOK, map[string]any{
 		"ok":      true,
 		"url":     body.URL,
@@ -1046,6 +1049,8 @@ type navLaunchClaim struct {
 	Device string `json:"-"`
 	// GuideBy: the character who guides there; "" the robot.
 	GuideBy string `json:"guide_by,omitempty"`
+	// Rider: the person riding with GuideBy, in its vehicle on the page.
+	Rider string `json:"rider,omitempty"`
 }
 
 // claimQueue is a generic mutex-guarded FIFO — the shared shape behind

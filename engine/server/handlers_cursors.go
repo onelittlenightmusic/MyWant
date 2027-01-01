@@ -220,6 +220,23 @@ func hasLiveCursor(characterID string) bool {
 
 // carryCursor moves a character's device-less cursor entry (its words, said
 // from the CLI) to where they now are, so the board draws them there.
+// walkPace: the characters the server is walking a cell at a time, and the
+// ms each cell takes (cursorResponse.Pace). Under cursorsMu.
+var walkPace = map[string]int64{}
+
+// walking marks c as walked by the server until the returned func is called.
+// Nothing is sent for it: the pace goes out with the steps themselves.
+func walking(c string) func() {
+	cursorsMu.Lock()
+	walkPace[c] = walkStep.Milliseconds()
+	cursorsMu.Unlock()
+	return func() {
+		cursorsMu.Lock()
+		delete(walkPace, c)
+		cursorsMu.Unlock()
+	}
+}
+
 func carryCursor(characterID string, x, y float64) {
 	cursorsMu.Lock()
 	e, ok := cursors[characterID]
@@ -257,6 +274,11 @@ type cursorResponse struct {
 	// this is where they were left — they are still on the board, because a
 	// character does not stop existing when the browser showing them is closed.
 	Live bool `json:"live"`
+	// Pace: being walked by the server a cell at a time (walkTo, themeWalk —
+	// `i go`, a visit, a ride), the ms each cell takes: the page glides them
+	// from cell to cell over it at an even pace, as one smooth walk, rather
+	// than jumping and waiting for the next. 0 for any other move.
+	Pace int64 `json:"pace,omitempty"`
 }
 
 // snapshotCursors returns all non-stale cursor entries as a response slice.
@@ -302,6 +324,7 @@ func snapshotCursors() []cursorResponse {
 			EffectNonce: e.EffectNonce,
 			Message:     e.Message,
 			MessageAt:   e.MessageAt,
+			Pace:        walkPace[charID],
 		})
 	}
 	// ...and everybody else, where they were last seen. Read under the same
@@ -322,6 +345,7 @@ func snapshotCursors() []cursorResponse {
 			Color:    e.Color,
 			Name:     e.Name,
 			LastSeen: e.LastSeen,
+			Pace:     walkPace[charID],
 		})
 	}
 	cursorsMu.RUnlock()

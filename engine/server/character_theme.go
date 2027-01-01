@@ -823,6 +823,7 @@ func (s *Server) themeWalk(c string, target func() (themeSpot, bool), within int
 	if !ok {
 		return false
 	}
+	defer walking(c)() // each step glided on the page, not jumped
 	var path []themeSpot
 	var aimed themeSpot
 	for step := 0; step < themeMaxSteps; step++ {

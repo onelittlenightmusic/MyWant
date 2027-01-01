@@ -243,6 +243,7 @@ func (s *Server) walkTo(characterID string, toX, toY float64, saying string) {
 		return
 	}
 	x, y = math.Round(x), math.Round(y)
+	defer walking(characterID)() // each step glided on the page, not jumped
 	for step := 1; step <= walkMaxCells && (x != toX || y != toY); step++ {
 		time.Sleep(walkStep)
 		x += float64(sign(int(toX - x)))
