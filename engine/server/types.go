@@ -86,6 +86,10 @@ type Config struct {
 	// public_url; MYWANT_PUBLIC_URL overrides): what OAuth providers send the
 	// browser back to. Empty: http://127.0.0.1:<port>. core/public_url.go.
 	PublicURL   string            `json:"public_url,omitempty" yaml:"public_url,omitempty"`
+	// NearCells is the neighborhood's radius on the board, in cells
+	// (neighborhood.go): words heard, a want's murmurs heard (spec.hear), a
+	// character come near. 0: 5. The pages read it from GET /api/v1/config.
+	NearCells float64 `json:"near_cells,omitempty" yaml:"near_cells,omitempty"`
 	GoalThinker GoalThinkerConfig `json:"goal_thinker" yaml:"goal_thinker"`
 }
 

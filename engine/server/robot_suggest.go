@@ -85,8 +85,9 @@ type shownSuggestion struct {
 	served bool
 }
 
-var robotSuggests struct {
-	sync.Mutex
+// suggestCache is one speaker's pills: the robot's, or a character's (its
+// chat opened — each character offers in its own chat, worded by its mind).
+type suggestCache struct {
 	state string // the situation they were worked out for
 	at    time.Time
 	by    string
@@ -96,28 +97,64 @@ var robotSuggests struct {
 	kept []shownSuggestion
 }
 
-// suggestBase is the situation as Laya reads it, before the candidate.
-func (s *Server) suggestBase(now time.Time) string {
+// suggests is every speaker's pills, by character id (the robot's too).
+var suggests struct {
+	sync.Mutex
+	by map[string]*suggestCache
+}
+
+// suggestsOf is speaker's pills; called with suggests held.
+func suggestsOf(speaker string) *suggestCache {
+	if suggests.by == nil {
+		suggests.by = map[string]*suggestCache{}
+	}
+	c := suggests.by[speaker]
+	if c == nil {
+		c = &suggestCache{}
+		suggests.by[speaker] = c
+	}
+	return c
+}
+
+// suggestBase is the situation as the speaker's model reads it, before the
+// candidate: whose chat was opened, the time, where the person is.
+func (s *Server) suggestBase(speaker string, now time.Time) string {
 	px, py, ok := 0, 0, false
 	if s.globalBuilder != nil {
 		px, py, ok = resolveCanvasNear(canvasNearCursor, s.globalBuilder.GetWants())
 	}
 	tiles, _ := s.robotTiles()
-	return suggestEvent + offerNow(now) + offerWhere(px, py, ok, tiles)
+	event := suggestEvent
+	if speaker != robotCharacterID {
+		name := speaker
+		if c, ok := mywant.GetCharacter(speaker); ok && c.Name != "" {
+			name = c.Name
+		}
+		event = fmt.Sprintf("出来事: %sとの会話を開いた。", name)
+	}
+	return event + offerNow(now) + offerWhere(px, py, ok, tiles)
 }
 
 // suggestCandidates: what their story with the wants gives (robot_bond_offer.go:
 // what comes next after the want they were on, what they ask often now,
 // what they asked again, what the robot heard for them), and the way to
 // where the person goes — not any want busy lately.
-func (s *Server) suggestCandidates(now time.Time) []offerCandidate {
+func (s *Server) suggestCandidates(speaker string, now time.Time) []offerCandidate {
 	who := newestCursorCharacter()
-	return withHomes(s.bondOffers(who, robotCharacterID, "", "", now), s.offerHomes(who, now))
+	return withHomes(s.bondOffers(who, speaker, "", "", now), s.offerHomes(who, now))
 }
 
-// robotSuggestionsNow is the pills for now, worked out again only when the
-// situation has changed or they are stale — or when asked afresh (a ↻).
+// robotSuggestionsNow is the robot's pills (GET /api/v1/robot/suggestions):
+// suggestionsNow with the robot speaking.
 func (s *Server) robotSuggestionsNow(fresh bool, max int) robotSuggestionsView {
+	return s.suggestionsNow(robotCharacterID, fresh, max)
+}
+
+// suggestionsNow is speaker's pills for now — the robot's or any character's
+// with a mind, the same candidates (their bonds with the person, where the
+// person goes), worded by the speaker's model — worked out again only when
+// the situation has changed or they are stale, or when asked afresh (a ↻).
+func (s *Server) suggestionsNow(speaker string, fresh bool, max int) robotSuggestionsView {
 	if max <= 0 {
 		max = suggestMax
 	}
@@ -125,31 +162,33 @@ func (s *Server) robotSuggestionsNow(fresh bool, max int) robotSuggestionsView {
 		max = suggestMaxAll
 	}
 	now := time.Now()
-	base := s.suggestBase(now)
-	cands := s.suggestCandidates(now)
+	base := s.suggestBase(speaker, now)
+	cands := s.suggestCandidates(speaker, now)
 	wants := s.suggestWants(cands, now)
-	robotSuggests.Lock()
-	if !fresh && robotSuggests.state == base && now.Sub(robotSuggests.at) < suggestFresh {
-		v := suggestView(robotSuggests.shown, robotSuggests.by, max)
-		robotSuggests.Unlock()
+	suggests.Lock()
+	sc := suggestsOf(speaker)
+	if !fresh && sc.state == base && now.Sub(sc.at) < suggestFresh {
+		v := suggestView(sc.shown, sc.by, max)
+		suggests.Unlock()
 		v.Wants = wants
 		return v
 	}
-	robotSuggests.Unlock()
+	suggests.Unlock()
 
-	shown, by := s.pickSuggestions(base, cands, now)
-	robotSuggests.Lock()
-	robotSuggests.state, robotSuggests.at, robotSuggests.by, robotSuggests.shown = base, now, by, shown
-	kept := robotSuggests.kept[:0]
-	for _, x := range robotSuggests.kept {
+	shown, by := s.pickSuggestions(speaker, base, cands, now)
+	suggests.Lock()
+	sc = suggestsOf(speaker)
+	sc.state, sc.at, sc.by, sc.shown = base, now, by, shown
+	kept := sc.kept[:0]
+	for _, x := range sc.kept {
 		if now.Sub(x.at) < suggestKept {
 			kept = append(kept, x)
 		}
 	}
-	robotSuggests.kept = append(kept, shown...)
-	robotSuggests.shown = robotSuggests.kept[len(kept):]
-	v := suggestView(robotSuggests.shown, by, max)
-	robotSuggests.Unlock()
+	sc.kept = append(kept, shown...)
+	sc.shown = sc.kept[len(kept):]
+	v := suggestView(sc.shown, by, max)
+	suggests.Unlock()
 	v.Wants = wants
 	return v
 }
@@ -206,7 +245,7 @@ func (s *Server) suggestWants(cands []offerCandidate, now time.Time) []suggestWa
 }
 
 // suggestView is the first max of the pills, marked served. Called with
-// robotSuggests held: shown is robotSuggests' own.
+// suggests held: shown is the speaker's own.
 func suggestView(shown []shownSuggestion, by string, max int) robotSuggestionsView {
 	v := robotSuggestionsView{Suggestions: []robotSuggestion{}, By: by, Wants: []suggestWant{}}
 	for i := range shown {
@@ -221,16 +260,20 @@ func suggestView(shown []shownSuggestion, by string, max int) robotSuggestionsVi
 
 // pickSuggestions asks Laya about each candidate and keeps the likeliest
 // it would take up; by the rules when there is no Laya to ask.
-func (s *Server) pickSuggestions(base string, cands []offerCandidate, now time.Time) ([]shownSuggestion, string) {
+func (s *Server) pickSuggestions(speaker, base string, cands []offerCandidate, now time.Time) ([]shownSuggestion, string) {
 	// What the wants let the robot do, and whose time it is (gateOffers);
 	// then chosen and worded through the one interface (offer_model.go).
 	cands = s.gateOffers(cands, mywant.AnswerWant, now)
 	if len(cands) == 0 {
 		return nil, ""
 	}
+	// Only the robot's decisions teach Laya (robot_initiative_learn.go).
 	ri := s.initiative
-	by := s.offerModelOf(robotCharacterID)
-	req := offerRequest{Trigger: triggerChatOpen, Speaker: robotCharacterID,
+	if speaker != robotCharacterID {
+		ri = nil
+	}
+	by := s.offerModelOf(speaker)
+	req := offerRequest{Trigger: triggerChatOpen, Speaker: speaker,
 		Person: newestCursorCharacter(), Situation: base, Cands: cands, Max: suggestMaxAll}
 	picks := s.decideOffer(req)
 	var shown []shownSuggestion
@@ -262,16 +305,23 @@ func (s *Server) pickSuggestions(base string, cands []offerCandidate, now time.T
 // shown beside it — and hands its words back for the client to say in the
 // chat as the person's. It does nothing itself: the chat does what is said.
 func (s *Server) takeSuggestion(id string) (string, bool) {
-	robotSuggests.Lock()
+	suggests.Lock()
+	// The pill's speaker: whichever's pills hold it (ids are unique).
+	var sc *suggestCache
 	var taken *shownSuggestion
-	for i, x := range robotSuggests.kept {
-		if x.ID == id && time.Since(x.at) < suggestKept {
-			taken = &robotSuggests.kept[i]
+	for _, c := range suggests.by {
+		for i, x := range c.kept {
+			if x.ID == id && time.Since(x.at) < suggestKept {
+				sc, taken = c, &c.kept[i]
+				break
+			}
+		}
+		if taken != nil {
 			break
 		}
 	}
 	if taken == nil {
-		robotSuggests.Unlock()
+		suggests.Unlock()
 		return "", false
 	}
 	t := *taken
@@ -279,8 +329,8 @@ func (s *Server) takeSuggestion(id string) (string, bool) {
 	// Each batch is answered once: its pills go, and the next look works
 	// them out afresh.
 	var others []shownSuggestion
-	kept := robotSuggests.kept[:0]
-	for _, x := range robotSuggests.kept {
+	kept := sc.kept[:0]
+	for _, x := range sc.kept {
 		switch {
 		case x.batch != taken.batch:
 			kept = append(kept, x)
@@ -288,9 +338,9 @@ func (s *Server) takeSuggestion(id string) (string, bool) {
 			others = append(others, x)
 		}
 	}
-	robotSuggests.kept = kept
-	robotSuggests.shown, robotSuggests.state = nil, ""
-	robotSuggests.Unlock()
+	sc.kept = kept
+	sc.shown, sc.state = nil, ""
+	suggests.Unlock()
 	offerLog.answered(taken.ID, offerAccepted, time.Now())
 	for _, o := range others {
 		offerLog.answered(o.ID, offerDeclined, time.Now())

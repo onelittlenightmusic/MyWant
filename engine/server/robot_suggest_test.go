@@ -19,7 +19,7 @@ func TestPickSuggestionsFallback(t *testing.T) {
 		{Key: "home:夜:transit_search", Pill: "いつもの中野坂上への乗り換え", Ask: "いつもの中野坂上への乗り換えを調べましょうか？"},
 		{Key: "heard:smartgolf", Pill: "「smartgolf」を見る", Ask: "「smartgolf」が空きを見つけました。見に行きますか？"},
 	}
-	shown, by := (&Server{}).pickSuggestions("base", cands, night)
+	shown, by := (&Server{}).pickSuggestions(robotCharacterID, "base", cands, night)
 	if by != robotMindDefault || len(shown) != 2 {
 		t.Fatalf("worked out %d by %q", len(shown), by)
 	}
@@ -34,9 +34,9 @@ func TestPickSuggestionsFallback(t *testing.T) {
 }
 
 func TestTakeSuggestionNeedsAPillShown(t *testing.T) {
-	robotSuggests.Lock()
-	robotSuggests.shown, robotSuggests.kept = nil, nil
-	robotSuggests.Unlock()
+	suggests.Lock()
+	suggests.by = nil
+	suggests.Unlock()
 	if _, ok := (&Server{}).takeSuggestion("suggest-1-0"); ok {
 		t.Error("a pill never shown was taken")
 	}

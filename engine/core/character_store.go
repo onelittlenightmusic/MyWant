@@ -117,6 +117,10 @@ type Character struct {
 	// Watch is what this character looks after, and comes to tell a person of
 	// (want-spec's CharacterWatch). Owned by the character's document.
 	Watch *CharacterWatch `yaml:"watch,omitempty" json:"watch,omitempty"`
+	// Hear is what reaches this character of what the wants say (want-spec's
+	// CharacterHear); left out, every want within the neighborhood
+	// (HearOf). Owned by the character's document.
+	Hear []CharacterHear `yaml:"hear,omitempty" json:"hear,omitempty"`
 	// Ride is how a person rides with them — the vehicle drawn (want-spec's
 	// CharacterRide). Owned by the character's document.
 	Ride *CharacterRide `yaml:"ride,omitempty" json:"ride,omitempty"`
@@ -457,6 +461,7 @@ func (m *characterManager) Update(id string, updated Character) bool {
 			updated.AvatarImage = c.AvatarImage // owned by SetAvatarImage
 			updated.Timings = c.Timings         // owned by SetTimings
 			updated.Watch = c.Watch             // the document's (ReplaceSpec)
+			updated.Hear = c.Hear               // the document's (ReplaceSpec)
 			updated.Ride = c.Ride               // owned by SetRide (PUT /characters/{id}/ride)
 			updated.About = c.About             // owned by SetAbout
 			updated.Mind = c.Mind               // changed only by SetMind (PUT /characters/{id}/mind)
@@ -1091,3 +1096,4 @@ func (m *characterManager) RenameDevice(from, to string) bool {
 	}
 	return changed
 }
+

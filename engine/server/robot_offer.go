@@ -94,23 +94,11 @@ var robotOffers struct {
 // offerCandidates are what the robot could do after telling sit.Event.
 func (s *Server) offerCandidates(sit initiativeSituation) []offerCandidate {
 	var out []offerCandidate
-	// What the want it just read can look up.
-	for _, c := range s.boardCapabilities() {
-		if c.want.Metadata.ID != sit.Event.WantID {
-			continue
-		}
-		c := c
-		what := strings.TrimSpace(strings.SplitN(c.def.Description, "—", 2)[0])
-		out = append(out, offerCandidate{
-			Key:  "cap:" + c.ref(),
-			Want: c.want.Metadata.Name, WantID: c.want.Metadata.ID, Type: c.want.Metadata.Type,
-			Capability: c.def.Name,
-			Text:       fmt.Sprintf("「%s」で、%s", c.want.Metadata.Name, firstLine(what, 60)),
-			Ask:        fmt.Sprintf("「%s」で、%s。調べましょうか？", c.want.Metadata.Name, firstLine(what, 40)),
-			run: func(s *Server) (string, error) {
-				return s.useCapability(map[string]string{"capability": c.ref()})
-			},
-		})
+	// What the want it just heard can do for them now (heard_answer.go):
+	// only a capability whose suggest says when — no longer every one it has
+	// (2027-01-01: Spotify's sign-in page was offered while it was connected).
+	if w := s.findWantByIDOrName(sit.Event.WantID); w != nil {
+		out = append(out, s.heardCapabilities(w)...)
 	}
 	// Running it again (a delay: search again; a failure: try again).
 	if w := s.findWantByIDOrName(sit.Event.WantID); w != nil {

@@ -107,6 +107,7 @@ func New(config Config) *Server {
 	}
 	openImportanceStore() // importance.go
 	log.Printf("[SERVER] public URL: %s", mywant.SetPublicURL(config.PublicURL, config.Port))
+	SetNearCells(config.NearCells)
 	// Initialise OpenTelemetry (best-effort; non-fatal on failure)
 	otelShutdown, err := mywant.InitOTEL(context.Background(), config.OTELEndpoint)
 	if err != nil {

@@ -48,13 +48,71 @@ var (
 )
 
 // overhear is a character coming near w: they hear what it last said, unless
-// they already have. heard is told when they do (the neighborhood's trace).
+// they already have or it was said more than overhearFresh ago. heard is told
+// when they do (the neighborhood's trace).
 func (s *Server) overhear(characterID string, w *mywant.Want, heard func()) {
 	say := strings.TrimSpace(mywant.GetCurrent(w, "last_murmur", ""))
 	at := mywant.GetCurrent(w, "last_murmur_at", "")
 	if say == "" {
 		return
 	}
+	// Words said a day ago are not news to one coming by now: by when they
+	// were said (last_murmur_at), not when the want was last looked at.
+	if t, err := time.Parse(time.RFC3339, at); err != nil || time.Since(t) > overhearFresh {
+		return
+	}
+	if !hearsNear(characterID, w.Metadata.Type, nil) {
+		return
+	}
+	s.hearSaid(characterID, w, say, at, mywant.GetCurrent(w, "mood", ""), heard)
+}
+
+// hearsNear says whether a character hears a want of wantType within the
+// neighborhood, at timings (nil: whatever it was — a last murmur come upon):
+// a hear of theirs that is near (mywant.HearOf: every want, left out).
+func hearsNear(characterID, wantType string, timings []string) bool {
+	c, ok := mywant.GetCharacter(characterID)
+	if !ok {
+		return false
+	}
+	for _, h := range mywant.HearOf(*c) {
+		if h.Near() && h.Of(wantType) && (timings == nil || hearsAt(h.Timings, timings)) {
+			return true
+		}
+	}
+	return false
+}
+
+// hearFar is the characters that hear wants of src's type wherever they are
+// (a hear of range any) hearing it say text at timings.
+func (s *Server) hearFar(src *mywant.Want, text string, timings []string) {
+	at := mywant.GetCurrent(src, "last_murmur_at", "")
+	mood := mywant.GetCurrent(src, "mood", "")
+	for _, c := range mywant.ListCharacters() {
+		for _, h := range c.Hear { // only what is written: the default hears near
+			if !h.Near() && h.Of(src.Metadata.Type) && hearsAt(h.Timings, timings) {
+				s.hearSaidFrom(c.ID, src, text, at, mood, nil, true)
+				break
+			}
+		}
+	}
+}
+
+// overhearFresh: the last thing a want said is heard by one coming near it
+// only this long after it was said — the bonds' heard keeps as long
+// (bondOfferRecent).
+const overhearFresh = 24 * time.Hour
+
+// hearSaid is the one way a character hears a want on the board: w said `say`
+// (at `at`) within the neighborhood of them — whether it spoke with them near
+// (hearMurmurNearby) or they came near after it spoke (overhear). Each murmur
+// once, however it came to them. heard is told when they hear it.
+func (s *Server) hearSaid(characterID string, w *mywant.Want, say, at, mood string, heard func()) bool {
+	return s.hearSaidFrom(characterID, w, say, at, mood, heard, false)
+}
+
+// hearSaidFrom is hearSaid, far (range any) or near.
+func (s *Server) hearSaidFrom(characterID string, w *mywant.Want, say, at, mood string, heard func(), far bool) bool {
 	overheardMu.Lock()
 	said := overheardSaid[characterID]
 	if said == nil {
@@ -63,20 +121,29 @@ func (s *Server) overhear(characterID string, w *mywant.Want, heard func()) {
 	}
 	if said[w.Metadata.ID] == at+"\x00"+say {
 		overheardMu.Unlock()
-		return
+		return false
 	}
 	said[w.Metadata.ID] = at + "\x00" + say
 	overheardMu.Unlock()
 	if heard != nil {
 		heard()
 	}
-	mood := mywant.GetCurrent(w, "mood", "")
-	s.heardSaying(characterID, w, say, mood)
+	s.heardSayingFrom(characterID, w, say, mood, far)
+	// And answered, when the want has something to do for the person now
+	// (heard_answer.go).
+	go s.heardAnswer(characterID, w)
+	return true
 }
 
 // heardSaying is the character hearing w say `say`: as heardBy weighs it, and
 // kept for `i go` to tell.
 func (s *Server) heardSaying(characterID string, w *mywant.Want, say, mood string) {
+	s.heardSayingFrom(characterID, w, say, mood, false)
+}
+
+// heardSayingFrom is heardSaying, far (a hear of range any: heard wherever the
+// want is — weighed as if beside it, since they chose to hear it) or near.
+func (s *Server) heardSayingFrom(characterID string, w *mywant.Want, say, mood string, far bool) {
 	if mood == "" {
 		mood = mywant.MoodOf(say)
 	}
@@ -84,7 +151,9 @@ func (s *Server) heardSaying(characterID string, w *mywant.Want, say, mood strin
 		mood = "calm"
 	}
 	dist := hearingCells
-	if cx, cy, ok := s.characterCell(characterID); ok {
+	if far {
+		dist = 0
+	} else if cx, cy, ok := s.characterCell(characterID); ok {
 		if wx, wy, ok := canvasCell(w); ok {
 			dist = cellDistance(cx, cy, wx, wy)
 		}

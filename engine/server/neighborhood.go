@@ -31,9 +31,24 @@ import (
 )
 
 // hearingCells: how far words carry on the board — what is said going by, a
-// want's murmur, a theme's character calling — the distance the board shows a
-// bubble's words at (GUI NEAR_CELLS). The neighborhood's one radius.
-const hearingCells = 5.0
+// want's murmur (spec.hear too), a theme's character calling — the distance
+// the board shows a bubble's words at (GUI nearCells). The neighborhood's one
+// radius: config.yaml's near_cells (SetNearCells), 5 when not set.
+var hearingCells = defaultNearCells
+
+// defaultNearCells is the neighborhood's radius when near_cells is not set.
+const defaultNearCells = 5.0
+
+// SetNearCells sets the neighborhood's radius, in cells (config near_cells);
+// 0 or less keeps the default. Set once at start, before any move is told.
+func SetNearCells(n float64) {
+	if n > 0 {
+		hearingCells = n
+	}
+}
+
+// NearCells is the neighborhood's radius, in cells, as the pages are told it.
+func NearCells() float64 { return hearingCells }
 
 // cellDistance is how far apart two places on the board are, in cells.
 func cellDistance(ax, ay, bx, by float64) float64 { return math.Hypot(ax-bx, ay-by) }

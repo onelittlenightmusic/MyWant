@@ -156,7 +156,7 @@ func (s *Server) RegisterOutputCallback() {
 			s.hearMurmur(w, murmurID, msg, out, labels)
 			// Heard by the characters standing near it too: what moves them,
 			// they remember (character_memory.go).
-			go s.hearMurmurNearby(w, msg, mood)
+			go s.hearMurmurNearby(w, msg, mood, out.Timings)
 		}
 		// Pushed at its notify timings: as the want chose, or — the type's
 		// default — unless Laya is sure it is routine (push_news.go).

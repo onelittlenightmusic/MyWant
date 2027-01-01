@@ -28,6 +28,7 @@ func fullCharacter() Character {
 		Watch: &CharacterWatch{Hours: "9-12", PerDay: 1, Triggers: []ws.CharacterTrigger{{WantType: "w", Capability: "c", Enabled: &off,
 			Actions: &ws.TriggerActions{Yes: []ws.TriggerAction{{Do: ws.TriggerDoRide}, {Do: ws.TriggerDoUse, Arg: "goto"}}}}}},
 		Ride: &CharacterRide{Vehicle: ws.RideVehicleGolfCart},
+		Hear: []CharacterHear{{Type: ws.CharacterHearAny}, {Type: "gmail", Timings: []string{"new"}, Range: ws.HearRangeAny, Nearest: 2}},
 	}
 	target := AuraTarget{Kind: "want-type", Name: "weather", Path: "params/at"}
 	c.AuraDefaults = map[string]AuraMark{target.Key(): {Target: target, Value: "Tokyo", Mode: AuraModeSet, By: "chr-1"}}

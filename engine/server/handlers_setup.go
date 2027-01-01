@@ -434,6 +434,8 @@ func (s *Server) setupRoutes() {
 	characters.HandleFunc("/{id}/home", s.getCharacterHome).Methods("GET", "OPTIONS")
 	// What it may offer a person, from their story with the wants (character_offer.go).
 	characters.HandleFunc("/{id}/offers", s.getCharacterOffers).Methods("GET", "OPTIONS")
+	characters.HandleFunc("/{id}/suggestions", s.getCharacterSuggestions).Methods("GET", "OPTIONS")
+	characters.HandleFunc("/{id}/suggestions/{sid}", s.takeCharacterSuggestion).Methods("POST", "OPTIONS")
 	characters.HandleFunc("/{id}/theme", s.getCharacterTheme).Methods("GET", "OPTIONS")
 	characters.HandleFunc("/{id}/theme", s.tellCharacterThemeNow).Methods("POST")
 	// Its mind changed: another model answers, its context goes on (handlers_characters.go).

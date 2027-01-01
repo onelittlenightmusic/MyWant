@@ -61,6 +61,9 @@ type MyWantConfig struct {
 	// providers send the browser back to (engine/core/public_url.go). Empty:
 	// http://127.0.0.1:<server_port>. MYWANT_PUBLIC_URL overrides it.
 	PublicURL            string              `yaml:"public_url,omitempty"`
+	// NearCells is the board's neighborhood radius, in cells (engine/server/
+	// neighborhood.go): what is heard, spec.hear's reach, a character come near. 0: 5.
+	NearCells float64 `yaml:"near_cells,omitempty"`
 	GoalThinker          GoalThinkerSettings `yaml:"goal_thinker"`           // Goal thinker settings
 	ActiveLocationDevice string              `yaml:"active_location_device"` // ID of the device sending location data
 	LocationWantId       string              `yaml:"location_want_id"`       // Want ID of the active location want
@@ -547,6 +550,9 @@ func displayConfig(config *MyWantConfig) {
 
 	fmt.Printf("Mock Flight Port:   %d\n", config.MockFlightPort)
 	fmt.Printf("Header Position:    %s\n", config.HeaderPosition)
+	if config.NearCells > 0 {
+		fmt.Printf("Near cells:         %g\n", config.NearCells)
+	}
 	if config.PublicURL != "" {
 		fmt.Printf("Public URL:         %s\n", config.PublicURL)
 	}
@@ -635,6 +641,17 @@ func applyConfigKey(config *MyWantConfig, key, value string) error {
 			return fmt.Errorf("public_url must start with http:// or https://")
 		}
 		config.PublicURL = strings.TrimRight(value, "/")
+	case "near_cells":
+		// The board's neighborhood radius; "" back to the default (5).
+		if value == "" {
+			config.NearCells = 0
+			break
+		}
+		n, err := strconv.ParseFloat(value, 64)
+		if err != nil || n <= 0 {
+			return fmt.Errorf("near_cells must be a positive number of cells")
+		}
+		config.NearCells = n
 	default:
 		return fmt.Errorf("unknown config key %q. Valid keys: agent_mode, current_context, server_host, server_port, agent_service_host, agent_service_port, mock_flight_port, header_position, color_mode, otel_endpoint, public_url, ext.<extension>.<setting>", key)
 	}

@@ -765,6 +765,14 @@ func (s *Server) robotTakeInitiative(ri *robotInitiative, ev initiativeEvent) in
 	if !ok {
 		return initiativeRecord{Event: ev.Kind, Did: "none", Error: "the robot is not on the board"}
 	}
+	// What a want says is heard within the neighborhood only, by the robot
+	// as by any character (neighborhood.go): a want further off than that is
+	// not the robot's to tell (2027-01-01 — it told the whole board before).
+	// One handed in through the API (a demonstration) is heard wherever.
+	if ev.Kind == initiativeOutput && !ev.Injected && sit.HasTile &&
+		!withinHearing(float64(sit.RobotX), float64(sit.RobotY), float64(sit.TileX), float64(sit.TileY)) {
+		return initiativeRecord{Event: ev.Kind, Want: ev.WantName, Did: "none", Error: "out of hearing"}
+	}
 	var offered []initiativeCapability
 	for _, c := range robotInitiatives {
 		if c.Offers(sit) {

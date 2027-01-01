@@ -18,6 +18,7 @@ type (
 	CharacterDocument = ws.Character
 	CharacterWatch    = ws.CharacterWatch
 	CharacterRide     = ws.CharacterRide
+	CharacterHear     = ws.CharacterHear
 	CapabilityTell    = ws.CapabilityTell
 )
 
@@ -41,7 +42,7 @@ func (c Character) Document() CharacterDocument {
 		Spec: ws.CharacterSpec{
 			Avatar: c.Avatar, Color: c.Color, Shape: c.Shape, About: c.About,
 			Timings: c.Timings, Watch: c.Watch, Ride: c.Ride, AvatarImage: c.AvatarImage,
-			MoveSpeed: c.MoveSpeed, Speed: c.Speed,
+			MoveSpeed: c.MoveSpeed, Speed: c.Speed, Hear: c.Hear,
 		},
 		Status: &ws.CharacterStatus{AssignedDeviceIDs: c.AssignedDeviceIDs, AuraCardWantID: c.AuraCardWantID},
 	}
@@ -74,7 +75,7 @@ func CharacterOf(doc CharacterDocument) Character {
 		ID: doc.Metadata.ID, Name: doc.Metadata.Name, Labels: doc.Metadata.Labels,
 		Avatar: doc.Spec.Avatar, Color: doc.Spec.Color, Shape: doc.Spec.Shape, About: doc.Spec.About,
 		Timings: doc.Spec.Timings, Watch: doc.Spec.Watch, Ride: doc.Spec.Ride, AvatarImage: doc.Spec.AvatarImage,
-		MoveSpeed: doc.Spec.MoveSpeed, Speed: doc.Spec.Speed,
+		MoveSpeed: doc.Spec.MoveSpeed, Speed: doc.Spec.Speed, Hear: doc.Spec.Hear,
 	}
 	if doc.Spec.Mind != nil {
 		mind := recast[CharacterMind](doc.Spec.Mind)
@@ -241,4 +242,13 @@ func (f *characterStoreFile) UnmarshalYAML(node *yaml.Node) error {
 		}
 	}
 	return nil
+}
+
+// HearOf is what c hears: its Hear, else every want within the neighborhood
+// (want-spec's DefaultCharacterHear).
+func HearOf(c Character) []CharacterHear {
+	if len(c.Hear) > 0 {
+		return c.Hear
+	}
+	return ws.DefaultCharacterHear()
 }

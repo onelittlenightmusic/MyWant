@@ -106,6 +106,11 @@ func (s *Server) checkCharacterDocument(doc mywant.CharacterDocument) error {
 			errs = append(errs, fmt.Errorf("spec.watch: %w", err))
 		}
 	}
+	for i, h := range doc.Spec.Hear {
+		if err := h.Check(); err != nil {
+			errs = append(errs, fmt.Errorf("spec.hear[%d]: %w", i, err))
+		}
+	}
 	if m := doc.Spec.Mind; m != nil {
 		switch {
 		case !s.isMindAgent(m.Agent):

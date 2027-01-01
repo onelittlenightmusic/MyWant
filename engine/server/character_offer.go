@@ -28,6 +28,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -64,6 +65,15 @@ func characterSpeaker(c mywant.Character) string {
 		return ""
 	}
 	return "mind"
+}
+
+// characterSpeaks: whether a character says things of its own — what it
+// heard answered, its chat's pills: one with a mind, or one that looks after
+// wants (a watch, a theme: DJ, a caddie) — worded by Apple FM when it has no
+// mind (offerModelOf), as the robot's are. Not a person's own character (no
+// mind and nothing it looks after: themeListener's person).
+func characterSpeaks(c mywant.Character) bool {
+	return c.ID != robotCharacterID && (types.HasMind(c.ID) || c.Watch != nil || c.Labels[labelTheme] != "")
 }
 
 // getCharacterOffers handles GET /api/v1/characters/{id}/offers.
@@ -173,8 +183,19 @@ func (s *Server) characterOffersStep(now time.Time) {
 func (s *Server) characterOffer(c, p, speaker string) {
 	now := time.Now()
 	cands := s.gateOffers(s.bondOffers(p, c, "", "", now), mywant.AnswerWant, now)
-	req := offerRequest{Trigger: triggerBeside, Speaker: c, Person: p,
-		Situation: offerNow(now), Cands: cands, Max: 1}
+	s.characterOfferFrom(c, p, triggerBeside, offerNow(now), cands)
+}
+
+// characterOfferFrom: character c offers person p one of cands (already
+// gated), after trigger — chosen and worded by its model, asked in its chat
+// with はい / いいえ, a yes done by the server.
+func (s *Server) characterOfferFrom(c, p string, trigger offerTrigger, situation string, cands []offerCandidate) {
+	if len(cands) == 0 {
+		return
+	}
+	now := time.Now()
+	req := offerRequest{Trigger: trigger, Speaker: c, Person: p,
+		Situation: situation, Cands: cands, Max: 1}
 	picks := s.decideOffer(req)
 	if len(picks) == 0 {
 		return
@@ -194,7 +215,7 @@ func (s *Server) characterOffer(c, p, speaker string) {
 		{ID: "no", Name: "いいえ", Kind: "reject_once"},
 	})
 	mywant.StoreStateMulti(mouth, map[string]any{"mind_status": "idle"})
-	log.Printf("[offer] beside %s → %s: %s (%v)", c, p, pick.Cand.Key, chosen)
+	log.Printf("[offer] %s %s → %s: %s (%v)", trigger, c, p, pick.Cand.Key, chosen)
 	if ok {
 		outcome := offerDeclined
 		if chosen == "yes" {
@@ -217,3 +238,34 @@ func (s *Server) characterOffer(c, p, speaker string) {
 
 // offerChoice reads one line of a model's answer: "番号: 一言".
 var offerChoice = regexp.MustCompile(`^\s*(\d+)\s*[:：.．、)]\s*(.+)$`)
+
+// getCharacterSuggestions handles GET /api/v1/characters/{id}/suggestions
+// [?fresh=1][&max=n]: the pills its chat shows when opened — as the robot's
+// (robot_suggest.go), worded by this character's mind. The robot's id gives
+// the robot's. A character with no mind offers none.
+func (s *Server) getCharacterSuggestions(w http.ResponseWriter, r *http.Request) {
+	id := mux.Vars(r)["id"]
+	c, ok := mywant.GetCharacter(id)
+	if !ok {
+		s.JSONError(w, r, http.StatusNotFound, "Character not found", id)
+		return
+	}
+	if c.ID != robotCharacterID && !characterSpeaks(*c) {
+		s.JSONResponse(w, http.StatusOK, robotSuggestionsView{Suggestions: []robotSuggestion{}, Wants: []suggestWant{}})
+		return
+	}
+	max, _ := strconv.Atoi(r.URL.Query().Get("max"))
+	s.JSONResponse(w, http.StatusOK, s.suggestionsNow(c.ID, r.URL.Query().Get("fresh") == "1", max))
+}
+
+// takeCharacterSuggestion handles POST /api/v1/characters/{id}/suggestions/{sid}:
+// the pill pressed, noted; its words handed back for the client to say in
+// that character's chat.
+func (s *Server) takeCharacterSuggestion(w http.ResponseWriter, r *http.Request) {
+	pill, ok := s.takeSuggestion(mux.Vars(r)["sid"])
+	if !ok {
+		s.JSONError(w, r, http.StatusConflict, "no such pill shown lately", mux.Vars(r)["sid"])
+		return
+	}
+	s.JSONResponse(w, http.StatusOK, map[string]string{"pill": pill})
+}

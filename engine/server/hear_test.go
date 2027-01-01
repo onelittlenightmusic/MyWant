@@ -22,7 +22,7 @@ func TestAmongNearest(t *testing.T) {
 	}
 	hearer := at("h", "weather", "0", "0")
 	near := at("g1", "golf", "1", "0")
-	far := at("g2", "golf", "6", "6")
+	far := at("g2", "golf", "3", "4") // 5: the neighborhood's edge
 	all := []*mywant.Want{hearer, near, far}
 	if !amongNearest(near, hearer, all, "golf", 1) || amongNearest(far, hearer, all, "golf", 1) {
 		t.Fatal("nearest 1")
@@ -30,15 +30,18 @@ func TestAmongNearest(t *testing.T) {
 	if !amongNearest(far, hearer, all, "golf", 2) {
 		t.Fatal("nearest 2")
 	}
-	// Beyond the radius it is not heard, even as the only one of its type.
-	gone := at("g3", "golf", "11", "0")
+	// Beyond the neighborhood (5 cells) it is not heard, even as the only one
+	// of its type — what was 10 cells of its own is the neighborhood's now.
+	gone := at("g3", "golf", "6", "0")
 	alone := []*mywant.Want{hearer, gone}
 	if amongNearest(gone, hearer, alone, "golf", 1) {
-		t.Fatal("heard a want 11 cells away")
+		t.Fatal("heard a want 6 cells away")
 	}
-	edge := at("g4", "golf", "6", "8") // exactly 10
-	if !amongNearest(edge, hearer, []*mywant.Want{hearer, edge}, "golf", 1) {
-		t.Fatal("did not hear a want 10 cells away")
+	// The radius set (near_cells): heard as far as that.
+	SetNearCells(8)
+	defer SetNearCells(defaultNearCells)
+	if !amongNearest(gone, hearer, alone, "golf", 1) {
+		t.Fatal("did not hear a want 6 cells away with near_cells 8")
 	}
 }
 

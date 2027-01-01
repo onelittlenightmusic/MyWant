@@ -52,6 +52,7 @@ func detectLANIP() string {
 func (s *Server) getConfig(w http.ResponseWriter, r *http.Request) {
 	resp := s.config
 	resp.DetectedLANIP = detectLANIP()
+	resp.NearCells = NearCells() // the radius in use, set or not: the board's
 	s.JSONResponse(w, http.StatusOK, resp)
 }
 

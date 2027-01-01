@@ -54,6 +54,9 @@ func (s *Server) hearMurmur(src *mywant.Want, murmurID, text string, out mywant.
 		return
 	}
 	keepMurmur(timingMurmur(src, murmurID, text, out, labels))
+	// Heard by the characters that hear its type wherever it is (their
+	// spec.hear, range any).
+	go s.hearFar(src, text, out.Timings)
 	mywant.PublishWantOutput(src.Metadata.Name, src.Metadata.Type, &murmurHearing{
 		s: s, src: src, murmurID: murmurID, text: text, out: out, labels: labels,
 	})
@@ -115,17 +118,15 @@ func hearOne(w *mywant.Want, entries []mywant.HearSpec, ev *mywant.WantOutputEve
 }
 
 // hearInMouth: a character's mouth (their chat want) hearing a want — its
-// spec.hear naming the want's type, as any want's does. What the want said is
-// said to the character: put in their mouth as a murmur to them is
-// (murmurs.go), for their mind to answer, with who said it; and they remember
-// it as they remember what they overhear.
+// spec.hear naming the want's type, as any want's does (the older way; a
+// character's own spec.hear, range any, is hearFar's).
 func (s *Server) hearInMouth(mouth, src *mywant.Want, text string) {
-	storeWebhookMessage(mouth, webhookMessage{
-		Sender: src.Metadata.Name, Text: text, Timestamp: time.Now().Format(time.RFC3339),
-		Context: fmt.Sprintf("（盤面の「%s」(%s) が言ったのが聞こえた）", src.Metadata.Name, src.Metadata.Type),
-	}, ccStateCfg)
+	// Heard as a character hears anything (hearSaid): remembered, and
+	// answered only when the want has something to do for the person now
+	// (heard_answer.go) — not put to their mind as though it were asked
+	// (2027-01-01: what is asked comes to them by name, a murmur to them).
 	if character := mouth.GetStringParam("character_id", ""); character != "" {
-		s.heardSaying(character, src, text, mywant.GetCurrent(src, "mood", ""))
+		s.hearSaidFrom(character, src, text, mywant.GetCurrent(src, "last_murmur_at", ""), mywant.GetCurrent(src, "mood", ""), nil, true)
 	}
 }
 
@@ -146,14 +147,14 @@ func hearsAt(listen, at []string) bool {
 	return false
 }
 
-// HearRadiusCells is how far a want hears: a want of the type it hears more
-// than this many cells away (in a straight line) is not heard, however near
-// it is compared to the others. The board warns when a move takes the one it
-// hears out of reach (GUI hearingNearest, the same number).
-const HearRadiusCells = 10.0
+// How far a want hears is the neighborhood's radius (neighborhood.go,
+// hearingCells — config near_cells): a want of the type it hears further off
+// is not heard, however near it is compared to the others. The board warns
+// when a move takes the one it hears out of reach (GUI hearingNearest, the
+// same radius). It was 10 cells of its own until 2027-01-01.
 
 // amongNearest says whether src is one of the n wants of its type nearest to
-// the hearer on the board (by their cells), within HearRadiusCells. A want
+// the hearer on the board (by their cells), within the neighborhood (hearingCells). A want
 // with no cell is as far as can be.
 func amongNearest(src, hearer *mywant.Want, wants []*mywant.Want, typ string, n int) bool {
 	if n <= 0 {
@@ -176,7 +177,7 @@ func amongNearest(src, hearer *mywant.Want, wants []*mywant.Want, typ string, n 
 		if x, y, ok := canvasCell(w); ok {
 			d = cellDistance(x, y, hx, hy)
 		}
-		if d > HearRadiusCells {
+		if d > hearingCells {
 			continue // out of earshot
 		}
 		all = append(all, far{w.Metadata.ID, d})

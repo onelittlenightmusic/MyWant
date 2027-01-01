@@ -164,6 +164,7 @@ var StartCmd = &cobra.Command{
 			WebFS:                    nil,
 			OTELEndpoint:             config.OTELEndpoint,
 			PublicURL:                config.PublicURL,
+			NearCells:                config.NearCells,
 			GoalThinker:              server.GoalThinkerConfig{UseStub: config.GoalThinker.UseStub},
 			ActiveLocationDevice:     config.ActiveLocationDevice,
 			LocationWantId:           config.LocationWantId,

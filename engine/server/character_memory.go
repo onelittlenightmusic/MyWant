@@ -45,8 +45,6 @@ import (
 const (
 	// memorySlots is how many things a character can remember at once.
 	memorySlots = 5
-	// memoryHearRange: a want this many cells away (or nearer) is heard.
-	memoryHearRange = 2
 	// memoryMoved: a murmur moving a character less than this is not kept.
 	memoryMoved = 0.15
 	// memoryHalfLife: how fast a memory fades, for making room.
@@ -157,7 +155,9 @@ func impactOf(mood string, own float64, dist int) float64 {
 	if !ok {
 		w = moodWeight["calm"]
 	}
-	near := 1.0 - 0.2*float64(dist)
+	// Nearer moves more: 1 on it, nothing at the neighborhood's edge
+	// (hearingCells; at 5, 1 − 0.2 a cell, as it was).
+	near := math.Max(0, 1.0-float64(dist)/hearingCells)
 	return w * own * near
 }
 
@@ -279,7 +279,7 @@ func ownness(character, wantID string, now time.Time) float64 {
 }
 
 // hearMurmurNearby lets the characters near a murmuring want hear it.
-func (s *Server) hearMurmurNearby(w *mywant.Want, say, mood string) {
+func (s *Server) hearMurmurNearby(w *mywant.Want, say, mood string, timings []string) {
 	if say == "" || characterWantTypes[w.Metadata.Type] {
 		return
 	}
@@ -292,17 +292,18 @@ func (s *Server) hearMurmurNearby(w *mywant.Want, say, mood string) {
 	}
 	time.Sleep(memoryHearDelay)
 	wants := s.globalBuilder.GetWants()
-	now := memories.now()
+	at := mywant.GetCurrent(w, "last_murmur_at", "")
 	for _, c := range mywant.ListCharacters() {
 		cx, cy, ok := characterCell(c, wants)
 		if !ok {
 			continue
 		}
-		dist := max(absInt(cx-wx), absInt(cy-wy))
-		if dist > memoryHearRange {
+		// Within the neighborhood (neighborhood.go), heard as anything is
+		// heard on the board (hearSaid): once, with what they overhear.
+		if !withinHearing(float64(cx), float64(cy), float64(wx), float64(wy)) || !hearsNear(c.ID, w.Metadata.Type, timings) {
 			continue
 		}
-		s.heardBy(c.ID, w, say, mood, dist, now)
+		s.hearSaid(c.ID, w, say, at, mood, nil)
 	}
 }
 

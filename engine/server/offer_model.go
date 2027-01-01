@@ -54,6 +54,7 @@ const (
 	triggerBeside   offerTrigger = "beside"    // a person stayed beside it
 	triggerChatOpen offerTrigger = "chat_open" // its chat was opened
 	triggerStay     offerTrigger = "stay"      // a want stood on
+	triggerHeard    offerTrigger = "heard"     // it heard a want near it (heard_answer.go)
 )
 
 var triggerWords = map[offerTrigger]string{
@@ -61,6 +62,7 @@ var triggerWords = map[offerTrigger]string{
 	triggerBeside:   "相手がそばにしばらくいる",
 	triggerChatOpen: "相手がチャットを開いた",
 	triggerStay:     "相手がこの want にしばらく乗っている",
+	triggerHeard:    "近くの want が言ったのを聞いた直後",
 }
 
 const (
