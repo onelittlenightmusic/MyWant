@@ -70,6 +70,8 @@ github.com/onelittlenightmusic/want-spec v0.1.57 h1:uR1eda5Lk5YUvwHMftg9q1bLhPWS
 github.com/onelittlenightmusic/want-spec v0.1.57/go.mod h1:Lj2BsANOvd5h4Qvwxp7tjR16KmrffUKmOd2IU9jYF0M=
 github.com/onelittlenightmusic/want-spec v0.1.58 h1:9Sk5nV/cSwJFpjSX6qkjd4/mC0X5cIqtJoRX1lkbKf0=
 github.com/onelittlenightmusic/want-spec v0.1.58/go.mod h1:Lj2BsANOvd5h4Qvwxp7tjR16KmrffUKmOd2IU9jYF0M=
+github.com/onelittlenightmusic/want-spec v0.1.59 h1:4Ll7SBK3GFC1wzym3eo7v3216djaysivXcXq4WoBhao=
+github.com/onelittlenightmusic/want-spec v0.1.59/go.mod h1:Lj2BsANOvd5h4Qvwxp7tjR16KmrffUKmOd2IU9jYF0M=
 github.com/pelletier/go-toml/v2 v2.2.4 h1:mye9XuhQ6gvn5h28+VilKrrPoQVanw5PMw/TB0t5Ec4=
 github.com/pelletier/go-toml/v2 v2.2.4/go.mod h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8t9Stt+h56mCY=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=

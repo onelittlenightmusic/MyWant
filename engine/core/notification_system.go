@@ -392,7 +392,7 @@ func RegisterWant(want *Want) {
 			typeDef := cb.GetWantTypeDefinition(want.Metadata.Type)
 			if typeDef != nil {
 				for _, sd := range typeDef.State {
-					if !sd.Exposable {
+					if !StateDefExposed(sd) {
 						continue
 					}
 					fieldName := sd.Name

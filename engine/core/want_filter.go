@@ -97,12 +97,16 @@ func CalculateWantHash(w *Want) string {
 		Status   WantStatus     `json:"status"`
 		State    map[string]any `json:"state"`
 		Answers  []string       `json:"answers,omitempty"`
+		// Whether it has read what it imports: a value handed on changes no
+		// state of the want it goes to, but its box on the road is shown again.
+		ImportsRead map[string]bool `json:"imports_read,omitempty"`
 	}{
-		Metadata: w.GetMetadata(),
-		Spec:     *w.GetSpec(),
-		Status:   w.GetStatus(),
-		State:    state,
-		Answers:  answers,
+		Metadata:    w.GetMetadata(),
+		Spec:        *w.GetSpec(),
+		Status:      w.GetStatus(),
+		State:       state,
+		Answers:     answers,
+		ImportsRead: w.ImportsRead(),
 	}
 
 	jsonData, err := json.Marshal(hashData)

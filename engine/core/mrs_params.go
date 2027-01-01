@@ -109,6 +109,8 @@ func MRSRebuildSkillArg(want *Want) {
 		}
 	}
 	// Overlay imported values (Priority 1): imported values take precedence over spec.params.
+	// Handed to the script, they are read (import_reads.go).
+	want.noteImportReads()
 	allState := want.GetAllState()
 	for k, v := range allState {
 		if v != nil && strings.TrimSpace(fmt.Sprintf("%v", v)) != "" {

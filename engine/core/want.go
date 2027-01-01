@@ -302,6 +302,9 @@ type Want struct {
 	// rewritten. It is how a cycle can ask "is anything I derived from this
 	// still current?" without re-deriving it to find out.
 	stateRevision atomic.Uint64
+	// importsRead: for each global key imported, the change of it last read
+	// through the want's own getters (import_reads.go).
+	importsRead sync.Map
 	// persistRev moves whenever anything the memory file keeps of this want
 	// does — a state value written by any path (StoreState, storeStateMulti,
 	// MergeState, Append/DrainState, DeleteState, a type's initial values),
@@ -1471,6 +1474,7 @@ func (n *Want) getState(key string) (any, bool) {
 		if parent := n.getParentWant(); parent != nil {
 			return parent.getState(globalKey)
 		}
+		n.noteImportRead(globalKey) // the value is taken: the road's box shows it
 		return GetGlobalState(globalKey)
 	}
 	return n.State.Load(key)

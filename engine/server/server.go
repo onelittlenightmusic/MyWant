@@ -353,8 +353,8 @@ func New(config Config) *Server {
 			var fields []ExposableFieldInfo
 			var wanted []ImportableFieldInfo
 			for _, sd := range def.State {
-				if sd.Exposable {
-					fields = append(fields, ExposableFieldInfo{Name: sd.Name, Type: sd.Type, SubType: sd.SubType})
+				if mywant.StateDefExposed(sd) {
+					fields = append(fields, ExposableFieldInfo{Name: sd.Name, Type: sd.Type, SubType: sd.SubType, Result: sd.Result})
 				}
 				if sd.Importable {
 					wanted = append(wanted, ImportableFieldInfo{Name: sd.Name, Type: sd.Type, SubType: sd.SubType})

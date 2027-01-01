@@ -81,6 +81,26 @@ func (cb *ChainBuilder) wirePhase() {
 			}
 		}
 	}
+	// Every result (a state field its type marks result: true) is exposed
+	// without being asked: what a want puts out is what it hands on. Published
+	// as want:<name>/<field> — the key a want reading it would write — so the
+	// value is there before anyone asks for it, and a road from it shows its box.
+	for _, rw := range cb.wants {
+		w := rw.want
+		if w == nil || w.WantTypeDefinition == nil || w.Metadata.Name == "" {
+			continue
+		}
+		if hasControllerOwner(w) {
+			continue // a child's state is its parent's business, not the board's
+		}
+		for _, sd := range w.WantTypeDefinition.State {
+			if !sd.Result {
+				continue
+			}
+			key := wireRefPrefix + w.Metadata.Name + "/" + sd.Name
+			byTarget[w.Metadata.ID] = append(byTarget[w.Metadata.ID], need{state: sd.Name, key: key})
+		}
+	}
 	if len(byTarget) == 0 {
 		return
 	}
@@ -106,7 +126,11 @@ func (cb *ChainBuilder) wirePhase() {
 			}
 			provider.Spec.Exposes = append(provider.Spec.Exposes, entry)
 			changed = true
-			DebugLog("[Wiring] %s now publishes %s for %s", provider.Metadata.Name, n.state, n.consumer.Metadata.Name)
+			if n.consumer != nil {
+				DebugLog("[Wiring] %s now publishes %s for %s", provider.Metadata.Name, n.state, n.consumer.Metadata.Name)
+			} else {
+				DebugLog("[Wiring] %s now publishes its result %s", provider.Metadata.Name, n.state)
+			}
 		}
 		// A wire can be right and still not usable. Both ends declare what kind
 		// of value they deal in, and when those differ by writing rather than by
@@ -212,4 +236,18 @@ func (cb *ChainBuilder) registerParamConversion(consumer *Want, param string, pr
 	consumer.SetParamConversion(param, from, to)
 	DebugLog("[Wiring] %s.%s reads %s", consumer.Metadata.Name, param,
 		describeConversion(paramConversion{From: from, To: to}))
+}
+
+// hasControllerOwner: the want is a child (a controller OwnerReference names
+// its parent). Read from its own metadata, not by finding the parent — that
+// takes the builder's lock, which wirePhase is already under.
+func hasControllerOwner(w *Want) bool {
+	w.metadataMutex.RLock()
+	defer w.metadataMutex.RUnlock()
+	for _, ref := range w.Metadata.OwnerReferences {
+		if ref.Controller && ref.Kind == "Want" {
+			return true
+		}
+	}
+	return false
 }

@@ -447,6 +447,9 @@ type ExposableFieldInfo struct {
 	Name    string `json:"name"`
 	Type    string `json:"type,omitempty"`
 	SubType string `json:"subType,omitempty"`
+	// Result: what the want puts out (result: true) — exposed by default, and
+	// shown on the board as a box its value is put in.
+	Result bool `json:"result,omitempty"`
 }
 
 // ImportableFieldInfo describes a state field the want type has declared as a
@@ -515,6 +518,10 @@ type wantAPIResponse struct {
 	PollHash         string                `json:"poll_hash,omitempty"`
 	ExposableFields  []ExposableFieldInfo  `json:"exposable_fields,omitempty"`
 	ImportableFields []ImportableFieldInfo `json:"importable_fields,omitempty"`
+	// ImportsRead says, for each global key it imports, whether it has read
+	// the value there now (core/import_reads.go) — the road's box shows a
+	// value waiting or taken.
+	ImportsRead map[string]bool `json:"imports_read,omitempty"`
 	// Included is what ?include= asked to come with it (wantIncludes).
 	Included *wantIncluded `json:"included,omitempty"`
 }
@@ -678,6 +685,7 @@ func (s *Server) buildWantAPIResponseWith(want *mywant.Want, includeConnectivity
 		Hash:             mywant.CalculateWantHash(want),
 		ExposableFields:  exposableFields,
 		ImportableFields: importableFields,
+		ImportsRead:      want.ImportsRead(),
 	}
 	// Fold the derived correlation into the per-want hash too, so a single-want
 	// GET's ETag busts when a parameter/constellation edge appears — same

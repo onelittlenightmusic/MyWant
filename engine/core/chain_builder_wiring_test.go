@@ -39,3 +39,27 @@ func TestHasExposeForTellsTheTwoFlavoursApart(t *testing.T) {
 		t.Error("wrong field")
 	}
 }
+
+// A result (result: true) is published without anyone asking, under the key a
+// want reading it would write; a field that is not a result is not, and a
+// second pass adds nothing.
+func TestWirePhaseExposesResults(t *testing.T) {
+	w := &Want{Metadata: Metadata{ID: "w-1", Name: "胃"}}
+	w.WantTypeDefinition = &WantTypeDefinition{State: []StateDef{
+		{Name: "output", Result: true},
+		{Name: "ph"},
+	}}
+	cb := &ChainBuilder{wants: map[string]*runtimeWant{"w-1": {want: w}}}
+
+	cb.wirePhase()
+	cb.wirePhase()
+	if len(w.Spec.Exposes) != 1 {
+		t.Fatalf("one expose, for the result alone: %+v", w.Spec.Exposes)
+	}
+	if e := w.Spec.Exposes[0]; e.CurrentState != "output" || e.As != "want:胃/output" {
+		t.Fatalf("published as want:<name>/<field>: %+v", e)
+	}
+	if !StateDefExposed(StateDef{Result: true}) || StateDefExposed(StateDef{Label: WantTypeStateLabelGoal}) {
+		t.Fatal("a result is exposed; a goal by itself is not")
+	}
+}

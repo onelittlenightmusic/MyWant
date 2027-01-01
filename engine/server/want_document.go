@@ -54,7 +54,7 @@ func (r wantAPIResponse) MarshalJSON() ([]byte, error) {
 	st.HistoryScope = r.HistoryScope
 	st.Connectivity = r.ConnectivityMetadata
 	for _, f := range r.ExposableFields {
-		st.ExposableFields = append(st.ExposableFields, want_spec.StateFieldRef{Name: f.Name, Type: f.Type, SubType: f.SubType})
+		st.ExposableFields = append(st.ExposableFields, want_spec.StateFieldRef{Name: f.Name, Type: f.Type, SubType: f.SubType, Result: f.Result})
 	}
 	for _, f := range r.ImportableFields {
 		st.ImportableFields = append(st.ImportableFields, want_spec.StateFieldRef{Name: f.Name, Type: f.Type, SubType: f.SubType})
@@ -66,7 +66,7 @@ func (r wantAPIResponse) MarshalJSON() ([]byte, error) {
 		Spec       mywant.WantSpec `json:"spec"`
 		Status     docStatus       `json:"status"`
 		Included   *wantIncluded   `json:"included,omitempty"`
-	}{r.APIVersion, r.Kind, r.Metadata, r.Spec, docStatus{st, r.PollHash}, r.Included})
+	}{r.APIVersion, r.Kind, r.Metadata, r.Spec, docStatus{st, r.PollHash, r.ImportsRead}, r.Included})
 }
 
 // legacyWant turns one want document (a decoded JSON object) into the shape
@@ -105,6 +105,7 @@ func legacyWant(w map[string]any) {
 		"stateTimestamps": "state_timestamps", "hiddenState": "hidden_state", "history": "history",
 		"historyScope": "history_scope", "connectivity": "connectivity_metadata", "hash": "hash",
 		"exposableFields": "exposable_fields", "importableFields": "importable_fields",
+		"importsRead": "imports_read",
 	} {
 		if v, ok := st[from]; ok {
 			w[to] = v
@@ -151,4 +152,7 @@ func legacyWantJSON(body []byte) []byte {
 type docStatus struct {
 	want_spec.WantStatus
 	PollHash string `json:"pollHash,omitempty"`
+	// ImportsRead: for each global key it imports, whether it has read the
+	// value there now (core/import_reads.go).
+	ImportsRead map[string]bool `json:"importsRead,omitempty"`
 }

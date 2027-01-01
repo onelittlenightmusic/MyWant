@@ -492,7 +492,7 @@ func collectSourceFields(s *Server, want *mywant.Want, allowedLabels map[mywant.
 	if typeDef != nil {
 		finalField = typeDef.FinalResultField
 		for _, sd := range typeDef.State {
-			if sd.Exposable {
+			if mywant.StateDefExposed(sd) {
 				exposableFields[sd.Name] = true
 			}
 			if sd.SubType != "" {
@@ -1047,14 +1047,55 @@ func computeExposeImportRecommendations(s *Server, source, target *mywant.Want, 
 //  2. Target state field with the same runtime type and semantic similarity (e.g. both arrays).
 //  3. Fall back to the source field name (may not match any target state field).
 func bestLocalKey(s *Server, target *mywant.Want, sf FieldRef) string {
+	key := bestLocalKeyByName(s, target, sf)
+	// Whatever the match, never the target's own result: it would hand on
+	// what it was given. An importable slot instead, if it has one.
+	if typeDef := s.globalBuilder.GetWantTypeDefinition(target.Metadata.Type); typeDef != nil {
+		var fallback string
+		isResult := false
+		for _, st := range typeDef.State {
+			if st.Name == key && st.Result {
+				isResult = true
+			}
+			if fallback == "" && st.Importable && !st.Result {
+				fallback = st.Name
+			}
+		}
+		if isResult && fallback != "" {
+			return fallback
+		}
+	}
+	return key
+}
+
+func bestLocalKeyByName(s *Server, target *mywant.Want, sf FieldRef) string {
 	typeDef := s.globalBuilder.GetWantTypeDefinition(target.Metadata.Type)
 	if typeDef == nil {
 		return sf.FieldName
 	}
 
-	// 1. Exact name match.
+	// 0. A slot the target asks to have filled (importable) takes it first, and
+	// a result of the target — what it puts out itself — never does: importing
+	// into it would make the target hand on what it was given. A box dropped
+	// on a want (ResultBoxLayer) lands here.
+	var importable []string
 	for _, st := range typeDef.State {
-		if st.Name == sf.FieldName {
+		if st.Importable && !st.Result {
+			importable = append(importable, st.Name)
+		}
+	}
+	if len(importable) == 1 {
+		return importable[0]
+	}
+	for _, name := range importable {
+		if name == sf.FieldName {
+			return name
+		}
+	}
+
+	// 1. Exact name match — unless it is the target's own result.
+	for _, st := range typeDef.State {
+		if st.Name == sf.FieldName && !st.Result {
 			return st.Name
 		}
 	}

@@ -53,6 +53,14 @@ const (
 	WantTypeStateLabelInternal = want_spec.StateLabelInternal
 )
 
+// StateDefExposed says whether a state field is offered to other wants: one
+// its type marks exposable, and every result (result: true) — what a want puts
+// out is what it hands on, so a result is exposed without being asked (as
+// want:<name>/<field>, wirePhase). A road from it shows a box holding its value.
+func StateDefExposed(sd StateDef) bool {
+	return sd.Exposable || sd.Result
+}
+
 // MonitorCapabilityDef describes a MonitorAgent capability derived from requires analysis.
 type MonitorCapabilityDef = want_spec.MonitorCapabilityDef
 

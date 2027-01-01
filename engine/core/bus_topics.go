@@ -209,6 +209,7 @@ type GlobalStateChangeEvent struct {
 }
 
 func emitGlobalStateChange(key string, value, previous any) {
+	bumpGlobalKeySeq(key) // a new value, not yet read by the wants importing it (import_reads.go)
 	GetGlobalSubscriptionSystem().Emit(context.Background(), &GlobalStateChangeEvent{
 		BaseEvent: BaseEvent{EventType: EventTypeGlobalStateChange, SourceName: globalStateSource, Timestamp: time.Now()},
 		Key:       key, Value: value, Previous: previous,
