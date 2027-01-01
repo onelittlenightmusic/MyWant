@@ -10,11 +10,15 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// What the robot would offer now, as pills in its chat when the chat is
-// opened — the browser's, the phone's, the Mac's alike:
+// What a character would offer now — the robot, as any that speaks — as
+// pills in its chat when the chat is opened, the browser's, the phone's,
+// the Mac's alike (character_offer.go):
 //
-//	GET  /api/v1/robot/suggestions[?fresh=1][&max=6] → {suggestions: [{id, pill, ask, p}], by}
-//	POST /api/v1/robot/suggestions/{id}   → {pill}: the pill pressed, noted
+//	GET  /api/v1/characters/{id}/suggestions[?fresh=1][&max=6] → {suggestions: [{id, pill, ask, p}], by}
+//	POST /api/v1/characters/{id}/suggestions/{sid}   → {pill}: the pill pressed, noted
+//
+// The robot's own /api/v1/robot/suggestions went on 2027-01-01: the robot is
+// the character "robot".
 //
 // A pill pressed is said in the chat as its words, as if typed: the client
 // sends them as any question, and the robot's chat does the rest as it does
@@ -142,12 +146,6 @@ func (s *Server) suggestBase(speaker string, now time.Time) string {
 func (s *Server) suggestCandidates(speaker string, now time.Time) []offerCandidate {
 	who := newestCursorCharacter()
 	return withHomes(s.bondOffers(who, speaker, "", "", now), s.offerHomes(who, now))
-}
-
-// robotSuggestionsNow is the robot's pills (GET /api/v1/robot/suggestions):
-// suggestionsNow with the robot speaking.
-func (s *Server) robotSuggestionsNow(fresh bool, max int) robotSuggestionsView {
-	return s.suggestionsNow(robotCharacterID, fresh, max)
 }
 
 // suggestionsNow is speaker's pills for now — the robot's or any character's
