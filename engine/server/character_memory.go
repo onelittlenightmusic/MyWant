@@ -221,17 +221,8 @@ func wantCell(w *mywant.Want) (int, int, bool) {
 	return x, y, errX == nil && errY == nil
 }
 
-// characterCell is where a character stands: the robot where its want is,
-// anyone else where they were last seen.
+// characterCell is where a character stands: where they were last seen.
 func characterCell(c mywant.Character, wants []*mywant.Want) (int, int, bool) {
-	if drawnFromOwnWant(c.ID) {
-		for _, w := range wants {
-			if w.Metadata.ID == c.AuraCardWantID {
-				return wantCell(w)
-			}
-		}
-		return 0, 0, false
-	}
 	return resolveCanvasNear(c.ID, wants)
 }
 

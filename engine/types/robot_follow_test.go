@@ -1,7 +1,7 @@
 package types
 
 import (
-	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,26 +11,36 @@ import (
 )
 
 func newFollowingRobot(id string, params map[string]any) *RobotWant {
+	params["character_id"] = id
 	return &RobotWant{Want: Want{
-		Metadata: Metadata{ID: id, Name: id, Type: "robot", Annotations: map[string]string{
-			"mywant.io/canvas-x": "0",
-			"mywant.io/canvas-y": "0",
-		}},
-		Spec: WantSpec{Params: params},
+		Metadata: Metadata{ID: id, Name: id, Type: "robot"},
+		Spec:     WantSpec{Params: params},
 	}}
 }
 
+// cells is where each character stands in a test: the robot starts at 0,0.
+var cells map[string][2]int
+
 func robotCell(w *RobotWant) (int, int) {
-	x, _ := strconv.Atoi(w.GetAnnotation("mywant.io/canvas-x"))
-	y, _ := strconv.Atoi(w.GetAnnotation("mywant.io/canvas-y"))
-	return x, y
+	at := cells[w.characterID()]
+	return at[0], at[1]
 }
 
 func withTargetAt(t *testing.T, x, y int) {
 	t.Helper()
-	prev := LocateCharacter
-	LocateCharacter = func(string) (int, int, bool) { return x, y, true }
-	t.Cleanup(func() { LocateCharacter = prev })
+	cells = map[string][2]int{}
+	prevL, prevP := LocateCharacter, PlaceCharacter
+	LocateCharacter = func(who string) (int, int, bool) {
+		if at, ok := cells[who]; ok {
+			return at[0], at[1], true
+		}
+		if strings.HasPrefix(who, "robot") {
+			return 0, 0, true
+		}
+		return x, y, true
+	}
+	PlaceCharacter = func(who string, x, y int) { cells[who] = [2]int{x, y} }
+	t.Cleanup(func() { LocateCharacter, PlaceCharacter = prevL, prevP })
 }
 
 func TestRobotFollow_StaysPutWithoutFollow(t *testing.T) {

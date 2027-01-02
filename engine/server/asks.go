@@ -350,22 +350,18 @@ func (s *Server) presentAsk() {
 	askShown(a.ID)
 }
 
-// showAsk puts the question in the robot's bubble (its robot_offer).
+// showAsk asks the question in the robot's mouth (robot_mouth_ask.go); what
+// is chosen is answered as said in the chat.
 func (s *Server) showAsk(v askView, say string) {
-	robot, err := s.robotWantNow()
-	if err != nil {
-		return
-	}
-	// The robot's own offer gives way: one question at a time.
-	robotOffers.Lock()
-	robotOffers.pending = nil
-	robotOffers.Unlock()
-	robot.SetCurrent("robot_offer", map[string]any{
-		"id": v.ID, "ask": say, "choices": v.replies(), "question": v, "at": time.Now().Format(time.RFC3339),
+	s.askInMouth(v.ID, say, v.replies(), map[string]any{"question": v}, func(said string) {
+		s.robotAsked(said, "")
+		if answer, ok := s.askReply(said); ok && answer != "" {
+			s.sayTurnAnswer(answer, nil, nil, "")
+		}
 	})
 }
 
-// sayAsk says it in the chat, with the same question for its picker.
+// sayAsk says it in the chat; its answers are the mouth's (showAsk).
 func (s *Server) sayAsk(v askView, say string) {
 	robot, err := s.robotWantNow()
 	if err != nil {
@@ -373,25 +369,14 @@ func (s *Server) sayAsk(v askView, say string) {
 	}
 	entry := map[string]any{
 		"text": say, "timestamp": time.Now().Format(time.RFC3339), "subtype": "fm",
-		"choices": v.replies(), "question": v,
 	}
 	mywant.AddChatResponse(robot, entry)
 	recordSpeechAs(theRobot.Character, say, "agent", speechAsk)
 }
 
-// takeDownAsk takes the question out of the bubble.
+// takeDownAsk takes the question out of the robot's mouth.
 func (s *Server) takeDownAsk() {
-	robot, err := s.robotWantNow()
-	if err != nil {
-		return
-	}
-	if o, ok := robot.GetCurrent("robot_offer"); ok {
-		if m, ok := o.(map[string]any); ok {
-			if id, _ := m["id"].(string); strings.HasPrefix(id, askOfferPrefix) {
-				robot.SetCurrent("robot_offer", map[string]any{})
-			}
-		}
-	}
+	takeDownMouthAsk(askOfferPrefix)
 }
 
 var askLeaveWords = []string{"お任せ", "おまかせ", "任せ", "まかせ", "おすすめで", "おすすめにして"}

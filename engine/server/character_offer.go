@@ -41,22 +41,21 @@ const (
 )
 
 // characterSpeaker: whether a character offers of itself — "mind" when it
-// has one (any model: types/mind.go), else "". The robot offers through its
-// own triggers (robot_offer.go).
+// has one (any model: types/mind.go), else "".
 func characterSpeaker(c mywant.Character) string {
-	if c.ID == robotCharacterID || !types.HasMind(c.ID) {
+	if !types.HasMind(c.ID) {
 		return ""
 	}
 	return "mind"
 }
 
 // characterSpeaks: whether a character says things of its own — what it
-// heard answered, its chat's pills: one with a mind, or one that looks after
-// wants (a watch, a theme: DJ, a caddie) — worded by Apple FM when it has no
-// mind (offerModelOf), as the robot's are. Not a person's own character (no
-// mind and nothing it looks after: themeListener's person).
+// heard answered, its chat's pills: the robot, one with a mind, or one that
+// looks after wants (a watch, a theme: DJ, a caddie) — worded by Apple FM when
+// it has no mind (offerModelOf). Not a person's own character (no mind and
+// nothing it looks after: themeListener's person).
 func characterSpeaks(c mywant.Character) bool {
-	return c.ID != robotCharacterID && (types.HasMind(c.ID) || c.Watch != nil || c.Labels[labelTheme] != "")
+	return c.ID == robotCharacterID || types.HasMind(c.ID) || c.Watch != nil || c.Labels[labelTheme] != ""
 }
 
 // getCharacterOffers handles GET /api/v1/characters/{id}/offers.
@@ -183,7 +182,7 @@ func (s *Server) characterOfferFrom(c, p string, trigger offerTrigger, situation
 	if len(picks) == 0 {
 		return
 	}
-	mouth := s.findWantByIDOrName(characterChatWantName(c))
+	mouth := s.findWantByIDOrName(characterMouthName(c))
 	if mouth == nil {
 		return
 	}
@@ -233,7 +232,7 @@ func (s *Server) getCharacterSuggestions(w http.ResponseWriter, r *http.Request)
 		s.JSONError(w, r, http.StatusNotFound, "Character not found", id)
 		return
 	}
-	if c.ID != robotCharacterID && !characterSpeaks(*c) {
+	if !characterSpeaks(*c) {
 		s.JSONResponse(w, http.StatusOK, robotSuggestionsView{Suggestions: []robotSuggestion{}, Wants: []suggestWant{}})
 		return
 	}

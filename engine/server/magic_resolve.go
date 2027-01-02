@@ -262,10 +262,9 @@ type resolvePending struct {
 	cands                   []magicMatch
 	at                      time.Time
 	// What was put to them: the question, and the candidates as tiles
-	// (cards of kind "choice") with their names as the replies.
+	// (cards of kind "choice"); their names are the replies in the mouth.
 	question string
 	tiles    []robotCard
-	choices  []string
 	// cards: the wants already on the board a choice would go to, shown in
 	// the chat beside the choices (their float cards) — not in the bubble.
 	cards []robotCard
@@ -276,8 +275,8 @@ var (
 	resolveWaiting = map[string]resolvePending{} // by who asked ("" unknown)
 )
 
-// resolveOfferPrefix marks the robot's bubble question (robot_offer) as one of
-// these, answered by doing the one chosen (handleRobotOfferReply).
+// resolveOfferPrefix marks the robot's question (robot_mouth_ask.go) as one of
+// these, answered by doing the one chosen.
 const resolveOfferPrefix = "resolve-"
 
 // candidateSummary is what a candidate would be made with, in a line: its
@@ -309,7 +308,7 @@ func (s *Server) candidateSummary(c magicMatch) string {
 
 // resolveQuestion is the question put to the person, and kept to be answered:
 // the candidates shown side by side as tiles — under it in the chat, and in
-// the robot's bubble (robot_offer) — each pressed to say it is the one.
+// the robot's bubble (its mouth's mind_waiting) — each pressed to say it is the one.
 func (s *Server) resolveQuestion(said, turn, locale, who string, cands []magicMatch) string {
 	var names []string
 	var tiles []robotCard
@@ -337,43 +336,44 @@ func (s *Server) resolveQuestion(said, turn, locale, who string, cands []magicMa
 	}
 	q := fmt.Sprintf("「%s」は、%sですか？それとも%sですか？", said, names[0], strings.Join(names[1:], "、"))
 	resolveMu.Lock()
-	resolveWaiting[who] = resolvePending{said: said, turn: turn, locale: locale, who: who, cands: cands, at: time.Now(), question: q, tiles: tiles, choices: names, cards: cards}
+	resolveWaiting[who] = resolvePending{said: said, turn: turn, locale: locale, who: who, cands: cands, at: time.Now(), question: q, tiles: tiles, cards: cards}
 	resolveMu.Unlock()
-	if robot, err := s.robotWantNow(); err == nil {
-		robot.SetCurrent("robot_offer", map[string]any{
-			"id": fmt.Sprintf("%s%d", resolveOfferPrefix, time.Now().UnixNano()), "ask": q,
-			"choices": names, "tiles": tiles, "who": who, "at": time.Now().Format(time.RFC3339),
+	s.askInMouth(fmt.Sprintf("%s%d", resolveOfferPrefix, time.Now().UnixNano()), q, names, map[string]any{"tiles": tiles},
+		func(said string) {
+			if !resolveWaitingFor(who) {
+				return
+			}
+			// Said in the chat as the person's reply, and done as one typed.
+			s.robotAsked(said, "")
+			answer, card, _, ok := s.magicSentenceDoBy(said, "", "", who)
+			if !ok {
+				return
+			}
+			var cards []robotCard
+			if card != nil {
+				cards = []robotCard{*card}
+			}
+			s.sayTurnAnswer(answer, cards, nil, "")
 		})
-	}
 	return q
 }
 
 // resolveAsking is what was put to who, when answer is that question: the
-// candidates' tiles and their names, for the chat to show under it.
-func resolveAsking(who, answer string) ([]robotCard, []string, bool) {
+// candidates' tiles, for the chat to show under it.
+func resolveAsking(who, answer string) ([]robotCard, bool) {
 	resolveMu.Lock()
 	defer resolveMu.Unlock()
 	p, ok := resolveWaiting[who]
 	if !ok || p.question != answer {
-		return nil, nil, false
+		return nil, false
 	}
-	return append(append([]robotCard{}, p.cards...), p.tiles...), p.choices, true
+	return append(append([]robotCard{}, p.cards...), p.tiles...), true
 }
 
-// clearResolveOffer takes a question of these down from the robot's bubble,
-// answered or let go; another offer there is left.
+// clearResolveOffer takes a question of these down from the robot's mouth,
+// answered or let go; another there is left.
 func (s *Server) clearResolveOffer() {
-	robot, err := s.robotWantNow()
-	if err != nil {
-		return
-	}
-	if o, ok := robot.GetCurrent("robot_offer"); ok {
-		if m, ok := o.(map[string]any); ok {
-			if id, _ := m["id"].(string); strings.HasPrefix(id, resolveOfferPrefix) {
-				robot.SetCurrent("robot_offer", map[string]any{})
-			}
-		}
-	}
+	takeDownMouthAsk(resolveOfferPrefix)
 }
 
 // resolveAnswered is the answer to a question put to who: the candidate the

@@ -22,7 +22,6 @@ import (
 type offerTrigger string
 
 const (
-	triggerNews     offerTrigger = "news"      // the one offering told news
 	triggerBeside   offerTrigger = "beside"    // a person stayed beside it
 	triggerChatOpen offerTrigger = "chat_open" // its chat was opened
 	triggerStay     offerTrigger = "stay"      // a want stood on
@@ -30,7 +29,6 @@ const (
 )
 
 var triggerWords = map[offerTrigger]string{
-	triggerNews:     "知らせを伝えた直後",
 	triggerBeside:   "相手がそばにしばらくいる",
 	triggerChatOpen: "相手がチャットを開いた",
 	triggerStay:     "相手がこの want にしばらく乗っている",

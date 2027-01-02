@@ -103,8 +103,9 @@ func (w *RobotWant) ensureCanvasPosition() {
 	}
 }
 
-// follow walks the robot a beat behind whoever `follow` names ("cursor": whoever is at the
-// controls): after followDelay, a cell per followStep, stopping within follow_distance.
+// follow walks the robot's character a beat behind whoever `follow` names ("cursor": whoever is
+// at the controls): after followDelay, a cell per followStep, stopping within follow_distance.
+// It stands where a character stands (LocateCharacter) and moves as one is moved (PlaceCharacter).
 func (w *RobotWant) follow() {
 	target := w.GetStringParam("follow", "")
 	selfID := w.Metadata.ID
@@ -116,9 +117,9 @@ func (w *RobotWant) follow() {
 	if !ok {
 		return
 	}
-	x, errX := strconv.Atoi(w.GetAnnotation("mywant.io/canvas-x"))
-	y, errY := strconv.Atoi(w.GetAnnotation("mywant.io/canvas-y"))
-	if errX != nil || errY != nil {
+	self := w.characterID()
+	x, y, here := LocateCharacter(self)
+	if !here || PlaceCharacter == nil {
 		return
 	}
 
@@ -154,12 +155,13 @@ func (w *RobotWant) follow() {
 		return
 	}
 
-	if nx != x {
-		w.SetAnnotation("mywant.io/canvas-x", strconv.Itoa(nx))
-	}
-	if ny != y {
-		w.SetAnnotation("mywant.io/canvas-y", strconv.Itoa(ny))
-	}
+	PlaceCharacter(self, nx, ny)
+}
+
+// characterID is the character this robot want is the mouth of: its
+// character_id, the robot when it names none.
+func (w *RobotWant) characterID() string {
+	return w.GetStringParam("character_id", "robot")
 }
 
 // ── How far behind the robot is ──────────────────────────────────────────────

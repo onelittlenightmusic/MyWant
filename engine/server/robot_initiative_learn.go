@@ -319,7 +319,7 @@ func (s *Server) robotRetrain(ri *robotInitiative, labels int) bool {
 	go func() {
 		defer initiativeTraining.Store(false)
 		recent, older, questions := initiativeTrainingRows(time.Now())
-		rows := initiativeTrainingSet(recent, older, s.offerSeedRows())
+		rows := initiativeTrainingSet(recent, older, nil)
 		log.Printf("[initiative] retraining on %d recent replies, %d rows from older ones (%d rows with the made ones)",
 			len(recent), len(older), len(rows))
 		started := time.Now()

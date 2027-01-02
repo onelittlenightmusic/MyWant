@@ -103,12 +103,39 @@ func (s *Server) bodyWant(b robotBody) (*mywant.Want, error) {
 	return w, nil
 }
 
-// walkBody stands the body on a cell: x and y in one step.
+// walkBody stands the body's character on a cell, as any character nobody
+// plays is moved (placeCharacter); its want follows it there.
 func (s *Server) walkBody(b robotBody, x, y int) error {
-	walk := map[string]any{"metadata": map[string]any{"annotations": map[string]string{
-		robotCanvasX: fmt.Sprint(x), robotCanvasY: fmt.Sprint(y),
-	}}}
-	return s.backend("PATCH", "/api/v1/wants/"+b.Want, walk, nil)
+	s.placeCharacter(b.Character, float64(x), float64(y))
+	return nil
+}
+
+// bodyCell is where the body's character stands.
+func (s *Server) bodyCell(b robotBody) (int, int, bool) {
+	if s.globalBuilder == nil {
+		return 0, 0, false
+	}
+	return resolveCanvasNear(b.Character, s.globalBuilder.GetWants())
+}
+
+// seedBodies puts each robot in the roster where its want stands: the want
+// follows its character (moveCharacterWant), so it holds where the robot
+// was left — over a spot kept from before it was a character like any other.
+func (s *Server) seedBodies() {
+	for _, b := range robotBodies() {
+		w := s.findWantByIDOrName(b.Want)
+		if w == nil {
+			continue
+		}
+		x, y, ok := wantCell(w)
+		if !ok {
+			continue
+		}
+		if cx, cy, here := s.bodyCell(b); here && cx == x && cy == y {
+			continue
+		}
+		s.placeCharacter(b.Character, float64(x), float64(y))
+	}
 }
 
 // sayBody puts words in the body's mouth (its bubble) and its speech record.

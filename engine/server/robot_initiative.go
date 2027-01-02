@@ -618,9 +618,6 @@ func (s *Server) runRobotInitiative(ri *robotInitiative) {
 			// What the person did after the robot's decisions, and a retrain
 			// once enough of that has gathered (robot_initiative_learn.go).
 			s.robotLabelInitiatives(ri, now)
-			if robotOfferExpire(now) {
-				s.showOffer("", "")
-			}
 			s.robotMaybeRetrain(ri)
 		}
 	}
@@ -665,14 +662,8 @@ func (s *Server) robotLastSpokenTo() time.Time {
 // robotSituation is what the robot knows about the event and the board.
 func (s *Server) robotSituation(ri *robotInitiative, ev initiativeEvent) (initiativeSituation, bool) {
 	sit := initiativeSituation{Event: ev, SinceSpokenTo: -1, SinceSpoke: -1, Distance: -1}
-	robot, err := s.robotWantNow()
-	if err != nil {
-		return sit, false
-	}
-	labels := robot.GetAnnotations()
-	rx, errX := strconv.Atoi(labels[robotCanvasX])
-	ry, errY := strconv.Atoi(labels[robotCanvasY])
-	if errX != nil || errY != nil {
+	rx, ry, ok := s.bodyCell(theRobot)
+	if !ok {
 		return sit, false // a robot not on the board has nowhere to go from
 	}
 	sit.RobotX, sit.RobotY = rx, ry
@@ -809,10 +800,6 @@ func (s *Server) robotTakeInitiative(ri *robotInitiative, ev initiativeEvent) in
 	}
 	log.Printf("[initiative] %s %s → %s (%s)", ev.Kind, ev.WantName, rec.Did, rec.By)
 	ri.keep(rec)
-	// Told: and what could it do about it (robot_offer.go)?
-	if chosen.Name == "report" && err == nil {
-		s.robotOffer(ri, sit)
-	}
 	return rec
 }
 

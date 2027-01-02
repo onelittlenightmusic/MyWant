@@ -336,12 +336,11 @@ func (s *Server) magicSentenceToBody(b robotBody, text, character string, notDon
 			cards = []robotCard{*card}
 		}
 		// Which of two or three: the candidates under the question, side by
-		// side, each pressed (or its name said) to say it is the one.
-		var choices []string
-		if tiles, names, asking := resolveAsking(askerOf(character, q), answer); asking {
-			cards, choices = tiles, names
+		// side; answered as any character's question is, in its mouth.
+		if tiles, asking := resolveAsking(askerOf(character, q), answer); asking {
+			cards = tiles
 		}
-		s.sayTurnAnswerAs(b, answer, cards, choices, "")
+		s.sayTurnAnswerAs(b, answer, cards, nil, "")
 	}()
 	return true
 }

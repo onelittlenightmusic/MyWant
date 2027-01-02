@@ -19,6 +19,15 @@ func characterChatWantName(characterID string) string {
 	return "chat-" + characterID
 }
 
+// characterMouthName is the want a character speaks and is asked through:
+// the robot's own want for the robot, its chat for anyone else.
+func characterMouthName(characterID string) string {
+	if characterID == robotCharacterID {
+		return robotWantName
+	}
+	return characterChatWantName(characterID)
+}
+
 // ensureCharacterChatWants creates the missing chat wants for every character
 // that has none, and binds each character to its own.
 //

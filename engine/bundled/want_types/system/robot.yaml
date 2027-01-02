@@ -432,15 +432,26 @@ wantType:
     initialValue: []
     label: current
 
-  - name: robot_offer
-    description: |
-      The offer the robot is waiting on a reply to (engine/server/robot_offer.go):
-      {id, ask, choices, at}, or empty when none is waiting. The board's robot
-      bubble shows it with its choices as buttons, answered through
-      POST /api/v1/robot/offer/reply.
+  # What it asks, as every character's mouth asks (engine/types/agent_mind_ask.go):
+  # the board's bubble and the chat show it with its answers as buttons.
+  - name: mind_status
+    description: What it is doing — idle, waiting (asking)
+    type: string
+    persistent: true
+    initialValue: ""
+    label: current
+
+  - name: mind_waiting
+    description: "What it asks: {title, options [{id, name, kind}], at, question?, tiles?}; answered by mind_decision"
     type: object
+    persistent: true
+    label: current
+
+  - name: mind_decision
+    description: The answer to mind_waiting — an option's id, the words chosen in its question's picker, or cancel
+    type: string
     persistent: false
-    initialValue: {}
+    initialValue: ""
     label: current
 
   - name: cc_activity

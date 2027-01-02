@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"net/http"
-	"strings"
 	"time"
 )
 
@@ -107,64 +106,4 @@ func (s *Server) handleRobotInitiativeRetrain(w http.ResponseWriter, r *http.Req
 	}
 	w.WriteHeader(http.StatusAccepted)
 	robotWriteJSON(w, map[string]any{"training": true})
-}
-
-// handleRobotOfferReply answers the robot's offer as a reply in the chat
-// would (はい / いいえ…) — for a client with buttons, and for trying it.
-//
-//	POST /api/v1/robot/offer/reply {"said": "はい"}
-func (s *Server) handleRobotOfferReply(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Said string `json:"said"`
-		// The offer answered: one of resolveOfferPrefix is which of two or
-		// three a request was (magic_resolve.go), asked of who.
-		ID  string `json:"id,omitempty"`
-		Who string `json:"who,omitempty"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httpError(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	if strings.HasPrefix(req.ID, askOfferPrefix) {
-		// A want's question, asked by the robot (asks.go).
-		s.robotAsked(req.Said, "")
-		answer, ok := s.askReply(req.Said)
-		if !ok {
-			httpError(w, "that question is no longer waiting, or that is no answer to it", http.StatusConflict)
-			return
-		}
-		if answer != "" {
-			s.sayTurnAnswer(answer, nil, nil, "")
-		}
-		robotWriteJSON(w, map[string]string{"answer": answer})
-		return
-	}
-	if strings.HasPrefix(req.ID, resolveOfferPrefix) {
-		if !resolveWaitingFor(req.Who) {
-			s.clearResolveOffer()
-			httpError(w, "that question is no longer waiting", http.StatusConflict)
-			return
-		}
-		// Said in the chat as the person's reply, and done as one typed.
-		s.robotAsked(req.Said, "")
-		answer, card, _, ok := s.magicSentenceDoBy(req.Said, "", "", req.Who)
-		if !ok {
-			httpError(w, "that is none of the ones asked", http.StatusConflict)
-			return
-		}
-		var cards []robotCard
-		if card != nil {
-			cards = []robotCard{*card}
-		}
-		s.sayTurnAnswer(answer, cards, nil, "")
-		robotWriteJSON(w, map[string]string{"answer": answer})
-		return
-	}
-	answer, ok := s.robotOfferReply(req.Said)
-	if !ok {
-		httpError(w, "no offer waiting, or that is no reply to one", http.StatusConflict)
-		return
-	}
-	s.sayTurnAnswer(answer, nil, nil, "") // the chat, the bubble and the conversation
-	robotWriteJSON(w, map[string]string{"answer": answer})
 }

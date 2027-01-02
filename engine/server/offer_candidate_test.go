@@ -21,15 +21,6 @@ func TestOfferReplyKind(t *testing.T) {
 	}
 }
 
-func TestOfferReplyNeedsAnOffer(t *testing.T) {
-	robotOffers.Lock()
-	robotOffers.pending = nil
-	robotOffers.Unlock()
-	if _, ok := (&Server{}).robotOfferReply("はい"); ok {
-		t.Error("はい with no offer waiting was taken as a reply")
-	}
-}
-
 func TestInitiativeCompress(t *testing.T) {
 	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
 	var old []initiativeExample

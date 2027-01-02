@@ -6,3 +6,7 @@ package mywant
 // is at the controls. Nil — as in a test without a server — means nobody can
 // be found, and a robot told to follow them stays put.
 var LocateCharacter func(target string) (x, y int, ok bool)
+
+// PlaceCharacter stands a character on a cell, as the server moves anyone
+// nobody plays (the robot following someone). Nil in a test without a server.
+var PlaceCharacter func(characterID string, x, y int)

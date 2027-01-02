@@ -585,7 +585,6 @@ func (s *Server) setupRoutes() {
 	api.HandleFunc("/robot/initiative", s.handleRobotInitiativeStatus).Methods("GET")
 	api.HandleFunc("/robot/initiative/label", s.handleRobotInitiativeLabel).Methods("POST")
 	api.HandleFunc("/robot/initiative/retrain", s.handleRobotInitiativeRetrain).Methods("POST")
-	api.HandleFunc("/robot/offer/reply", s.handleRobotOfferReply).Methods("POST")
 	// What wants offer whoever stays on them, still open (want_suggest.go).
 	api.HandleFunc("/suggestions", s.listWantSuggestions).Methods("GET")
 	// The server's backup (handlers_backup.go, core/backup.go).

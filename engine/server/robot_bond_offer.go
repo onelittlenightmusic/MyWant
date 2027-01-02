@@ -131,7 +131,7 @@ func (s *Server) bondOffer(w *mywant.Want, seed bondSeed) (offerCandidate, bool)
 	name := w.Metadata.Name
 	switch seed.rule {
 	case "usual_next":
-		c := s.offerRestart(w, false)
+		c := s.offerRestart(w)
 		c.Text = fmt.Sprintf("いつもこのあとに見る「%s」を、もう一度実行して最新にする", name)
 		c.Ask = fmt.Sprintf("いつもこのあと見る「%s」も最新にしましょうか？", name)
 		return c, true
@@ -143,7 +143,7 @@ func (s *Server) bondOffer(w *mywant.Want, seed bondSeed) (offerCandidate, bool)
 			ask = fmt.Sprintf("さっきの「%s」、もう一度調べましょうか？", name)
 		}
 		if seed.capability == "" || seed.capability == "-" || seed.capability == "restart" {
-			c := s.offerRestart(w, false)
+			c := s.offerRestart(w)
 			c.Key = seed.rule + ":" + c.Key
 			c.Text = fmt.Sprintf("「%s」を、もう一度実行して最新にする（%s）", name, why)
 			c.Ask = ask

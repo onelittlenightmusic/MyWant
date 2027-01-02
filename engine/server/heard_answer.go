@@ -50,10 +50,10 @@ var heardAnswered struct {
 }
 
 // heardAnswer is character c answering what it heard w say, if w has
-// anything to do for the person now. Not the robot (it answers through its
-// news), nor a person's own character (characterSpeaks).
+// anything to do for the person now. Not a person's own character
+// (characterSpeaks).
 func (s *Server) heardAnswer(c string, w *mywant.Want) {
-	if c == robotCharacterID || s.asleep() {
+	if s.asleep() {
 		return
 	}
 	ch, ok := mywant.GetCharacter(c)

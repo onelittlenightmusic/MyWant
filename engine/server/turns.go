@@ -462,12 +462,7 @@ func (s *Server) robotAlignPlace(turn robotTurn) *robotStep {
 	if named < 0 {
 		return nil
 	}
-	robot, err := s.bodyWant(bodyOf(turn.Body))
-	if err != nil {
-		return nil
-	}
-	labels := robot.GetAnnotations()
-	if labels[robotCanvasX] == fmt.Sprint(tiles[named].x) && labels[robotCanvasY] == fmt.Sprint(tiles[named].y) {
+	if x, y, ok := s.bodyCell(bodyOf(turn.Body)); ok && x == tiles[named].x && y == tiles[named].y {
 		return nil
 	}
 	step := robotStep{Tool: "point", Arguments: withBody(map[string]string{"name": tiles[named].name}, bodyOf(turn.Body))}
@@ -649,9 +644,9 @@ func (s *Server) handleTurnAnswer(w http.ResponseWriter, r *http.Request) {
 		}
 		turn.Cards = s.robotAnswerCards(turn)
 		// Which of two or three a request was (magic_resolve.go): the
-		// candidates as tiles under the question, their names its replies.
-		if tiles, names, asking := resolveAsking(s.turnAsker(turn.ID), turn.Answer); asking {
-			turn.Cards, turn.Choices = tiles, names
+		// candidates as tiles under the question, answered in its mouth.
+		if tiles, asking := resolveAsking(s.turnAsker(turn.ID), turn.Answer); asking {
+			turn.Cards, turn.Choices = tiles, nil
 		}
 		cards, choices := turn.Cards, turn.Choices
 		_, _ = s.robotUpdateTurn(turn.ID, func(t *robotTurn) error { t.Cards, t.Choices = cards, choices; return nil })

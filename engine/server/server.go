@@ -565,6 +565,7 @@ func (s *Server) Start() error {
 		if gs := s.findWantByIDInAll(guiStateWantID); gs != nil {
 			seedLastKnownPositions(gs.GetAllState())
 		}
+		s.seedBodies()
 		// With everyone back in place, the tiles' record of who stands on
 		// them is checked against it — and again now and then, as a tile
 		// moved under a standing character changes nothing else.
@@ -588,6 +589,9 @@ func (s *Server) Start() error {
 	// engine/types/robot_types.go's follow) — the same lookup canvas-near uses.
 	mywant.LocateCharacter = func(target string) (int, int, bool) {
 		return resolveCanvasNear(target, s.globalBuilder.GetWants())
+	}
+	mywant.PlaceCharacter = func(characterID string, x, y int) {
+		s.placeCharacter(characterID, float64(x), float64(y))
 	}
 
 	// The robot's story, kept as a character's is: it is moved by the server,
