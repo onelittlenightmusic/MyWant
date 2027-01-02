@@ -181,16 +181,29 @@ func hasLiveCursor(characterID string) bool {
 // ms each cell takes (cursorResponse.Pace). Under cursorsMu.
 var walkPace = map[string]int64{}
 
-// walking marks c as walked by the server until the returned func is called.
-// Nothing is sent for it: the pace goes out with the steps themselves.
+// walkTurn counts c's walks: an ended one takes off only its own pace. Under
+// cursorsMu.
+var walkTurn = map[string]int{}
+
+// walking marks c as walked by the server until a step after the returned func
+// is called: the last cell is a step like the others, and is sent (on a
+// goroutine of its own) as the walk ends. Nothing is sent for it: the pace goes
+// out with the steps themselves.
 func walking(c string) func() {
 	cursorsMu.Lock()
 	walkPace[c] = walkStep.Milliseconds()
+	walkTurn[c]++
+	turn := walkTurn[c]
 	cursorsMu.Unlock()
 	return func() {
-		cursorsMu.Lock()
-		delete(walkPace, c)
-		cursorsMu.Unlock()
+		time.AfterFunc(walkStep, func() {
+			cursorsMu.Lock()
+			defer cursorsMu.Unlock()
+			if walkTurn[c] == turn {
+				delete(walkPace, c)
+				delete(walkTurn, c)
+			}
+		})
 	}
 }
 
