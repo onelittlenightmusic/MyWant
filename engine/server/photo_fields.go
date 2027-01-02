@@ -14,23 +14,9 @@ import (
 	types "mywant/engine/types"
 )
 
-// Reading a photo's words into fields when it is joined to a want's answer —
-// the server's half of types/photo_fields.go.
-//
-// A photo thing has its words once it is saved (thing_picture_text.go). Joined
-// — in a constellation with a want's answer, as the capture skill joins a
-// score card to the reservation it was played on — it is read again, by the
-// rules of that want's type (its photo-fields label), into fields of its own:
-// photo-score, photo-course, photo-played_at. Then the robot answers "今朝の
-// ゴルフのスコアは？" from photo-score, with no model and the same answer every
-// time.
-//
-// Who reads: whoever has a model, by model work's order (model_jobs.go) — a
-// device that can (the iPhone app, a Mac's Chrome with fmtool), else this
-// server's own (fmtool on a Mac). Every time things change, any photo joined
-// and not yet read by its rules is read, in the background: the prompt is
-// written here and the answer checked here, whoever ran the model — only
-// values in the photo's words are kept.
+// A photo's words read into fields when joined to a want's answer (photo-fields label → photo-score, …), by
+// whoever has a model (model_jobs.go order), in the background; prompt and check are here, only values in
+// the words are kept. The robot then answers from the fields without a model.
 
 const (
 	// A want type's fields for the photos joined to its answers, one a line:

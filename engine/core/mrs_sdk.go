@@ -14,18 +14,9 @@ import (
 	"time"
 )
 
-// The Python SDK (the `mywant` package, pysdk/mywant), for plugin scripts.
-//
-// A plugin script is called for one want at a time, and the SDK is how it
-// knows which: `mywant.current()` is that want — its id, name, params,
-// labels, its state as it is now (imports included) — with a client already
-// pointed at this server. What the script says about its OWN want — stop
-// itself, move its own tile — comes back as a directive line ("_control",
-// "_tile"), and the agent applies it to that want and no other.
-//
-// The package lives here, in pysdk/ (client-py/ packages this same directory
-// for pip), and is embedded and written out once to a directory every
-// interpreter the engine starts has on its PYTHONPATH.
+// The Python SDK (pysdk/mywant) for plugin scripts: `mywant.current()` is the want being run, with a
+// client for this server; what a script says of its own want comes back as directive lines (_control,
+// _tile). Embedded, written out once to every interpreter's PYTHONPATH; client-py packages it.
 
 //go:embed pysdk/mywant/*.py
 var pySDK embed.FS

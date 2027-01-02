@@ -1,20 +1,7 @@
 package server
 
-// What fills a magic sentence's parameters, read by the model.
-//
-// A magic sentence says which type a request is — 「<from:station>から
-// <to:station>」 is a route — and that it is cheap to know. What it is poor at
-// is the values: a slot takes everything between its words, and
-// 「10分後に国分寺駅から中野坂上」 made a route from 「10分後に国分寺駅」
-// (2026-11-24). So the sentence picks the type, and Apple's model (a device's,
-// else this Mac's fmtool: generateText) reads each of its parameters from what
-// was said — the place itself, without the time or the words around it.
-//
-// The model writes nothing of its own: a value is kept only as words the
-// person said. Where it gives none (no model — Fly with no device — or an
-// answer that is not the person's words), the sentence's own reading stays.
-// A time is not the model's to read either: it is Laya's, from the whole
-// question, as the want is made (time_reading.go).
+// What fills a magic sentence's parameters: Apple's model reads each from what was said; a value is kept only
+// as the person's words, else the sentence's own reading stays. A time is Laya's (time_reading.go).
 
 import (
 	"context"
@@ -118,8 +105,7 @@ func magicParamsPrompt(question, what string, slots []magicSlotDef, desc map[str
 // it is words the person said.
 func magicParamsRead(text, question string, slots []magicSlotDef, desc map[string]string) map[string]string {
 	// A line may name its parameter, or say it as it was described
-	// (「Departure station: 国分寺駅」 — the phone's and the Mac's model both
-	// wrote that, 2026-11-24).
+	// (「Departure station: 国分寺駅」, as Apple's model writes it).
 	nameOf := map[string]string{}
 	for _, sl := range slots {
 		nameOf[strings.ToLower(sl.param)] = sl.param

@@ -8,23 +8,8 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// suggestFor turns "this form is one 所作 short here" into a move on the board.
-//
-// Returns nil unless the move is one the player could actually make by hand,
-// which narrows it hard and on purpose:
-//
-//   - the missing piece is a THING of some subtype. A missing want is a real
-//     gap too, but it is answered by placing a new want rather than by joining
-//     two things, and that is a different offer with a different drawing.
-//   - something of this scope is ON the board, so the offer has a place to
-//     start from.
-//   - something that would fill the gap is on the board too, so it has a place
-//     to end. A value that is merely remembered is not a move, it is a
-//     shopping list.
-//
-// What comes back is one pair of tiles: put that one in with this one, and the
-// form holds. The board can draw that as a line, which is the whole point —
-// "add a city to 国分寺" is advice, and a line between two tiles is a move.
+// suggestFor: a move the player can make by hand — the missing piece is a thing, something of this scope is on
+// the board, and something that would fill it is too. Returns one pair of tiles to draw a line between.
 func (s *Server) suggestFor(
 	k mywant.Kata,
 	waza []mywant.Waza,
@@ -191,20 +176,8 @@ func boardPos(l map[string]string) (x, y float64, ok bool) {
 	return fx, fy, true
 }
 
-// importsFrom reports whether `consumer` takes one of its parameters from a
-// want of the named type, out of the named state.
-//
-// The wire is spelled in two halves and both must be there: the provider
-// declares `exposes: [{ currentState: departure, as: <key> }]`, and the
-// consumer declares `imports: { <key>: event_time }`. Matching them here rather
-// than trusting either side alone is the difference between "a route and an
-// alarm are both on the board" and "this alarm goes off when that route says
-// to leave".
-//
-// When a 所作 earlier in the same form has already settled which wants of the
-// provider's type count — the route that arrives in THIS group, not any route
-// — the wire has to run to one of those. Otherwise any want of the type will
-// do, which is the right answer for a form that never pinned one.
+// importsFrom: `consumer` takes a parameter from a want of the named type and state — both halves of the wire
+// (the provider's exposes, the consumer's imports). Restricted to wants an earlier 所作 settled, if any.
 func (s *Server) importsFrom(
 	consumer *mywant.Want,
 	req mywant.WazaImport,

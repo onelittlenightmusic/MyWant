@@ -178,10 +178,7 @@ func (s *Server) reloadConfigEnv(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// The canvas background used to be a single picture uploaded here and served
-// back to everybody. It is a character's own setting now — see
-// SetCharacterCanvasBg and the dynamic_background want's character_id — so
-// there is nothing server-wide left to upload, store or serve.
+// The canvas background is a character's own setting (SetCharacterCanvasBg).
 
 // System Controls
 func (s *Server) stopServer(w http.ResponseWriter, r *http.Request) {
@@ -247,11 +244,7 @@ func (s *Server) restartServer(w http.ResponseWriter, r *http.Request) {
 // Health Check
 func (s *Server) healthCheck(w http.ResponseWriter, r *http.Request) {
 	// The wants on the board, which is what anybody asking a server how it is
-	// means by "wants". It used to count s.wants — the deploy executions the
-	// interact flow parks there, almost always none — so a server running
-	// thirty wants reported nought, and anything reading health to answer "how
-	// many are running" (the on-device agent's mywant_status tool among them)
-	// answered "none".
+	// means by "wants" — not s.wants, the interact flow's deploy executions.
 	wantsCount := 0
 	if s.globalBuilder != nil {
 		for _, want := range s.globalBuilder.GetAllWantStates() {
@@ -591,18 +584,9 @@ func (s *Server) saveRecipeFromWant(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// buildParameterizedRecipe converts child want params from runtime-resolved values
-// back into recipe-level parameter references. Only params declared in each want
-// type's definition are included; runtime-injected or undeclared keys are dropped.
-//
-// Naming rules for recipe-level parameter names:
-//   - Key appears in exactly one child → use key as-is (e.g. "budget")
-//   - Key appears in multiple children → prefix with want type (e.g. "restaurant_cost")
-//   - After prefixing, still conflicts (same type twice) → append _1, _2, …
-//
-// Returns:
-//   - parameters: map of recipe-level param name → current value (used as defaults)
-//   - wants: copy of childWants with Spec.Params replaced by parameter references
+// buildParameterizedRecipe turns child want params back into recipe parameter references (declared params
+// only): a key in one child as is, in several prefixed with the type (restaurant_cost), then _1, _2.
+// Returns the parameters (current values as defaults) and the wants with references.
 func inferParamType(v any) string {
 	switch v.(type) {
 	case int, int64:
@@ -832,19 +816,9 @@ func (s *Server) listWantTypes(w http.ResponseWriter, r *http.Request) {
 	colors := wantTypeColors(defs)
 	res := make([]map[string]any, len(defs))
 	for i, d := range defs {
-		// Distinct parameter subtypes — lets the client filter want types by the
-		// subtype of a thing (thing-seeded Add Want) without fetching every full
-		// definition. Everything each parameter ACCEPTS, not only what it
-		// records as: a route takes a named place in a field that records
-		// stations, and a list built from subType alone would have hidden it
-		// from a place being dropped on the board.
-		//
-		// paramSlots keeps the same information un-deduplicated, one entry per
-		// parameter that takes a subtype at all. A selection of several things
-		// has to know whether a type has room for all of them — transit takes
-		// two stations, a weather lookup takes one — and a flattened set of
-		// distinct subtypes cannot answer that: it says "station" once either
-		// way.
+		// Distinct parameter subtypes, everything each ACCEPTS (not only what it records as), so a type can be
+		// filtered by a thing's subtype without full definitions. paramSlots keeps one entry per parameter, so a
+		// selection of several things can tell whether a type has room for all (transit takes two stations).
 		paramSubtypes := []string{}
 		paramSlots := [][]string{}
 		// Which of those slots takes a LIST of values rather than one.
@@ -964,13 +938,7 @@ func (s *Server) getLabels(w http.ResponseWriter, r *http.Request) {
 	keys, rawValues := s.globalBuilder.GetRegisteredLabels()
 
 	// 2. Index owners and users in ONE pass over the wants.
-	//
-	// This used to walk every want once per (key, value) pair, which on a canvas
-	// world meant GetAllWantStates() — a copy of the whole want map — 102 times
-	// and GetLabels() — a fresh map allocation — ~20,000 times per request, all
-	// to answer what a single walk answers. The label cardinality is driven by
-	// canvas-x/canvas-y tile coordinates, so the old cost grew with the size of
-	// the map being drawn.
+
 	type labelKV struct{ key, value string }
 	owners := map[labelKV]map[string]bool{}
 	users := map[labelKV]map[string]bool{}
@@ -1801,20 +1769,9 @@ func (s *Server) replayRobotLog(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// guiFields returns the declared GUI state fields via ProvidedStateFields.
-// guiStateWithConfig returns the gui_state want's fields with the device
-// settings put back from devices.yaml, which is where they actually live (see
-// device_store.go).
-//
-// The want carries them too, as a live mirror clients read, but it is not their
-// home: a world's GUI snapshot is replayed over the want's state when the world
-// is entered, so anything kept only there comes undone when you switch boards.
-// That is what happened to the pinned browser. Overlaying on the way out — for
-// the GET response and for every SSE broadcast alike — means an unrelated PUT
-// can never push a stale or empty device setting at a client either.
-//
-// Written unconditionally, empty included: "" is how the GUI unpins a device,
-// and treating it as "no opinion" would make unpinning impossible.
+// guiFields returns the declared GUI state fields (ProvidedStateFields). guiStateWithConfig overlays the
+// device settings from devices.yaml (their home; the want is a mirror a world switch overwrites), on GET and
+// every SSE alike, empty included ("" unpins).
 func (s *Server) guiStateWithConfig(want *mywant.Want) map[string]any {
 	state := guiFields(want)
 	d := mywant.GetDeviceStore().Settings()

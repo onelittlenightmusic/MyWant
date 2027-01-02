@@ -1,19 +1,8 @@
 package mywant
 
-// script_runner.go — where an inline script (a want type's `script:` or
-// `scriptFile:`, any runtime) is run.
-//
-// An inline script is as much someone else's code as a plugin's main.py, so it
-// goes the same way (mrs_sandbox.go): to the runner when there is one, shut in
-// with profile main — the network, config.yaml's environments, plugin-data/<want
-// type> to keep files in, nothing of state.yaml or the secrets. It is never run
-// here instead when the runner does not answer; without a runner,
-// MYWANT_SANDBOX=required refuses, and anything else runs it here as before.
-//
-// Each runtime says what to run as an inlineRun: a command line, the files it
-// is given (the script, goal.json…), the variables that point at them, the
-// files it leaves to be read back. A command-line argument that names one of
-// the files is that file wherever the call runs.
+// script_runner.go — an inline script (`script:` / `scriptFile:`) goes to the runner like a plugin
+// (profile main), never here when it does not answer. Each runtime is an inlineRun: command line,
+// files given, variables, files read back.
 
 import (
 	"context"

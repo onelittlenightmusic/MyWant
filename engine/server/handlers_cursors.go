@@ -71,27 +71,9 @@ func splitEffectTypes(s string) []string {
 
 type cursorEntry struct {
 	DeviceID string `json:"deviceId,omitempty"`
-	// Seq is the sequence number of the write that put the character HERE,
-	// echoed back on every broadcast so a client can recognise its own work
-	// coming back to it.
-	//
-	// A cursor broadcast is not news to whoever caused it: it carries a
-	// position that client already has, or one it has since moved on from.
-	// Applying it anyway is what made a character pace between two cells on a
-	// slow link — every step the browser took was contradicted a moment later
-	// by the echo of the step before it, which was still in flight when the
-	// step was taken. Locally the echo comes back inside a frame and there is
-	// nothing to see; over a phone's network it is two or three steps behind.
-	//
-	// A client ignores a broadcast whose seq it has already sent (see
-	// useOwnCursorSync). That works across clients too, because cursorSeq is
-	// one high-water mark per character shared by every writer, not a counter
-	// per client — a seq this client has sent is by definition not news from
-	// anybody else either.
-	//
-	// A move the SERVER made (the drive engine, a summons) is stamped one past
-	// that mark, so it is news to every client including the one whose
-	// character it is — which is the whole reason the own-cursor sync exists.
+	// Seq is the sequence number of the write that put the character here, echoed on each broadcast so a client
+	// ignores its own echo (useOwnCursorSync) — over a slow link it arrives steps behind. One high-water mark per
+	// character across writers; a server move is stamped one past it, news to every client.
 	Seq         int64         `json:"seq,omitempty"`
 	X           float64       `json:"x"`
 	Y           float64       `json:"y"`
@@ -114,17 +96,8 @@ var (
 	cursorsMu sync.RWMutex
 	cursors   = map[string]cursorEntry{} // characterId → entry
 
-	// cursorSeq is the highest client-assigned sequence number applied so
-	// far for each character — see updateCursor's own seq handling. A
-	// client's own rapid-fire position PUTs can arrive at the server out of
-	// the order they were sent (ordinary network jitter across concurrent
-	// requests); without this, whichever one is *processed* last wins,
-	// which is not necessarily the one the client *sent* last, and the
-	// character's position visibly regresses to an already-superseded cell.
-	// Comparing seq (not arrival order) rejects exactly the stale one.
-	// Absent entirely (seq==0, the zero value) for a character nothing has
-	// ever sent a seq for — every caller that doesn't send one (drive-tick
-	// updates, older clients, the CLI) is untouched by this check.
+	// cursorSeq: the highest client seq applied per character, so a PUT arriving out of order is rejected rather
+	// than moving the character back. Callers without a seq (drive ticks, the CLI) are not checked.
 	cursorSeq = map[string]int64{}
 
 	// Where each character was last seen, kept regardless of how long ago that
@@ -139,24 +112,8 @@ var (
 	// the browser's last publish had just aged out.
 	lastCursorPos = map[string]cursorEntry{} // characterId → last known position
 
-	// Which device is currently driving each character, and where each device
-	// last said that character was.
-	//
-	// Two devices signed in as the same character both publish for it — a phone
-	// in a hand, and a laptop left open on the same board. Each sends a
-	// keepalive every few seconds carrying the position IT believes in, and
-	// each one's keepalive undoes the other's movement: the character paces
-	// between two cells, and neither person is doing anything wrong.
-	//
-	// So one device is preferred, and a device that is not it does not get to
-	// say where the character is. Moving the character is what makes a device
-	// the preferred one — pick up the phone and walk, and the phone holds it
-	// from that step on, while the laptop's keepalives go on proving it is
-	// alive and stop overruling where the character stands.
-	//
-	// Chosen by playing rather than by configuration, because that is the
-	// question actually being asked: not "which of my devices is the important
-	// one" but "which one is being used right now".
+	// Which device drives each character: the one that last moved it. Another device signed in as it keeps alive
+	// but does not say where it stands (two keepalives would make the character pace between cells).
 	cursorHolder  = map[string]string{}                            // characterId → deviceId
 	deviceLastPos = map[string]map[string]struct{ X, Y float64 }{} // characterId → deviceId → last published
 )
@@ -281,23 +238,9 @@ type cursorResponse struct {
 	Pace int64 `json:"pace,omitempty"`
 }
 
-// snapshotCursors returns all non-stale cursor entries as a response slice.
-// Shared by listCursors (HTTP GET) and the SSE broadcast after updateCursor.
-// Every character the board should draw: those being played right now, and
-// those merely standing where they were left.
-//
-// It used to be only the first kind. Presence expires after cursorTTL, so a
-// character whose browser closed — or whose tab simply went quiet for eight
-// seconds — vanished from the board mid-game, and a cast of characters was only
-// ever as visible as the number of browsers open at that moment. Existing and
-// being watched are different things, and only one of them should decide
-// whether somebody is on the board.
-//
-// The distinction is kept rather than erased: each entry says whether it is
-// live, so a client can draw a character who is present differently from one
-// who is only standing there. Everything else — the effects, the message, the
-// device — belongs to a live entry and is left empty on the others, which is
-// what they are: a position and a person, with nobody driving.
+// snapshotCursors: every character the board draws (listCursors and the SSE broadcast) — live ones and those
+// only standing where they were left (past cursorTTL), each marked live or not; effects, message and device
+// only on live ones.
 func snapshotCursors() []cursorResponse {
 	cutoff := time.Now().Add(-cursorTTL).UnixMilli()
 	cursorsMu.RLock()
@@ -451,14 +394,8 @@ func (s *Server) updateCursor(w http.ResponseWriter, r *http.Request) {
 	// A later PUT from the same client already landed — this one carries a
 	// position the client has moved past.
 	//
-	// Only the POSITION is stale, though. This used to answer 204 and apply
-	// none of the request, on the grounds that nothing in it could be more
-	// current than what was already there. That is true of the move PUTs the
-	// check was written for, each of which is a whole snapshot; it is not true
-	// of a message or an effect, which are events rather than state. Those have
-	// never been said before whatever their seq, and dropping them loses
-	// somebody's words for no better reason than that they spoke while walking
-	// — the same reason a refused step goes on to deliver its message below.
+	// Only the POSITION is stale, though: a message or an effect is an event,
+	// not state, and is delivered whatever its seq.
 	stalePos := body.Seq > 0 && body.Seq <= cursorSeq[characterID]
 	if body.Seq > 0 && !stalePos {
 		cursorSeq[characterID] = body.Seq
@@ -489,17 +426,8 @@ func (s *Server) updateCursor(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Where they asked to be, verified. A PUT is an arrival, not a walk —
-	// the browser already refuses to *step* into a wall (WantCanvas keeps its
-	// own wall set so a keypress can be answered in the same frame), and a
-	// warp deliberately does not visit the cells it crosses. So the
-	// destination is what's checked here, not the path: landing inside a wall
-	// is impossible by any route, while a teleport over one still works.
-	//
-	// Blocked keeps them where they were rather than rejecting the request,
-	// because a position update is not all this carries: the same PUT may be
-	// delivering a message or an effect, and dropping those over a rejected
-	// step would lose somebody's words.
+	// A PUT is an arrival: only the destination is checked (the browser refuses steps itself; a warp crosses).
+	// Blocked keeps them where they were without rejecting the request, which may carry a message or an effect.
 	var moveStopped bool
 	if stalePos {
 		// Stay where the newer PUT put them, and carry on with what else this
@@ -681,18 +609,8 @@ func (s *Server) deleteCursor(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// dropRidersOf ends every ride whose mount is this character.
-//
-// A ride is a link one character holds to another, and it is written by the
-// rider's browser. If the mount leaves — closes the tab, steps off the canvas
-// — nothing on the rider's side is told, so the link outlives the ride and sits
-// in gui_state indefinitely. It looks harmless while the mount is gone (the
-// follow finds nobody and holds position), and stops being harmless the moment
-// the mount comes back: the rider is silently yanked across the board to
-// somebody they stopped riding hours ago, and every step they take afterwards
-// is undone by the next place the mount moves to.
-//
-// So the ride ends where it actually ended: when the mount left.
+// dropRidersOf ends every ride whose mount is this character, when the mount leaves — else the link outlives
+// the ride and yanks the rider when the mount comes back.
 func (s *Server) dropRidersOf(mountCharacterID string) {
 	if mountCharacterID == "" {
 		return
@@ -722,18 +640,8 @@ func (s *Server) dropRidersOf(mountCharacterID string) {
 	go broadcastSSE("gui_state", resp)
 }
 
-// rememberCharacterPosition records where a character now is, for a character
-// nobody is playing.
-//
-// The durable roster is normally fed by the browser publishing a cursor. A
-// character without one is moved by other means — called across the board,
-// taken by `mywant-guiex i take`, driven by an agent — and those write the
-// position into gui_state instead. This is how that reaches the roster the
-// board actually draws from.
-//
-// The identity fields come from the character store rather than from whatever
-// was last published, so somebody who has never had a browser open still
-// arrives with their own face and colour.
+// rememberCharacterPosition records where a character nobody plays now is (moved by call, take or an agent)
+// into the roster the board draws, with name and colour from the character store.
 func rememberCharacterPosition(characterID string, x, y float64) {
 	c, ok := mywant.GetCharacter(characterID)
 	if !ok || drawnFromOwnWant(characterID) {

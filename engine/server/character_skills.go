@@ -16,35 +16,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Character skills: what a character can do with the Y button on the board — 投げる,
-// 接続, 型, キャプチャ, 攻撃 — defined by the GUI extension that gives the board
-// them (mywant-guiex's skills/*.yaml), not by the engine. The extension's GUI
-// server puts them here when it starts (PUT, one by one), so the engine can
-// answer what each one is: the character sheet's 技能 tab shows a skill's
-// description, and a skill's picture is drawn from it.
-//
-// Written as the rest of a want's world is, Kubernetes-flavoured:
-//
-//	apiVersion: mywant.io/v1
-//	kind: CharacterSkill
-//	metadata:
-//	  name: throw
-//	spec:
-//	  label: 投げる
-//	  digit: 1
-//	  description: …
-//
-// Kept beside the config (character-skills.yaml), so a backend restarted while the GUI
-// is not still knows them. A resource of its own, YAML or JSON:
-//
-//	GET    /api/v1/character-skills          {skills: [...]} in their digits' order
-//	POST   /api/v1/character-skills          a new one (409 when its name is taken)
-//	GET    /api/v1/character-skills/{name}
-//	PUT    /api/v1/character-skills/{name}   made or replaced — what the GUI sends
-//	DELETE /api/v1/character-skills/{name}
-//
-// The schema is want-spec's (spec/character-skill-spec.yaml, CharacterSkill):
-// not a Machine-Readable Skill, which is what an agent runs.
+// Character skills: what the Y button does (投げる, 接続, 型, …), defined by the GUI extension (guiex
+// skills/*.yaml) and PUT here at its start, so the engine can describe and draw them. Kind CharacterSkill
+// (want-spec), kept in character-skills.yaml; GET/POST /api/v1/character-skills, GET/PUT/DELETE /{name}.
 
 // CharacterSkill and its spec are want-spec's (spec/character-skill-spec.yaml).
 type (

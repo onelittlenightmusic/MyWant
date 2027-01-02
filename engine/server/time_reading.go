@@ -1,33 +1,8 @@
 package server
 
-// How a time in a request is read — 「10分後に国分寺から中野坂上」 — by Laya.
-//
-// The phone's model was asked to fill a route's time with the time now beside
-// it, and left 「10分後」 out: the route was searched for now. Arithmetic is
-// not a language model's to do, and Laya does none: it is asked which way the
-// request's time is to be read — one of a fixed list of readings, each said
-// in words (今から N 分後, 今日の H 時 M 分, …) — and whether it is a time to
-// leave or to arrive. The reading it chooses is then worked out here, on the
-// numbers the request has: 19:33 and 「10分後」 read as 今から N 分後 is 19:43.
-//
-// The readings are a fixed list, so the question is always the same one and
-// a head trained on it (train-decider) keeps serving. Laya never sees a time
-// it would have to judge by its value: it learns how a request is to be read,
-// not which times come up. A reading that cannot be worked out on this
-// request (no number of its kind, a time today already gone) gives way to
-// the next likeliest.
-//
-// A want type asks for it by a label on the time parameter:
-//
-//	time-reading/<time param>: "<side param>=<leave value>|<arrive value>"
-//
-// transit_search's is time-reading/time: "arrive_type=出発|到着". The side
-// part may be left out (a type whose time has no side). What Laya reads, when
-// it is sure enough, is what is set — over what the model sent; when no
-// worker answers or it is unsure, the model's stays as it was.
-//
-// Every reading is said as a line in the robot's chat (laya.params) and kept,
-// one JSON line, in ~/.mywant/laya-params.jsonl — the rows to teach Laya with.
+// How a request's time is read by Laya: one of a fixed list of readings (今から N 分後, 今日の H 時 M 分, …) and
+// leave or arrive; the arithmetic is done here. A type opts in with time-reading/<param>: "<side>=<leave>|<arrive>"
+// (transit: arrive_type=出発|到着). Unsure or no worker: the model's value stays. Each kept in laya-params.jsonl.
 
 import (
 	"encoding/json"

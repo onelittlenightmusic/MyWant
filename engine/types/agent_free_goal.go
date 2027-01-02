@@ -14,29 +14,9 @@ import (
 	"mywant/engine/usage"
 )
 
-// Working out what to do, here, where the board is.
-//
-// The on-device agent was being asked to do the whole job: understand the
-// sentence, know the CLI, choose the order, fill the arguments, notice what
-// came back, and stop at the right moment. It is a model with an 8k window and
-// a hundred commands to choose from, and it showed: asked to delete one want it
-// called `gui tile set` forty-eight times and then offered to drop a character.
-//
-// The knowledge it has that nothing here has is language. Everything else — the
-// command list, what each one costs, what came back, whether to go on — belongs
-// to this side, so that is where it lives now. The loop below asks the model one
-// short question at a time ("what next?"), and every answer is checked against
-// the CLI's own catalogue before anything runs.
-//
-// Three rules the loop keeps, all of them learned the hard way:
-//
-//   - A command that is not in the catalogue does not run. The model invents
-//     plausible ones.
-//   - A command that destroys is never run by this loop. It is written down and
-//     the want waits for a person (phase: waiting_confirmation).
-//   - The loop stops. max_steps, and a step whose command repeats the one before
-//     it with the same arguments, both end it — a model that is stuck says the
-//     same thing forever, cheerfully.
+// A goal worked out here, one short question to the model at a time ("what next?"), each
+// answer checked against the CLI's catalogue. A command not in it does not run, one that
+// destroys waits for a person, and the loop stops (max_steps, a repeated step).
 
 const freeGoalAgentName = "agent_free_goal"
 
@@ -98,24 +78,9 @@ var freeGoalScratchKeys = []string{
 	"answer", "error",
 }
 
-// runGoalInline carries out one request the way a free_goal want does, without
-// being one.
-//
-// The loop below is written against a Want because that is where a goal keeps
-// what it is doing — the steps, the questions it put to the model, the answer
-// it arrived at. It does not need that want to be ON the board. Asked for in
-// the middle of a conversation with the robot, a goal is a way of answering a
-// question, not a thing somebody wanted kept: one tile per question buried the
-// board in the robot's working, and every one of them a want that has to be
-// deleted by hand.
-//
-// So the want here is a scratch one, alive for the length of the request, and
-// what it arrives at goes back into the conversation. `mywant do` still makes
-// a real want — asked for from a terminal, a goal with no chat around it is
-// the only record there is.
-//
-// `report` is called with each command as it is run, so the person watching
-// the robot think sees the same steps the want would have shown.
+// runGoalInline carries out one request as a free_goal want would, on a scratch want that
+// lives for the request; its answer goes back into the conversation (`mywant do` keeps a real
+// one). `report` gets each command as it runs.
 func runGoalInline(ctx context.Context, request string, report func(string)) (answer, pending string) {
 	usage.Note("way: goal loop, in the robot's talk", false)
 	scratch := &Want{}
@@ -214,22 +179,8 @@ func executeFreeGoal(ctx context.Context, want *Want) error {
 	want.SetCurrent("phase", "running")
 	want.StoreLog("[FREE_GOAL] %s", request)
 
-	// No plan is asked for, and that is a measurement rather than a
-	// preference.
-	//
-	// Asked to lay out the steps first, this model plans confidently and
-	// wrongly, and then follows its own plan: told to move a tile it planned
-	// around `gui i set` and spent every step there, where the same model with
-	// no plan picks `thing pin` and is done in one. Same for handing it the
-	// board's contents up front — it planned around the nearest familiar name
-	// rather than the one in the request. An 8k on-device model does better
-	// answering the small question in front of it than the large one about
-	// what it is going to do.
-	//
-	// What that costs is the multi-step goal: "know X" where X does not exist
-	// yet needs a look, a create and a read, and it will do the look and stop.
-	// Ask for the create in so many words and it does that in one step. The
-	// trade is deliberate — see the commit that removed the planning call.
+	// No plan is asked for (measured): this model plans wrongly and then follows its plan. The
+	// cost is multi-step goals; asked for in so many words, a create is one step.
 
 	var steps []freeGoalStep
 	emptyTurns := 0
@@ -479,17 +430,8 @@ func freeGoalPrompt(want *Want, request string, catalogue map[string]freeGoalCom
 	return b.String()
 }
 
-// freeGoalRelevantOutput is as much of a command's output as fits, chosen so
-// that the part about the request is in it.
-//
-// `board` prints forty lines and the first four hundred characters are the
-// first two of them. Asked "荻窪はどの星座？" the model was shown a board whose
-// visible part began with Kokubunji and 国分寺, and answered 国分寺 — a real
-// station, the wrong one, and the only one it could see.
-//
-// So the lines that name what the request named come first. The head follows,
-// because context helps, and a count of what was left out follows that, so
-// nothing silently disappears.
+// freeGoalRelevantOutput: as much of a command's output as fits, the lines naming what the
+// request named first, then the head, then a count of what was left out.
 func freeGoalRelevantOutput(output, request string, limit int) string {
 	text := strings.TrimSpace(output)
 	if len([]rune(text)) <= limit {
@@ -1042,20 +984,8 @@ func (c freeGoalCommand) flagsByName() map[string]freeGoalFlag {
 	return out
 }
 
-// The groups a goal on this board has business in. Reads are all allowed;
-// writing is confined to what the board is made of, because the same CLI also
-// installs plugins and rewrites config, and neither is canvas work.
-// What a goal is offered first is what the CLI says is about the canvas.
-//
-// Each command now declares two things about itself (see the CLI's own
-// `commands --json`): whether it observes or controls, and whether it concerns
-// what is drawn — the tiles, the things, where they stand — or the server
-// behind it. A goal is work on the board, so the board's commands are the ones
-// in front of it, and the rest is a question away.
-//
-// This replaces a list of group names kept here, which was the same judgement
-// made in the wrong place: the CLI knows what its commands are for, and a copy
-// of that knowledge in another repository goes stale the day a command moves.
+// The groups a goal may use: reads all, writes only what the board is made of. What is
+// offered first is what the CLI itself marks as canvas work (`commands --json`).
 
 // freeGoalCatalogueCache is the board's own commands, read once per process.
 var freeGoalCatalogueCache map[string]freeGoalCommand
@@ -1218,17 +1148,8 @@ func freeGoalMenuLine(c freeGoalCommand) string {
 		path := c.Path
 		b.WriteString("  " + path)
 
-		// What it takes: the placeholders from its usage line, or — for a
-		// command that names none and is driven entirely by flags — the flag
-		// names. `wants create` is the second kind: a line showing only its
-		// name says nothing about --type or --param, and a goal asking for a
-		// weather want could not have expressed it.
-		//
-		// Flags only where they ARE the command, because on every line they
-		// doubled the menu's length, and a longer menu measurably costs picks.
-		// Named, not written out as "[--type --param …]": shown that way the
-		// model pasted the bracket into its arguments and ran `wants create
-		// --type]`.
+		// What a command takes: its usage placeholders, or its flag names when flags are the
+		// command (`wants create`). Named, not bracketed — the model pasted brackets.
 		if fields := strings.Fields(c.Use); len(fields) > 1 {
 			b.WriteString(" " + strings.Join(fields[1:], " "))
 		} else {
@@ -1265,24 +1186,9 @@ func mentionsMore(text string) bool {
 	return false
 }
 
-// mywantBinaryPath finds this CLI: the process that is running, then an
-// explicit one, then PATH, then where `make install` puts it.
-//
-// This process first, because the server and the CLI are one binary — `mywant
-// start` is a subcommand of the same tree every other command lives in. The
-// build that is running is therefore the build that should answer, and looking
-// on PATH ahead of it found a different one: measured on the machine this was
-// written on, the server was running v0.7.0 out of the project's bin/ while
-// every command it ran went through a v0.6.0 install in ~/.local/bin — which
-// is also where the command list the robot chooses from was coming from. The
-// two agreed that day by luck, and the next command added to the CLI would
-// have ended that.
-//
-// The comment here used to say it worked this way. The code did not.
-//
-// Matched by name, because this is also reached from a test binary, and
-// exec'ing THAT with "commands --json" is not a command list. A CLI renamed to
-// something else falls through to the search below, as before.
+// mywantBinaryPath finds this CLI: the running process (server and CLI are one binary, so
+// its command list), an explicit one, PATH, where `make install` puts it. Matched by name
+// (a test binary is not the CLI).
 func mywantBinaryPath() (string, error) {
 	if custom := strings.TrimSpace(os.Getenv("MYWANT_BIN")); custom != "" {
 		if info, err := os.Stat(custom); err == nil && !info.IsDir() {
@@ -1431,17 +1337,8 @@ func freeGoalPropose(want *Want, agent *fmServer, request string, catalogue map[
 	return command, args
 }
 
-// freeGoalFixName replaces an invented name with one the request names.
-//
-// Asked "tokyo thingはある？" the model chose the right family of command and
-// then filled its argument with "weather" — a word that is in neither the
-// request nor the board. The board's names are knowable and the request's
-// words are right there, so a first argument that is on neither list, when
-// exactly one board name IS in the request, is replaced by that one.
-//
-// Only that case. Several matches, or none, are left alone: guessing between
-// two names would be a worse error than passing through a wrong one, which at
-// least fails loudly.
+// freeGoalFixName replaces a first argument named in neither the request nor the board with
+// the one board name the request does name — only when exactly one does.
 func freeGoalFixName(entry freeGoalCommand, request, args string) string {
 	if args == "" || !strings.ContainsAny(entry.Use, "<[") {
 		return args

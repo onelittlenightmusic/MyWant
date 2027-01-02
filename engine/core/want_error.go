@@ -92,18 +92,8 @@ func (w *Want) SetModuleError(component string, message string) error {
 	return fmt.Errorf("module error [%s]: %s", component, message)
 }
 
-// SetModuleErrorAndExit sets module error and immediately terminates Progress() execution
-// This uses panic/recover to exit the goroutine cleanly from deep call stacks
-// StartProgressionLoop() will recover from this panic and handle cleanup
-// Use this when you want to immediately stop execution without returning through the call stack
-//
-// Usage in Progress():
-//
-//	locals := w.GetLocals()
-//	if locals == nil {
-//	    w.SetModuleErrorAndExit("Locals", "Failed to access type-specific locals")
-//	    // Code after this line will NOT execute
-//	}
+// SetModuleErrorAndExit sets a module error and ends Progress() at once (panic, recovered by
+// StartProgressionLoop): `w.SetModuleErrorAndExit("Locals", "…")` — nothing after it runs.
 func (w *Want) SetModuleErrorAndExit(component string, message string) {
 	w.storeStateMulti(map[string]any{
 		"module_error_component": component,
@@ -182,18 +172,8 @@ func (w *Want) ValidateRequiredParams(paramNames ...string) error {
 	return nil
 }
 
-// ValidateParamFormat validates a parameter against a validation function
-// Usage in Initialize():
-//
-//	if err := w.ValidateParamFormat("event_time", func(v any) error {
-//	    if str, ok := v.(string); ok {
-//	        _, err := time.Parse(time.RFC3339, str)
-//	        return err
-//	    }
-//	    return fmt.Errorf("must be a string")
-//	}); err != nil {
-//	    return
-//	}
+// ValidateParamFormat checks a parameter with a function, e.g. in Initialize:
+// `if err := w.ValidateParamFormat("event_time", parseRFC3339); err != nil { return }`.
 func (w *Want) ValidateParamFormat(paramName string, validator func(any) error) error {
 	value, exists := w.Spec.Params[paramName]
 	if !exists {

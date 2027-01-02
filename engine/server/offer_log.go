@@ -1,20 +1,7 @@
 package server
 
-// offer_log.go — every offer made, a row each, and how it was answered: the
-// raw record the hourly statistics count (offer_stats.go: stats_offers).
-//
-//	state.db table offer_log   id → {at, speaker, person, kind, type, …, outcome}
-//
-// An offer is written when it is put before the person — the robot's after
-// news, the pills in its chat, a character's beside them, a want's to its
-// visitor — and its row again when they answer it:
-//
-//	accepted  yes said, the pill pressed, the offer taken up
-//	declined  no said, another pill beside it pressed
-//	none      no answer within offerNoAnswerAfter (the hourly batch marks it)
-//
-// none is kept but not counted for or against: they may not have seen it.
-// Rows are let go offerLogKeep after they are made, long counted by then.
+// offer_log.go — every offer made, a row in state.db's offer_log, and its answer: accepted, declined, or none
+// (unanswered within offerNoAnswerAfter; not counted). Counted hourly (stats_offers); rows go after offerLogKeep.
 
 import (
 	"encoding/json"

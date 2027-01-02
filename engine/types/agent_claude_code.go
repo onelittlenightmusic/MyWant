@@ -182,8 +182,7 @@ func claudeCodeWatcherThink(ctx context.Context, want *Want) error {
 			// One event, two names. The transcript records that the assistant
 			// yielded the turn; whether that means "I have a question" or "I am
 			// done" is not something it states, and guessing it from punctuation
-			// is what used to make both of these wrong. Wants configured either
-			// way keep firing where they always meant to.
+			// gets both of these wrong.
 			autonomousTriggered = GetCurrent(want, "current_session_state", "") == "waiting_for_input"
 		case "idle":
 			autonomousTriggered = GetCurrent(want, "current_session_state", "") == "idle"
@@ -620,8 +619,8 @@ type sessionEntry struct {
 	// StopReason is why the assistant stopped: "end_turn" (yielded to the user),
 	// "tool_use" (paused to run a tool, still working), "stop_sequence", or ""
 	// on user lines. This is how the transcript says whether a turn is over —
-	// the text alone cannot, and reading punctuation instead of this field is
-	// what made the session state wrong.
+	// the text alone cannot, and punctuation read instead of this field
+	// gets the session state wrong.
 	StopReason string
 }
 
@@ -761,20 +760,8 @@ func findSessionFile(claudeDir, sessionID string) (string, error) {
 	return "", fmt.Errorf("no .jsonl file found for session %q", sessionID)
 }
 
-// classifyClaudeSessionState determines the current state of a Claude Code session.
-//
-// The rule is about whose turn it is, not about what was said. When the
-// assistant yields the turn the ball is with the user, and that is
-// waiting_for_input whether the last sentence was a question, a summary or a
-// diff. This used to be decided by whether the text ended in "?" — which meant
-// an ASCII question mark, so a Japanese session ending in "？" (or in a question
-// followed by a parenthetical) was read as "task complete" and never triggered
-// a trigger_on: waiting want.
-//
-// stop_reason is the transcript's own answer to the same question, and it also
-// distinguishes the case the punctuation rule could not see at all: an assistant
-// message that stopped to call a tool has not yielded anything, and reporting it
-// as finished said the task was done while the work was still running.
+// classifyClaudeSessionState: whose turn it is, read from stop_reason — waiting_for_input
+// when the assistant yielded; a stop to call a tool is still working. Punctuation cannot say it.
 func classifyClaudeSessionState(entries []sessionEntry) string {
 	if len(entries) == 0 {
 		return "idle"
@@ -907,28 +894,9 @@ func idempotencyLogPath(sessionID, requestID string) string {
 	return filepath.Join(idempotencyDir(sessionID), requestID+".json")
 }
 
-// deriveClaudeRequestID generates a deterministic request ID from current state.
-// deriveClaudeRequestID names the request a trigger is asking for, so that the
-// same one is never sent twice.
-//
-// A message from a person is identified by the MESSAGE. It used to be
-// identified by a counter — session:auto_request:request_count:matched — which
-// contains nothing the person typed, so what the id actually said was "the Nth
-// request of this session", and two entirely different messages could hash the
-// same. Then the counter could not advance: it only moves when a send
-// completes, and the send was being skipped as a duplicate. A message that hit
-// that state was dropped in silence, permanently, and so was every message
-// after it — the only way out was deleting files by hand.
-//
-// What makes one message different from another is what it says, where it sits
-// in the conversation, and when it was said, so that is what is hashed. Two
-// different messages cannot collide. The same message after a server restart
-// still hashes the same and is still not sent twice, which is the one thing the
-// idempotency log is actually for.
-//
-// Autonomous triggers (pattern / waiting) keep the old derivation: there is no
-// message there, and what identifies those is the matched content and the
-// session's own state.
+// deriveClaudeRequestID names the request a trigger asks for, so it is sent once: a person's
+// message by what it says, where and when (stable over a restart); autonomous triggers
+// (pattern / waiting) by the matched content and the session's state.
 func deriveClaudeRequestID(want *Want) string {
 	sessionID := GetGoal(want, "session_id", "")
 

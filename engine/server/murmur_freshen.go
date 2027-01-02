@@ -1,23 +1,8 @@
 package server
 
-// murmur_freshen.go — a murmur kept over a tile (its last_murmur) is said
-// again when it is no longer so.
-//
-// A want's murmur is said at its timings (handlers_want_output.go) and kept
-// over its tile until the next one; nothing said when it stops being true.
-// Gmail said 「20件」 long after nothing was unread. So with each murmur the
-// want's standing voice at that moment is kept too (last_murmur_voice: what
-// its voice script says of it as it is, to no one in particular), and when
-// that voice says something else now, the want has changed under its murmur:
-// it is said again in the voice's words now, or taken down if its voice has
-// nothing to say. Only over its tile — not told to the devices, not heard by
-// other wants: a correction, not news.
-//
-// What it costs: the voice is cached against the want (want_voice.go), so the
-// script runs again only for a want that changed; and only wants with a
-// murmur up and a voice script are looked at, once a minute each — a script
-// started on every change was a whole Machine's CPU on fly (mywant-rca:
-// mywant@0fd46a4).
+// murmur_freshen.go — a murmur kept over a tile is said again when no longer true: the voice at that moment
+// (last_murmur_voice) is compared with its voice now, once a minute, for wants with a murmur and a voice script
+// (cached in want_voice.go); only over the tile.
 
 import (
 	"context"

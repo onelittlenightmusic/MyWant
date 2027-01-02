@@ -11,17 +11,8 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// manageDocker is the DoAgent entry point for Docker container lifecycle management.
-//
-// It supports two control patterns:
-//
-//  1. New (YAML-only) pattern: reads docker_plan from plan state
-//     - docker_plan = "start" → start/poll container
-//     - docker_plan = "stop"  → stop and remove container
-//
-//  2. Legacy pattern (DockerRunWant Go type): reads docker_phase from current state
-//     - docker_phase = "starting" → start container
-//     - docker_phase = "stopping" → stop container
+// manageDocker: the Docker DoAgent. docker_plan (plan state) start/stop, or the legacy
+// docker_phase (current state) starting/stopping.
 func manageDocker(ctx context.Context, want *mywant.Want) error {
 	plan := mywant.GetPlan(want, "docker_plan", "")
 

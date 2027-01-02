@@ -145,17 +145,8 @@ func probeModel(provider, model string) (bool, error) {
 	return probeClaude(model)
 }
 
-// probeClaude asks the claude CLI whether it recognizes a model, without
-// spending a request.
-//
-// `claude --print --model <m> ""` fails on the empty prompt before any API call
-// is made, so the run is local and free. The model check happens first, which is
-// what makes the two outcomes distinguishable:
-//
-//	recognized   -> "Error: Input must be provided either through stdin or ..."
-//	unrecognized -> "<m>" is not a model this version of Claude Code recognizes, ...
-//
-// Both exit 0, so the answer is in the output, not the status code.
+// probeClaude: `claude --print --model <m> ""` checks the model before the empty prompt
+// fails, locally and free; both outcomes exit 0, so the answer is in the output.
 func probeClaude(model string) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()

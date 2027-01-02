@@ -32,10 +32,8 @@ const maxToldNotices = 10000
 
 // noticeResultMax: an alert's answer larger than this (as JSON) is kept in the
 // notice by its id only, the answer itself left to the want's own history,
-// which keeps it under the same id. The whole log is written again for every
-// notice, and a few large answers made most of it: twenty-five of
-// smartgolf-available's, about 93KB each, were 2.3MB of a 3.1MB log
-// (2026-11-17). Nothing reads a notice's answer but its id
+// which keeps it under the same id: a few large answers would make most of
+// the log. Nothing reads a notice's answer but its id
 // (UnreadWantOutputs).
 const noticeResultMax = 8 << 10
 

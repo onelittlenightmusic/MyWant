@@ -84,21 +84,8 @@ func (s *Server) planFromRecipe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// POST /api/v1/planner/plan  (ad-hoc inline body)
-//
-// Accepts an inline WantTypePlan (YAML or JSON) and returns the derived PlannerResult.
-// Useful for testing plan derivation without a registered recipe.
-//
-// Request body:
-//
-//	achieve:
-//	  - type: smartgolf_book
-//	isSatisfied:
-//	  type: smartgolf_check_reserved
-//	  when: {field: is_reserved, operator: "==", value: true}
-//	hints:
-//	  - for: smartgolf_book
-//	    use: smartgolf_list_available
+// POST /api/v1/planner/plan: an inline WantTypePlan (YAML/JSON: achieve, isSatisfied, hints) → its
+// PlannerResult, for testing plan derivation without a recipe.
 func (s *Server) planFromBody(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {

@@ -1,45 +1,8 @@
 package server
 
-// acts.go — a plan carried out, kept like a Kubernetes Job.
-//
-// Posting an Act that names a Plan (plans.go) is what makes something happen
-// on the board. The Act is answered at once, Pending, and carried out behind
-// it; its status is written as it goes, so reading it back says how far it
-// has got:
-//
-//	apiVersion: mywant.io/v1
-//	kind: Act
-//	metadata:
-//	  name: act-1730…
-//	  createdAt: …
-//	spec:
-//	  plan: plan-1730…           # the Plan carried out
-//	  turn: turn-…               # the robot's turn it belongs to, if any
-//	  locale: ja_JP
-//	status:
-//	  phase: Running             # Pending → Running → Succeeded | Failed
-//	  startTime: …
-//	  completionTime: …
-//	  steps:                     # each tool run as it is done — the same
-//	  - tool: point              #   runs /api/v1/tools/call makes
-//	    arguments: {name: …}
-//	    output: …
-//	  cards: […]                 # what the steps showed
-//	  prompt: …                  # when done: what to word the answer from
-//	  message: …                 # when failed: why
-//
-//	POST   /api/v1/acts                a plan to carry out → the Act, Pending
-//	GET    /api/v1/acts                the acts, newest first (?limit=,
-//	                                   ?labelSelector=k=v,…)
-//	GET    /api/v1/acts/{name}         one, as far as it has got;
-//	                                   ?wait=<seconds> holds the answer until
-//	                                   it is done (or the seconds are up)
-//	DELETE /api/v1/acts/{name}         its record let go — what it did on the
-//	                                   board stays done
-//
-// The document is want-spec's Act (types_act.go, spec/act-spec.yaml); where
-// it is kept, robot_resources.go — written again at each step, so it is there
-// after a restart (Failed, if the restart caught it unfinished).
+// acts.go — a Plan carried out as an Act (want-spec's Act), like a Kubernetes Job: answered Pending, its status
+// (phase, steps, cards, prompt/message) written as it goes. POST/GET /api/v1/acts, GET /acts/{name}[?wait=],
+// DELETE; kept in robot_resources.go, so a restart finds it (Failed if unfinished).
 
 import (
 	"fmt"

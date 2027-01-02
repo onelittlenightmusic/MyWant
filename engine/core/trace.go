@@ -1,21 +1,8 @@
 package mywant
 
-// trace.go — the engine's traces and logs, as everything else writes them.
-//
-// What happens is kept first, in SQLite (trace_store.go): a span for a thing
-// done that takes time (an HTTP request, a mind's turn, an agent's run, a
-// notice handed out), a log for a moment (a row of the notifications log
-// written, a want's status changed). OpenTelemetry carries them; out to a
-// receiver run elsewhere only when one is set (otel.go). Here only the API:
-// nothing set (iOS, tracing off), every call is OpenTelemetry's no-op.
-//
-// Every span and log says who did it (actor) and to what (target) — a want, a
-// character, the robot, a person (a device), the outside, the engine itself —
-// so a receiver, or `mywant traces`, lists them by either.
-//
-// A thing that lives on — a want, a row of the notifications log — has a trace
-// of its own, its id worked out from its own (TraceFor): what happens to it
-// later joins the same trace with nothing kept to find it.
+// trace.go — the engine's traces and logs: a span for what takes time, a log for a moment, kept in
+// SQLite (trace_store.go), each naming actor and target; a lasting thing has its own trace id
+// (TraceFor). No-op when nothing is set.
 
 import (
 	"context"

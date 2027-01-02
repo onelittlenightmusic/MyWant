@@ -1,21 +1,8 @@
 package server
 
-// want_type_color.go — the colour a want type's block is filled with.
-//
-// One colour for a type wherever it is drawn as a block with its white glyph
-// on it — the board's tiles, the share sheet's row of people on the phone,
-// a client that draws the type at all — said by the API (GET /want-types'
-// `color`, /hear/outside's `color`), so no client works it out for itself:
-//
-//   - the type's own colour (its type-tone-color label), else its category's
-//     — the built-in light palette, else the first colour of the category's
-//     category-bg-light label — turned a little round the colour wheel by the
-//     type's name, so the types of one category are not one colour;
-//   - made vivid at the depth a white glyph reads on: saturated, its
-//     lightness walked down until its luminance is low enough.
-//
-// (The same rule mywant-gui's WantCardFace solidTypeColor draws the board's
-// tiles by.)
+// want_type_color.go — a type's block colour, said by the API (GET /want-types `color`): its type-tone-color,
+// else its category's turned by its name round the wheel, made vivid enough for a white glyph (as
+// mywant-gui's solidTypeColor).
 
 import (
 	"fmt"

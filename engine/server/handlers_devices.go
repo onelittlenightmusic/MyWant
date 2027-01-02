@@ -10,27 +10,9 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// Devices: the browsers and apps connected to this install, and which of them
-// does what. Two kinds of fact, kept apart (core/device_store.go):
-//
-//   - who is connected is presence — each browser announces itself in
-//     gui_state's `devices` every thirty seconds and drops out minutes after
-//     it stops — so it is read from there, and a device is never "created"
-//     here: it appears by connecting;
-//   - which browsers take browser work, which sends its location and to
-//     which want, is configuration about this machine (devices.yaml).
-//
-//	GET    /api/v1/devices            {devices: [...], settings}
-//	GET    /api/v1/devices/settings   {browserDevices, activeLocationDevice, locationWantId, noticesOff}
-//	PUT    /api/v1/devices/settings   any of them; "" unsets; browserDevices: [ids]
-//	                                  — the devices that take browser work, any
-//	                                  of them the next errand ([] any device);
-//	                                  noticesOff: [ids] — the devices that show
-//	                                  no notices; homeBrowserDevice: id — that
-//	                                  one alone takes browser work (as before)
-//	GET    /api/v1/devices/{id}       one, with the characters it is assigned to
-//	DELETE /api/v1/devices/{id}       forget it: off the list, off every
-//	                                  character, and off whatever it did
+// Devices: presence is read from gui_state `devices` (announced every 30s); which take browser work, send
+// location, show no notices is this machine's config (devices.yaml). GET /api/v1/devices, GET/PUT /devices/settings
+// (browserDevices, activeLocationDevice, locationWantId, noticesOff, homeBrowserDevice), GET/DELETE /devices/{id}.
 
 // deviceView is one connected device, as the API gives it.
 type deviceView struct {

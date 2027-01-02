@@ -30,41 +30,15 @@ const (
 	ChangeEventUpdate ChangeEventType = "UPDATE"
 	ChangeEventDelete ChangeEventType = "DELETE"
 
-	// GlobalExecutionInterval defines the sleep interval between want progression loop cycles.
-	// This throttles how often Progress() is called per want goroutine.
-	// ThinkAgent/MonitorAgent/PollAgent have their own internal timers and are unaffected.
-	//
-	// It was 20ms, which is fifty cycles a second for every want that has not
-	// finished. A board of eighty live wants therefore ran four thousand
-	// progress cycles a second, and a CPU profile of an idle server spent
-	// roughly six samples in ten inside pthread_cond_wait, kevent and usleep —
-	// waking goroutines up and putting them back to sleep, rather than in any
-	// want's own work. At 100ms that traffic is a fifth of what it was.
-	//
-	// The wants this paces are not waiting on it for their own timing: an MRS
-	// monitor polls on skill_poll_interval_ms (seconds, typically), and
-	// ThinkAgent/MonitorAgent/PollAgent keep their own timers. What the loop
-	// does between those is bookkeeping, and it does not need to happen fifty
-	// times a second.
+	// GlobalExecutionInterval: the sleep between want progress cycles. 100ms, not 20ms: fifty
+	// cycles a second per live want was mostly goroutine wake-ups; agents keep their own timers.
 	GlobalExecutionInterval = 100 * time.Millisecond
 
 	// GlobalReconcileInterval defines the frequency of reconcile loop operations (file change detection, config reloading, etc.)
 	GlobalReconcileInterval = 100 * time.Millisecond
-	// GlobalStatsInterval defines the frequency of stats writing to memory file (YAML serialization and file I/O).
-	//
-	// This is the only thing the constant drives: one ticker, one call to
-	// writeStatsToMemory. Nothing reads it to decide anything else.
-	//
-	// It caps how often the memory file can be rewritten, and that cap is worth
-	// having independently of the epoch guard in writeStatsToMemory. A single
-	// want storing a wall-clock heartbeat changes state every second, and every
-	// such change rewrites the whole file — so without a cap, one careless field
-	// anywhere sets the cost for all of them. Five seconds bounds that at a fifth
-	// of the price.
-	//
-	// The trade is durability: an unclean crash loses up to this much
-	// want-runtime state. API-driven changes are unaffected — they persist
-	// through TriggerSave/debouncedSaveLoop, which has its own 3s debounce.
+	// GlobalStatsInterval: how often writeStatsToMemory may rewrite the memory file — a cap, so one
+	// field changing every second does not rewrite it every second. API changes persist on their own
+	// (TriggerSave, 3s debounce); a crash loses up to this much runtime state.
 	GlobalStatsInterval = 5 * time.Second
 )
 
@@ -1283,8 +1257,7 @@ func (cb *ChainBuilder) addWant(wantConfig *Want) {
 		// Preserve any labels added by CreateTargetFunc (e.g. recipe-based) that are not in wantConfig
 		//
 		// Cloned (see the comment on the other branch above) and both fields
-		// under the one lock, Spec included — it used to sit outside the
-		// critical section entirely, assigned by value same as Metadata was.
+		// under the one lock, Spec included.
 		wantPtr.metadataMutex.Lock()
 		preservedLabels := wantPtr.Metadata.Labels
 		wantPtr.Metadata = cloneMetadata(wantConfig.Metadata)
@@ -1519,25 +1492,9 @@ func (cb *ChainBuilder) UpdateWant(wantConfig *Want) {
 	// Update label registry
 	cb.registerLabelsFromWant(wantConfig)
 
-	// Directly update the live want's metadata AND spec so the changes are reflected
-	// immediately in writeStatsToMemory (which reads runtimeWant.want.GetSpec()).
-	// Without updating Spec here, writeStatsToMemory would overwrite the newly saved
-	// config want's Spec with the stale runtime spec, losing fields like Imports.
-	//
-	// Cloned (cloneMetadata/cloneSpec — the same helpers GetMetadata/GetSpec use)
-	// rather than assigned by value: wantConfig IS cb.config[i] as of the slice
-	// write above, so `rw.want.Metadata = wantConfig.Metadata` would only copy
-	// the struct header — Labels, OwnerReferences, Correlation, Params, Imports,
-	// and every other slice/map field either struct carries are reference types,
-	// and the copy would still point at the exact map/slice cb.config[i] holds.
-	// rw.want's own metadataMutex then protects a later SetLabel/param write
-	// against nothing at all: writeStatsToMemory reads cb.config[i]'s fields
-	// straight off the slice, by design (see its own comment), taking no lock —
-	// a raw yaml.Marshal reflecting over that same live, aliased map or slice
-	// while SetLabel/UpdateWant writes it is exactly a concurrent read/write,
-	// and is what actually crashed the server. Giving rw.want its own copies
-	// here is cheaper than making every reader of cb.config defensively
-	// re-lock storage it has no reason to think is shared.
+	// Update the live want's metadata AND spec (writeStatsToMemory reads its spec), as clones:
+	// wantConfig is cb.config[i], and sharing its maps/slices with rw.want raced writeStatsToMemory's
+	// unlocked marshal against SetLabel — a crash.
 	cb.wantsMu.RLock()
 	if rw, exists := cb.wants[wantConfig.Metadata.ID]; exists {
 		rw.want.metadataMutex.Lock()

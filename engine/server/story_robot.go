@@ -1,23 +1,7 @@
 package server
 
-// story_robot.go — the robot's story, kept as every character's is.
-//
-// A person's character is moved by a device (PUT /cursors), and that is where
-// their story hears of each step. The robot is moved by the server itself —
-// it stands on its own want, and pointing, following and its errands write
-// that want's cell — so nothing ever told its story anything, and it had none.
-// It moves differently; where it went and what it did are told the same way:
-//
-//   - where it stands, read off its want every storyTickEvery: a move, a stop
-//     (canvas.move), a want stepped onto or off (want.arrive, want.leave),
-//     as the intersections tell them for a character;
-//   - what it asked of a want — a capability, a want made or brought back, a
-//     look — as robot.tool, with the want it was about, from the one place
-//     every robot tool runs (robotRunTool), an act's steps and the board's
-//     tools alike.
-//
-// So the wants it was sent to are its own as any character's are
-// (character_memory.go's ownness), with no rule of its own.
+// story_robot.go — the robot's story, kept as every character's: where it stands, read off its want every
+// storyTickEvery (canvas.move, want.arrive/leave), and what it asked of wants (robot.tool, from robotRunTool).
 
 import (
 	"strings"

@@ -1,16 +1,8 @@
 package server
 
-// robot_resources.go — where the robot's Plans and Acts are kept.
-//
-// In memory, newest last, and on disk one file each (mywant.ResourceDir):
-// ~/.mywant/plans/<name>.yaml and ~/.mywant/acts/<name>.yaml, read back the
-// first time either is asked for, so they outlive the server. An act left
-// Pending or Running when the server stopped is Failed when read back — what
-// it was doing stopped with the server.
-//
-// Kept: the latest plansKept plans and actsKept acts, none older than
-// resourcesKeptFor. An act not yet finished is never let go, nor a plan an
-// act kept names.
+// robot_resources.go — Plans and Acts in memory and one file each (~/.mywant/plans/, acts/), read back on first
+// ask; an unfinished act reads back Failed. Kept: plansKept, actsKept, none older than resourcesKeptFor,
+// never an unfinished act or a plan one names.
 
 import (
 	"log"

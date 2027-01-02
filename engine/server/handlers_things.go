@@ -334,10 +334,7 @@ func (s *Server) createThing(w http.ResponseWriter, r *http.Request) {
 		s.JSONError(w, r, http.StatusInternalServerError, "failed to save thing", err.Error())
 		return
 	}
-	// Said out loud. A thing appearing is a change to what the city knows, and
-	// the only listeners that could learn it before were ones that happened to
-	// ask again — see the world-switch broadcast below, which was the sole
-	// thing_changed until now.
+	// Said out loud: a thing appearing is a change to what the city knows.
 	boardThingsChanged(entry.ID)
 	s.JSONResponse(w, http.StatusOK, entry)
 }
@@ -466,20 +463,9 @@ func (s *Server) classifySharedContent(w http.ResponseWriter, r *http.Request) {
 	s.JSONResponse(w, http.StatusOK, map[string]any{"things": out})
 }
 
-// POST /api/v1/things/share   body: {urls, texts, pin?, capture?}
-//
-// What another app shared, made into things: each link and text read as the
-// subtype it is (thing_classify.go), added — or found, when the catalog
-// already holds it — and pinned on the board with no cell of its own, for the
-// board to place. One thing failing does not stop the rest; its error is
-// said in its entry.
-//
-// With `capture`, each is also added to the capture target's constellation —
-// the answer carries `capture: {target}` then, or `captureError` when there
-// is no target to capture into. A target not in a constellation yet names
-// one now: the answer's `proposals` are the captures waiting for that name,
-// for the sender to ask and answer (POST /capture/proposals/{thing}) —
-// else the board asks.
+// POST /api/v1/things/share {urls, texts, pin?, capture?}: what another app shared, each read as its subtype
+// (thing_classify.go), added or found, pinned for the board to place; one failing does not stop the rest. With
+// `capture`, added to the capture target's constellation (or `proposals` to answer, POST /capture/proposals/{thing}).
 func (s *Server) shareContent(w http.ResponseWriter, r *http.Request) {
 	var body sharedContentRequest
 	if !s.decodeBody(w, r, &body) {
@@ -547,19 +533,8 @@ func (s *Server) shareContent(w http.ResponseWriter, r *http.Request) {
 	s.JSONResponse(w, http.StatusOK, reply)
 }
 
-// As a want is a resource (handlers_wants.go), so is a thing: besides list,
-// create, update and delete above, one read whole (getThing), several deleted
-// at once, a label put on and taken off, and the lot written out as YAML and
-// read back in (matched by catalog and value, its labels laid on):
-//
-//	GET    /api/v1/things/{id}
-//	PUT    /api/v1/things/{id}              {catalog, value} (as PATCH)
-//	DELETE /api/v1/things?ids=a,b
-//	POST   /api/v1/things/{id}/labels       {key, value}
-//	PATCH  /api/v1/things/{id}/labels       {set?: {key: value}, remove?: [key]}
-//	DELETE /api/v1/things/{id}/labels/{key}
-//	POST   /api/v1/things/export[?ids=a,b]  YAML
-//	POST   /api/v1/things/import            YAML
+// A thing as a resource: GET/PUT /api/v1/things/{id}, DELETE ?ids=a,b, POST/PATCH /things/{id}/labels,
+// DELETE …/labels/{key}, POST /things/export[?ids=] and /import (YAML, matched by catalog and value).
 
 // exportedThing is a thing as written out and read back in.
 type exportedThing struct {

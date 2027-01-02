@@ -12,22 +12,9 @@ import (
 	. "mywant/engine/core"
 )
 
-// A want's answers, asked about through their photos.
-//
-// A photo taken at the practice a reservation was for is joined to that
-// answer on the board (a constellation holding the answer and the photo — the
-// capture skill makes one). "ゴルフの最新スコアは？" is then a question about
-// those photos: the reservation said where and when, the score card says the
-// score. Which photos, newest answer first, is the server's to find — it keeps
-// the constellations and the things (AnswerPhotoFinder); reading and asking is
-// done here, the way a picture want's photo is.
-//
-// Each photo is READ first, on this machine, before anybody is asked about it:
-// the words in it (Vision's text recogniser) and what the file says about
-// itself (when it was taken, with what, where — ImageIO), by `fmtool --read`.
-// Only then is the model shown the photo with all of that, and asked whether
-// this one answers — and if it does, what the answer is. A photo that does not
-// is passed over for the next.
+// A want's answers asked about through their photos (constellations the server finds,
+// AnswerPhotoFinder): each photo read first here (Vision text, ImageIO metadata, `fmtool
+// --read`), then the model asked whether it answers; newest answer first.
 
 // AnswerPhoto is one photo joined to one of a want's answers.
 type AnswerPhoto struct {

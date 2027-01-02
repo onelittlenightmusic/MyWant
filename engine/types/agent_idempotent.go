@@ -21,17 +21,8 @@ func isProcessAlive(pid int) bool {
 	return err == nil
 }
 
-// IdempotentStart ensures an agent can be safely re-invoked by cleaning up any
-// resources left over from a previous (possibly crashed) execution before
-// proceeding with a fresh start.
-//
-// Pattern for process-managing agents:
-//
-//	func myAgent(ctx context.Context, want *mywant.Want) error {
-//	    EnsureProcessStopped(want, "server_pid")
-//	    EnsureLogFileTruncated(want, "server_log_file")
-//	    // ... start fresh
-//	}
+// IdempotentStart cleans up what a previous (maybe crashed) run left before starting fresh:
+// EnsureProcessStopped(want, "server_pid"), EnsureLogFileTruncated(want, "server_log_file").
 
 // EnsureProcessStopped kills the process whose PID is stored in pidStateKey
 // and clears the state entry. Safe to call when no process is running (PID == 0).

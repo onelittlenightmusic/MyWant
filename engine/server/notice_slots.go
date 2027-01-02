@@ -1,28 +1,9 @@
 package server
 
-// notice_slots.go — what the devices show: one notification a slot, its
-// words rewritten as they change, not one more for each thing said.
-//
-// What is said is kept first, a row of the log (notification_store.go), and
-// the log tells this one place of each row written (OnChange). Here the slots
-// that row is in are made again, and a slot whose words changed is handed on:
-// to the pages as the notice event — the app, the browser extension showing
-// it as their own notification under the slot's name, so the one before it is
-// replaced — and as notice_read with the slot when it is empty (read). A
-// slot unchanged is not sent again.
-//
-// The slots:
-//   - from:<character> — what a character last said to the person (its
-//     timings, a theme's word); a new word replaces the last.
-//   - from:robot — the question the robot puts to the person for a want,
-//     with its choices, until answered; then what was done, quietly.
-//   - heard:<character> — what the wants told while the character was on
-//     them or had them in its bag: the newest heardLines, newest first, until
-//     read. A want's notice with no one on it or carrying it is not told to
-//     the devices (2026-12-28, the person: 離れていたら出さなくていい).
-//
-// Each device shows the speakers' slots and its own character's heard slot
-// (For): the stream goes to every page and the page chooses.
+// notice_slots.go — what devices show: one notification a slot, rewritten as its words change. Each row written
+// (the log's OnChange) remakes its slots; a changed slot goes out as the notice event, an empty one as notice_read.
+// Slots: from:<character> (its last word), from:robot (a question until answered), heard:<character> (what wants
+// told while it was on or carried them, newest heardLines). Each device shows the speakers' and its own character's.
 
 import (
 	"context"
@@ -38,7 +19,7 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// heardLines is how many of what was heard a heard slot shows (2026-12-28).
+// heardLines is how many of what was heard a heard slot shows.
 const heardLines = 4
 
 // askDoneShown is how long what was done with an answer stays in the

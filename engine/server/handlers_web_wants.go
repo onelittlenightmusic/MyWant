@@ -299,12 +299,8 @@ func frameBlockedByHeaders(h http.Header) bool {
 // persistWebScreenshot turns a captured page's screenshot into a file and
 // returns the path that serves it.
 //
-// The extension sends the shot as a data: URI, and it used to be stored as one
-// — in the want type's own YAML, where a few hundred kilobytes of base64 sat
-// in a file otherwise made of field definitions, and where nothing else could
-// point at it. A file in ~/.mywant/screenshots (already served, already how
-// replay keeps its own shots) is both smaller in the type and referenceable
-// from elsewhere, which is what lets the page's url THING wear it too.
+// A file in ~/.mywant/screenshots, not a data: URI in the type's YAML: small
+// in the type, and the page's url thing can wear it too.
 //
 // Anything unexpected returns the input unchanged: a capture whose shot cannot
 // be decoded should still produce a want type, with the data URI it always had.
@@ -356,17 +352,8 @@ func persistScreenshotFile(base, dataURI string) string {
 	return "/api/v1/screenshots/" + file
 }
 
-// labelThingWithScreenshot gives the page's url thing the picture the capture
-// just took, as a label on the thing itself.
-//
-// That is what the Thing card reads (`background: "@screenshot-url"` on the url
-// data type), and a label is where it belongs: the shot is this page's, not
-// every page's. Only the path is stored, never the image — the picture stays
-// the one file persistWebScreenshot wrote.
-//
-// Quietly does nothing when the page has never been named: there is no thing to
-// label yet, and the next capture of that page will do it. Nothing is created
-// here, because naming is the user's act and a screenshot is not a name.
+// labelThingWithScreenshot puts the capture's path on the page's url thing as a label (the Thing card's
+// background); does nothing when the page was never named — a screenshot is not a name.
 func (s *Server) labelThingWithScreenshot(pageURL, servedPath string) {
 	if pageURL == "" || servedPath == "" || strings.HasPrefix(servedPath, "data:") {
 		return
@@ -492,19 +479,9 @@ func reserveWebWantTypeDir(base string) (name, dir string, err error) {
 	return "", "", fmt.Errorf("no free type name for %q after 100 attempts", base)
 }
 
-// captureWebWant handles POST /api/v1/web-wants/capture — the always-on ingest
-// for bookmarklet-driven captures. Unlike createWebWant it needs no
-// user-entered metadata: the overlay
-// sends its selected elements keyed by hostname plus __page_url / __page_title
-// taken from the page itself, and the type name is derived from the hostname
-// (uniquified via reserveWebWantTypeDir). Deliberately unauthenticated and
-// CORS-open like the rest of /web-wants (local tool); mitigations are the
-// 2 MB body cap, the element-count cap, the http(s) scheme whitelist and
-// validTypeName on the derived name (which also blocks path traversal).
-// parseWebWantElementsBody reads the shared capture/overwrite request body
-// ({__page_url, __page_title, __url_template, [hostname]: []WebWantElement})
-// into its parts. On any validation failure it writes the HTTP error itself and
-// returns ok=false, so callers just `if !ok { return }`.
+// captureWebWant: POST /api/v1/web-wants/capture, the bookmarklet's ingest (elements by hostname, __page_url,
+// __page_title; type named from the hostname). Unauthenticated like /web-wants; capped at 2 MB, element count,
+// http(s) only, validTypeName. parseWebWantElementsBody reads that body, writing the error itself (ok=false).
 func (s *Server) parseWebWantElementsBody(w http.ResponseWriter, r *http.Request) (pageURL, pageTitle, urlTemplate, screenshotURL string, u *url.URL, elements []WebWantElement, constellations []WebWantConstellation, ok bool) {
 	// 8MB: the page screenshot plus one small cut-out per element (Image).
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
@@ -1212,9 +1189,7 @@ func (s *Server) activeInspection(w http.ResponseWriter, r *http.Request) {
 // browserRunClaim is a pending request queued for the Chrome extension to
 // open a tab for and run via @puppeteer/replay's Step/UserFlow schema (see
 // mywant-gui's webext/webext-src/browser-run-interpreter.ts) — the
-// CDP-free replacement for the various ~/.mywant/custom-types plugins
-// (gmail, smartgolf, ...) that used to Playwright-connect_over_cdp to an
-// existing --remote-debugging-port Chrome. Steps is left as raw JSON on
+// CDP-free. Steps is left as raw JSON on
 // purpose: Go never interprets it, only the extension's TypeScript does, so
 // there's no schema to keep in sync on this side.
 type browserRunClaim struct {
@@ -1411,27 +1386,9 @@ type pendingActionResponse struct {
 	Model *modelClaim `json:"model,omitempty"`
 }
 
-// pendingBrowserAction is GET /api/v1/web-wants/pending-action — polled by
-// the extension's background service worker on a single alarm tick (see
-// pollForPendingAction in background.js) in place of the three separate
-// polls this used to require. Checked in priority order — nav-launch, then
-// browser-run — and returns the first one found; an idle
-// poll (nothing pending anywhere) gets back {kind: ""}.
-// pollerIsHomeBrowser reports whether this poller may claim work.
-//
-// Every extension polling this server used to be interchangeable, so whichever
-// asked first got the job — with two browsers signed in, a tab could open on
-// the wrong machine entirely. So the devices that take browser work are named
-// (devices.yaml browserDevices), and only they are served; work then waits for
-// one of them rather than going somewhere the user cannot see. There is no
-// order among them: whichever of them asks first takes it, so one that has
-// stopped asking — an app with its window closed, a browser quit — leaves the
-// work to the rest instead of holding it (until 2026-12-12 there was one home
-// browser, and a Mac app that stopped asking left every errand to time out for
-// a day). With none named, any poller is served, which is the behaviour every
-// existing install has.
-// Read from devices.yaml rather than from the gui_state want: the want is only
-// a mirror, and the mirror is what a world switch overwrites (device_store.go).
+// pendingBrowserAction: GET /api/v1/web-wants/pending-action, the extension's one poll — nav-launch, then
+// browser-run, else {kind: ""}. pollerIsHomeBrowser: only devices.yaml's browserDevices may claim work
+// (any, first come); none named, any poller.
 func (s *Server) pollerIsHomeBrowser(r *http.Request) bool {
 	return mywant.GetDeviceStore().TakesBrowserWork(r.URL.Query().Get("device"))
 }

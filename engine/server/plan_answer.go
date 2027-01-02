@@ -1,19 +1,8 @@
 package server
 
-// An answer worded before it is needed.
-//
-// A plan that makes a want used to be answered by asking the model again once
-// the want was done (the act's prompt): on an iPhone that was three and a half
-// seconds of a ten-second turn. The words of such an answer hardly change from
-// one route to the next — only the values do — so the decision writes them
-// once, with the result's fields in braces (spec.answerTemplate), and the
-// server keeps them for the type and the asker's language. From then on an act
-// that makes a want of that type is answered by filling the template from what
-// the want found (status.answer), and no model is asked.
-//
-// A template whose fields the result does not fill (a field it does not have,
-// a want not done yet) answers nothing: the act's prompt is still there to word
-// one from. A template the decision wrote is kept only once it has answered.
+// An answer worded ahead: the decision writes a template with the result's fields in braces
+// (spec.answerTemplate), kept per type and language once it has answered; an act is then answered by filling it
+// (status.answer) with no model. A field left unfilled answers nothing.
 
 import (
 	"encoding/json"

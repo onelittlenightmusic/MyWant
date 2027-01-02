@@ -1,21 +1,8 @@
 package server
 
-// story_digest.go — a day of a character's story, kept for good
-// (want-spec's StoryDigest) after the day's events are let go (story.go:
-// gzipped after storyRawDays, gone after storyGzipDays).
-//
-// How the day went: the wants visited and the moves the person made between
-// them, the day's events by kind and its answers by outcome. Each judged
-// answer itself — the question, the plan, how it went — is the ledger's
-// (story_ledger.go), kept in one place for good to be searched; a digest
-// leaves its turns empty.
-//
-//	~/.mywant/stories/<character>/digest/<YYYY-MM-DD>.yaml
-//
-// A day is digested once it is over and its last turns have been judged: from
-// storyDigestAfter past the next midnight (a turn answered at 23:59 is judged
-// after it). Days with events and no digest yet are digested then, so the
-// days kept from before this was written are digested too.
+// story_digest.go — a day of a character's story kept for good (StoryDigest): wants visited, moves, events by
+// kind, answers by outcome (the turns themselves are the ledger's). stories/<character>/digest/<date>.yaml,
+// made storyDigestAfter past the next midnight.
 
 import (
 	"fmt"

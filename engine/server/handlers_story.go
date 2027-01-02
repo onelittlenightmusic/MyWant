@@ -1,19 +1,8 @@
 package server
 
-// GET /api/v1/characters/{id}/story — a character's story (story.go).
-//
-//	?since=  RFC 3339, or a duration back from now (1h, 30m, 2h45m); default 24h
-//	?until=  RFC 3339; default now
-//	?kind=   kinds, comma-separated (want.arrive,chat.answer)
-//	?limit=  the last this many; default 500, at most 5000
-//
-// Events oldest first, as JSON, or YAML with ?format=yaml (writeDoc).
-//
-// GET /api/v1/characters/{id}/digests — its days, one digest each
-// (story_digest.go), oldest first; today's worked out as it stands.
-//
-//	?since=  YYYY-MM-DD, or days back from today (7d, 30d); default 7d
-//	?until=  YYYY-MM-DD; default today
+// GET /api/v1/characters/{id}/story (story.go): ?since= (RFC 3339 or duration, 24h), ?until=, ?kind=,
+// ?limit= (500, ≤5000); oldest first, JSON or ?format=yaml. GET …/digests: a digest a day (story_digest.go),
+// ?since= (date or 7d), ?until=.
 
 import (
 	"net/http"

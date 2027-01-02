@@ -8,20 +8,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Putting a thing on the canvas, and taking it off again.
-//
-// A thing stands on the board because three labels say so: mywant.io/canvas is
-// "true", and canvas-x / canvas-y are the cell. That is how the sidebar pins
-// one, and until now it was the only way — from a terminal you would write the
-// three labels yourself, by hand, through `thing label 駅::荻窪 mywant.io/canvas-x 5`,
-// three times, in the catalog::value form nobody says out loud.
-//
-// So "荻窪を (5, 0) に置いて" was not a sentence this CLI could hear, which
-// means it was not a sentence the robot could act on either. One verb per
-// gesture, taking a name the way every other lookup takes one:
-//
-//	mywant things pin 荻窪 5 0
-//	mywant things unpin 荻窪
+// Putting a thing on the canvas and off again (labels mywant.io/canvas, canvas-x, canvas-y):
+// mywant things pin 荻窪 5 0; mywant things unpin 荻窪.
 var thingPinCmd = &cobra.Command{
 	Use:   "pin <thing> <x> <y>",
 	Short: "Put a thing on the canvas at a cell (or move one that is already there)",

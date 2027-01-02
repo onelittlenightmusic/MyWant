@@ -426,18 +426,8 @@ var configGetCmd = &cobra.Command{
 	},
 }
 
-// configResetCmd replaces the whole file, which is why it is the only command
-// here that asks first and the only one that refuses arguments.
-//
-// It takes NO key. Every other write in this package merges onto what is on
-// disk — Save() above, and the server's own saveFrontendConfig — and this one
-// alone calls SaveReplacing(), so what it resets is the file, not a setting.
-// `mywant config reset GOOGLE_MAP_API_KEY` used to be accepted and silently
-// ignore the argument: it wiped the contexts, the current context and every
-// stored environment secret of an install whose owner meant to clear one key,
-// and the loss was only noticed a month later when a `--context` stopped
-// resolving. An argument here is therefore an error with the command that
-// actually does that job, and the no-argument form asks before it acts.
+// configResetCmd replaces the whole file (SaveReplacing; every other write merges), so it takes no key — an
+// argument is an error naming the right command — and asks first.
 var configResetCmd = &cobra.Command{
 	Use:     "reset",
 	Aliases: []string{"r"},

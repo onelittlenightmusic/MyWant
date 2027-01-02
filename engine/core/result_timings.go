@@ -9,25 +9,9 @@ import (
 	want_spec "github.com/onelittlenightmusic/want-spec"
 )
 
-// When a want tells of its answer: murmuring (its tile's "!", said when
-// someone comes to it) and notifying (a push to the phone), each at the
-// moments its type names (timings) and the want chooses.
-//
-// A type names the moments of its answer worth telling of — a player's track
-// changing, its album changing, its starting to play; a position coming near
-// a saved place. The want says one has come from its Progress with the
-// standard function Timing("album") (a plugin script: {"_timing": "album"});
-// a timing that names a field that must hold (if) or must have moved since the
-// last answer (onChange) is also read off every answer kept (answerTimings),
-// with no code. Each answer carries the timings it came at.
-//
-// A want chooses, in its labels, which it murmurs at (murmur) and which it
-// notifies at (notify): a comma list of timing names, "all", or "none". With
-// no label, the type's own say (a timing's murmur / notify). A type with no
-// timings tells of every answer, as before.
-//
-// The history is not this: every answer the type keeps is kept, told of or
-// not — a player's every song, murmured only when the album changes.
+// When a want tells of its answer — murmur (its tile's "!") and notify (a push) — at the timings its
+// type names: called Timing("…") from Progress ({"_timing"}), or read off each answer (if / onChange).
+// The want's murmur / notify labels choose (names, all, none); no timings: every answer.
 
 // Labels a want chose its timings in before spec.voice (WantSpec.Voice), still
 // read when it has none.

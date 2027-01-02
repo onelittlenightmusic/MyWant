@@ -85,20 +85,8 @@ func (s *ScriptableWant) Initialize() {
 			case "plan":
 				s.SetPlan(k, v)
 			default:
-				// A persistent current field is declared to survive a restart
-				// — the same contract prepareForRestart's initialValue reset
-				// already honours (it skips persistent fields outright). This
-				// copy has to honour it too, or persistent:true is a lie: a
-				// checklist's `items` is persistent, but its `items` param —
-				// the initial seed, defaulted to [] by the fill-in above —
-				// still overwrote the live list on every restart, silently
-				// deleting whatever the user had checked off. A param is only
-				// ever meant to seed a persistent field once, at creation; a
-				// restart is not a creation.
-				// It seeds a persistent field only while the want is new —
-				// the field still empty and no answer ever kept (answers come
-				// back before Initialize, chain_builder.go): a list emptied by
-				// hand has kept that as an answer, and a restart leaves it.
+				// A persistent field is seeded from its param only while the want is new (empty, no answer ever
+				// kept): a restart is not a creation, and must not reset what the user did.
 				if _, isStateDefined := labels[k]; isStateDefined {
 					if !persistent[k] || s.seedsPersistent(k) {
 						s.SetCurrent(k, v)
@@ -381,18 +369,9 @@ func createScriptableFactory(def *WantTypeDefinition) WantFactory {
 	}
 }
 
-// registerInlineAgents registers Go agent functions for each InlineAgentDef in the definition
-// into both agentFactoryRegistry (for deferred registration) and, if registry != nil,
-// directly into the live AgentRegistry.
-//
-// Passing a non-nil registry is required when this is called AFTER
-// RegisterAllKnownAgentImplementations() has already run (e.g., on server startup where
-// StoreWantTypeDefinition is called after the agent registry has been fully populated).
-//
-// It also appends generated capability names to def.Requires so that
-// StartBackgroundAgents() and ExecuteAgents() can resolve them automatically.
-// resolveScript returns the script content for an InlineAgentDef.
-// If ScriptFile is set, the file is read from disk; otherwise Script is returned directly.
+// registerInlineAgents registers each InlineAgentDef into agentFactoryRegistry and, given one, the
+// live AgentRegistry (needed after RegisterAllKnownAgentImplementations), and adds their capabilities
+// to def.Requires. resolveScript reads ScriptFile, else returns Script.
 func resolveScript(ia InlineAgentDef) (string, error) {
 	if ia.ScriptFile != "" {
 		b, err := os.ReadFile(ia.ScriptFile)

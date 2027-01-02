@@ -14,19 +14,9 @@ import (
 	. "mywant/engine/core"
 )
 
-// The robot, answered by the Mac it is running on.
-//
-// `provider: fm` sends a request to fmtool — a small on-device agent built on
-// Apple's FoundationModels framework, with tools of its own for the clock, the
-// filesystem and this server (see github.com/onelittlenightmusic/fm-tools-proto).
-// Nothing leaves the machine, nothing is billed, and an answer about the board
-// ("is the server up", "what is running") comes back in a few seconds.
-//
-// The conversation is kept. fmtool runs as a live process (`--serve`, see
-// fm_server.go) holding one session, so "新宿はどこ？" and then "その隣は？"
-// are two turns of one talk rather than two strangers. The session is the only
-// memory — this model has 8k tokens for all of it — so the agent drops the
-// transcript and starts again when it fills, and says so when it did.
+// `provider: fm`: the robot answered by this Mac's fmtool (Apple FoundationModels, tools of
+// its own), kept running (`--serve`) as one session; when its 8k window fills it starts again
+// and says so.
 
 // FMServerURL is this server's own address, handed to the on-device agent so
 // it can take its tools and instructions from /api/v1/tools — the robot's
@@ -42,31 +32,9 @@ const (
 	fmDefaultTimeoutSeconds = 120
 )
 
-// fmToolPath finds the on-device agent, or reports that this machine has none.
-//
-// Four places, in order: MYWANT_FM_BIN for a build kept somewhere particular,
-// then beside the binary that is running — `make fmtool` puts it in this
-// project's bin/ next to mywant itself — then PATH, then ~/.local/bin, where
-// `make install-fmtool` puts it.
-//
-// Beside before PATH, so that a pair built together is a pair used together.
-// The two have to match: an agent older than this side runs commands nobody
-// gated, and a newer one waits on an ask nobody answers (see fm_broker.go).
-// Searching PATH first meant a server started from bin/ could pick up a stale
-// install two directories away, and nothing would say so. For an installed
-// setup the two answers are the same directory anyway. macOS only: FoundationModels is Apple's, and a
-// Linux server (fly.io) has no such model to ask, which is exactly when the
-// caller falls back to Claude.
-//
-// The agent's source lives in this repository (fmtool/). It was a second repo
-// for as long as it was an experiment; a want type that depends on it is not an
-// experiment, and two repositories that have to be in step are one repository
-// with a gap in it.
-// HasOnDeviceModel reports whether this machine can answer with its own model.
-//
-// Asked by the server so a person choosing who answers is not offered a choice
-// that silently turns into another one: `provider: fm` on a Linux box falls
-// back to Claude, which is the right behaviour and a confusing thing to pick.
+// fmToolPath finds the on-device agent: MYWANT_FM_BIN, beside the running binary (a pair built
+// together), PATH, ~/.local/bin; macOS only. HasOnDeviceModel says whether this machine has one,
+// so a person is not offered a choice that silently falls back to Claude.
 func HasOnDeviceModel() bool {
 	_, ok := fmToolPath()
 	return ok
@@ -170,19 +138,8 @@ func fmRequester(ctx context.Context, want *Want, binary string) error {
 		return nil
 	}
 
-	// A yes to what a goal proposed is carried out here.
-	//
-	// A goal that found nothing on the board to answer with does not guess and
-	// does not act: it writes down the command that would do it and asks (see
-	// freeGoalAsk). The question reaches the person as a sentence in the chat
-	// and as the board's own two-button overlay, and both answer it by saying
-	// "はい" to the robot — so this is where the yes lands.
-	//
-	// Not left to the model. The goal is over by the time the question is
-	// asked, it ran outside the conversation, and the model was never told
-	// what was proposed: asked "はい" it has nothing to say yes to and says
-	// something agreeable instead. The sentence is right here, and running it
-	// is not a judgement call.
+	// A yes to what a goal proposed is carried out here, not by the model: the goal wrote down
+	// the command and asked (freeGoalAsk); chat and overlay both answer with 「はい」.
 	if done, reply := answerGoalPending(ctx, want, request); done {
 		recordFMAnswer(want, reply)
 		want.SetCurrent("last_request_at", time.Now().Unix())
@@ -223,9 +180,8 @@ func fmRequester(ctx context.Context, want *Want, binary string) error {
 	RecordCCActivity(want, "note", truncateRunes(request, 80))
 
 	// What it is doing, as it does it. The agent says on its stderr which
-	// command it is running and which tool it reached for; those lines used to
-	// go to the server log, where the person waiting cannot see them, and all
-	// the board showed for the whole thirty seconds was "考えています".
+	// command it is running and which tool it reached for; those lines go to
+	// the board, where the person waiting sees them, not only "考えています".
 	server := fmServerFor(binary)
 	server.watch(func(kind, text string) {
 		RecordCCActivity(want, kind, truncateRunes(text, 90))
@@ -387,11 +343,9 @@ func recordFMAnswer(want *Want, answer string) {
 
 // The ways a person says yes to the robot, and the ways they say no.
 //
-// One list, in one language's worth of code, because there used to be two: one
-// here and one in the on-device agent's own gate, and they had stopped agreeing
-// about どうぞ, いいよ, そう and 実行. Both are read the same way now — this is
-// the only place a yes is recognised at all (see fm_broker.go for why the agent
-// no longer has an opinion about it).
+// One list, in one language's worth of code: two lists drift apart. This is
+// the only place a yes is recognised at all (see fm_broker.go for why the
+// agent has no opinion about it).
 //
 // Both spellings of the question end up here: typed into the chat, or clicked
 // on the board's confirmation overlay, which says 「はい」 as the person.
@@ -408,17 +362,8 @@ var goalNoWords = []string{"いいえ", "no", "n", "やめ", "キャンセル", 
 // goalPoliteTails are what a yes may be wearing and still be only a yes.
 var goalPoliteTails = []string{"します", "してください", "して", "ください", "よ", "ね", "です", "ます", "!", "！"}
 
-// isOnlyConsent reports whether a message is agreement and nothing else.
-//
-// The distinction that matters: 「はい」 is consent, and
-// 「はい、でも先に天気を見せて」 is a new request that happens to start with one.
-// The agent's old gate claimed to make it and did not — it accepted any short
-// message beginning with a yes, and that example is thirteen characters — so a
-// delete could be confirmed by a sentence that was asking for something else.
-//
-// The rule: cut the message at its punctuation, and every piece that is left
-// has to be a yes. A piece that is anything else means the person moved on, and
-// what was waiting lapses rather than fires.
+// isOnlyConsent: the message is agreement and nothing else — cut at its punctuation, every
+// piece must be a yes (「はい、でも先に天気を見せて」 is a new request); otherwise what waits lapses.
 func isOnlyConsent(said string) bool {
 	pieces := strings.FieldsFunc(said, func(r rune) bool {
 		return strings.ContainsRune("、。，．,.!！?？\n", r)
@@ -437,17 +382,8 @@ func isOnlyConsent(said string) bool {
 	return found
 }
 
-// isYesWord reports whether one piece is a yes, politeness and all.
-//
-// The piece has to come apart into nothing but yes: a yes word, a yes wearing a
-// tail ("はいです"), or two of them run together ("はいお願いします"). Anything
-// left over that is not one of those makes it not a yes — which is what keeps
-// "はいでも天気を見せて" out, punctuation or no punctuation.
-//
-// The length cap is a stop on the recursion below, not the rule: a yes is
-// short, and the rule that decides is the decomposition, not the size. (The
-// gate this replaces had the cap AS the rule, and a thirteen-character request
-// walked straight through it.)
+// isYesWord: the piece decomposes into yes words only (はいです, はいお願いします); anything left
+// over makes it not a yes. The length cap only stops the recursion.
 func isYesWord(piece string) bool {
 	piece = strings.TrimSpace(piece)
 	if piece == "" || len(piece) > 64 {
@@ -475,22 +411,8 @@ func isYesWord(piece string) bool {
 	return false
 }
 
-// answerGoalPending carries out whatever is waiting, when this message is the
-// yes it was waiting for.
-//
-// The one place a yes is acted on. Two things put something here — a goal that
-// found nothing and proposed a command (freeGoalAsk), and the agent reaching
-// for something that cannot be undone (fmBrokerRun) — and both write the same
-// sentence to the same key, so there is nothing to tell apart here.
-//
-// Not left to the model, in either case. The work is over by the time the
-// question is asked and the agent was never told what was proposed: asked
-// "はい" it has nothing to say yes to and says something agreeable instead.
-//
-// Returns whether the message was an answer to the offer at all. A message
-// that is neither yes nor no is a new subject, and the offer lapses with it:
-// leaving it armed meant a "はい" three questions later ran something the
-// person had long stopped thinking about.
+// answerGoalPending carries out what waits (freeGoalAsk, fmBrokerRun) when this message is its yes.
+// Returns whether it answered the offer; neither yes nor no is a new subject, and the offer lapses.
 func answerGoalPending(ctx context.Context, want *Want, message string) (bool, string) {
 	pending := strings.TrimSpace(GetCurrent(want, "goal_pending", ""))
 	if pending == "" {

@@ -1,18 +1,8 @@
 package mywant
 
-// mrs_sandbox.go — MRS scripts run in the runner, a container of their own.
-//
-// A plugin's main.py and a type's voice.py are other people's Python. Run by
-// the engine they could read state.yaml and the secrets, write anywhere and
-// reach anything. The runner (`mywant runner serve`, mrs_agent_service.py
-// --runner) forks each call and shuts it in before the script is read — see
-// mywant-ideas/impl-sandbox.md for what each profile sees.
-//
-// Where the runner is comes from MYWANT_RUNNER, else from ~/.mywant/runner.json
-// (written by `mywant runner start`). With a runner every call goes there, and
-// a call that does not get through is NOT run here instead: that would be the
-// way round the sandbox. Without one, MYWANT_SANDBOX=required refuses; anything
-// else runs the script as before, and says so once.
+// mrs_sandbox.go — MRS scripts (a plugin's main.py, a type's voice.py) run in the runner container
+// (MYWANT_RUNNER, else ~/.mywant/runner.json), never here when it does not answer. Without a runner,
+// MYWANT_SANDBOX=required refuses; otherwise it runs here and says so once.
 
 import (
 	"context"

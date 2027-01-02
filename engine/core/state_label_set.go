@@ -6,22 +6,8 @@ import (
 	"sync/atomic"
 )
 
-// StateLabelSet is a want's state labels — which of its state keys are goal,
-// current, plan or internal — kept as its state is (Want.State): in a
-// sync.Map, written and read at once from any goroutine.
-//
-// It was a plain map, written in place while the want ran (a target's recipe
-// labels, a plan's status, a struct field first synced) and read by the
-// server's handlers and every SetCurrent at the same time: a concurrent map
-// read and write. Copying the map for each label written cost ~16µs for 20
-// fields; a sync.Map, ~1µs, each label seen the moment it is set, with no
-// moment to choose when to commit. A label is written once and read ever
-// after — the use sync.Map is made for.
-//
-// Replaced whole (a type reloaded) through an atomic pointer, so a reader
-// sees the old labels or the new, never half of them. The zero value is
-// empty and ready. Written to JSON as the plain map it was; to YAML by
-// Want.MarshalYAML, as State is.
+// StateLabelSet: which state keys are goal/current/plan/internal, in a sync.Map (written once, read
+// by many goroutines), replaced whole through an atomic pointer; JSON as a plain map, YAML via MarshalYAML.
 type StateLabelSet struct {
 	p atomic.Pointer[sync.Map]
 }

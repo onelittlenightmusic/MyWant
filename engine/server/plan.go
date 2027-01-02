@@ -1,28 +1,8 @@
 package server
 
-// plan.go — the robot's turn as a plan, not a loop of tools.
-//
-// What the person asks the robot for is information, and on the board
-// information is a want: one already there that answers it, or one made for
-// it. So a small model is asked only what a model is needed for — to choose —
-// and everything else is done here, the same way every time:
-//
-//	POST /plans/brief   what is on the board that may answer it, the types
-//	                    that could make one, what may be asked of a want (its
-//	                    capabilities) → the decision's prompt and its choices
-//	POST /plans/params  a chosen type's parameters → the prompt to fill them
-//
-// Both only help to plan: nothing is changed. What the model decided is
-// kept as a Plan (plans.go) and carried out by an Act that names it
-// (acts.go), which does it — shown, brought back from the
-// archive, asked a capability, or made, a want with the same parameters shown
-// instead of made twice — keeps the act to be read back, and hands back the
-// prompt for the answer, from what was done and found.
-//
-// At most three generations a turn, none of them free to call a tool again:
-// with tools of its own a small model went round describe_type and
-// deploy_want five times after the want was made (fly, 2026-11-02: four
-// minutes for a six-second search), and answered with the turn before's name.
+// plan.go — the robot's turn as a plan: a small model only chooses. POST /plans/brief (what may answer, the
+// types, the capabilities → prompt and choices), POST /plans/params (a type's parameters). Nothing changes
+// here; the Plan is kept (plans.go) and an Act does it (acts.go). At most three generations a turn, no tools.
 
 import (
 	"encoding/json"
@@ -346,9 +326,8 @@ func (s *Server) candidatesFor(question string) ([]planCandidate, error) {
 		}
 		// A question asked again (ask-again: run, a route): made new, and
 		// deploy_want brings back the one put away with the same parameters.
-		// Offered, the put-away route 国分寺→荻窪 let existing in for
-		// 「荻窪から国分寺の乗り換え」, and the phone's model chose existing
-		// with no name and answered there was nothing (fly, 2026-11-09).
+		// Offering existing here lets a small model choose it with no name
+		// and answer there is nothing.
 		if s.robotTypeLabel(w.Metadata.Type, robotAskAgainLabel) == "run" {
 			continue
 		}

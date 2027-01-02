@@ -6,18 +6,9 @@ import (
 	"time"
 )
 
-// A want that failed for a reason that passes by itself — the network down a
-// moment, a name not resolving, a server timing out or answering 5xx — is run
-// again on its own (its wake, WakeAt): in a minute, five, fifteen, thirty,
-// then every hour until it answers. Meanwhile it is not something a person
-// has to see (the server's attention leaves it out) unless it has been
-// failing for retryAttentionAfter. A failure only a person can mend — its
-// settings wrong, its type broken — is not run again and is attention at once.
-//
-// Kept in its state, apart from its type's fields, so a restart of the want or
-// the server keeps it: RetryCountState how many times it has been run again,
-// FailingSinceState when it began to fail (RFC3339), RetryingState whether it
-// is being run again. A success clears them.
+// A want failing for a passing reason (network, DNS, timeout, 5xx) is run again on its own (WakeAt):
+// 1, 5, 15, 30 minutes, then hourly; attention only after retryAttentionAfter. A person-only fault is
+// attention at once. State RetryCountState, FailingSinceState, RetryingState; a success clears them.
 
 const (
 	RetryCountState   = "retry_count"

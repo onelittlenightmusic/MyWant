@@ -1,17 +1,7 @@
 package server
 
-// plan_rerun.go — a want run again with what the question changes.
-//
-// 「出発時刻を今にして再検索」 is about the route already on the board: run it
-// again (existing, restart) — but from now, not from the 21:17 it was asked
-// before. Run again as it was, it searched 21:17 again.
-//
-// So a plan that runs a want again carries, in its params, what the question
-// changes. The model fills them as it fills a new want's (/plans/params, given
-// the want as ref): told the want's parameters as they are and what time it
-// is now, it fills only those the question changes. The act sets them on the
-// want (PATCH, the rest left as they are) and then runs it again; the answer
-// hears what was set.
+// plan_rerun.go — a plan running a want again carries in its params what the question changes (filled by
+// /plans/params with the want as ref and the time now); the act PATCHes them, then restarts it.
 
 import (
 	"fmt"

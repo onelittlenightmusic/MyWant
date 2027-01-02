@@ -1,39 +1,8 @@
 package server
 
-// plans.go — a plan, as a declarative document kept on the server.
-//
-// A small on-device model works out what to do about a question with the
-// server's help (plan.go's brief and params: what may answer it, and how a
-// want would be filled), and what it decided is posted here and kept as a
-// Plan — a declaration of what is to be done, nothing done yet:
-//
-//	apiVersion: mywant.io/v1
-//	kind: Plan
-//	metadata:
-//	  name: plan-1730…            (given by the server)
-//	  createdAt: 2026-11-03T…
-//	  labels: {device: iphone}    (kept as posted)
-//	spec:
-//	  question: 最新のゴルフのスコアは？
-//	  action: existing             # existing | new | none
-//	  target: smartgolf-check-reserved-instance
-//	  capability: rounds           # for existing: what is asked of it
-//	  type: ""                     # for new: the type to make
-//	  params: {}                   # new: its parameters; existing + restart: what it changes
-//
-// It is carried out by an Act that names it (acts.go). Posted as YAML or
-// JSON; read back as JSON, or YAML with ?format=yaml.
-//
-//	POST   /api/v1/plans          a plan declared → the Plan, named
-//	GET    /api/v1/plans          the plans, newest first (?limit=,
-//	                              ?labelSelector=k=v,k2!=v2,k3)
-//	GET    /api/v1/plans/{name}   one
-//	DELETE /api/v1/plans/{name}   let go
-//	POST   /api/v1/plans/brief    help to decide: the choices and their prompt
-//	POST   /api/v1/plans/params   help to fill a type's parameters
-//
-// The document is want-spec's Plan (types_plan.go, spec/plan-spec.yaml);
-// where it is kept, robot_resources.go.
+// plans.go — a Plan (want-spec), a declaration of what is to be done (question, action existing|new|none,
+// target, capability, type, params), carried out by an Act. POST/GET /api/v1/plans (?limit=, ?labelSelector=),
+// GET/DELETE /{name}, POST /plans/brief, /plans/params; JSON or ?format=yaml; kept in robot_resources.go.
 
 import (
 	"bytes"
@@ -62,8 +31,8 @@ func readDoc(r *http.Request, into any) error {
 
 // unmarshalDoc reads a document, JSON or YAML: JSON as JSON. JSON is YAML
 // nearly but not quite — an escaped slash (\/, as Swift's JSONEncoder writes
-// every "/") is no YAML escape, and a photo shared from a phone was refused
-// with "found unknown escape character" (2026-12-07).
+// every "/") is no YAML escape: read as YAML it is refused with "found
+// unknown escape character".
 func unmarshalDoc(data []byte, into any) error {
 	if t := bytes.TrimSpace(data); len(t) > 0 && (t[0] == '{' || t[0] == '[') {
 		return json.Unmarshal(t, into)

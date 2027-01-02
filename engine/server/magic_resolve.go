@@ -1,17 +1,8 @@
 package server
 
-// Which of Laya's three likeliest sentences a request is.
-//
-// Laya says which sentences it likeliest is (magic_laya.go); thirty types,
-// some alike — a route and a transit search are both 「AからB」 — leave it
-// often not sure of one. So each of the three is weighed again by what was
-// said: how like that type's asks (its ways of being asked for) the request
-// is, its numbers and places taken out, beside how likely Laya said it was;
-// and whether the model can read what the type cannot be made without (its
-// required parameters). The best that can be made is the one. Two that can,
-// alike, are put to the person (「電車の乗り換えですか？歩く道順ですか？」),
-// and the answer done — and kept, for Laya to learn from
-// (~/.mywant/laya-clarified.jsonl, laya_readings_train.go).
+// Which of Laya's three likeliest sentences a request is: weighed by likeness to each type's asks and whether its
+// required parameters can be read; two alike are put to the person, and the answer kept for training
+// (~/.mywant/laya-clarified.jsonl).
 
 import (
 	"encoding/json"
@@ -31,8 +22,8 @@ import (
 const resolveMargin = 0.1
 
 // resolveFloor is the least score a candidate is made at: one that needs
-// nothing (a tunnel) can always be made, and at 0.02 it was put to the person
-// beside the one meant (「大森まで」, 2026-11-25).
+// nothing (a tunnel) can always be made, and lower it is put to the person
+// beside the one meant (「大森まで」).
 const resolveFloor = 0.2
 
 // resolveAskFor is how long a question put to the person waits for an answer.
@@ -463,7 +454,7 @@ func resolveWaitingFor(who string) bool {
 
 // markedEnds puts what the model read where the words say it goes, by the
 // type's param-marker labels (robotMarkedParams, as a want made is): 「大森
-// まで」 is to, read by the model as from (2026-11-25).
+// まで」 is to, though the model may read it as from.
 func (s *Server) markedEnds(said string, c *magicMatch) {
 	if c.tool != "" {
 		return

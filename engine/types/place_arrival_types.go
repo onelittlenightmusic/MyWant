@@ -12,18 +12,8 @@ func init() {
 	})
 }
 
-// PlaceArrivalWant is the geofence half of a named-place riff: it watches the
-// live location want against a place you named (an aura definition) and, the
-// moment you cross into that place's radius, fires a reaction want. It is the
-// first "trigger" implementation — "「会社」に着いたら〜する" made real — and the
-// same shape (watch a signal, fire on a transition) is what source triggers
-// will reuse.
-//
-// It reads the live position through imported global state (here_lat/here_lng,
-// which the location want publishes), not by reaching into another want — so
-// the reconcile loop's import gate also holds Progress until a position exists.
-// It fires only on the outside→inside transition, so it triggers on arrival,
-// not continuously while you are there.
+// PlaceArrivalWant: on crossing into a named place's radius (imported here_lat/here_lng),
+// fires a reaction want — on arrival only.
 type PlaceArrivalLocals struct{}
 
 type PlaceArrivalWant struct{ Want }

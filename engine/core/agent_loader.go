@@ -430,10 +430,8 @@ func (r *AgentRegistry) RegisterMRSAgentFromYAML(yamlData []byte, yamlPath strin
 			Monitor: func(ctx context.Context, want *Want) (bool, error) {
 				// The same three questions the generic agent asks, in the same
 				// order: is this want ready, what do the placeholders resolve
-				// to now, and what does the script get. A monitor used to ask
-				// none of them — it ran every tick and ran with no arguments,
-				// so a plugin skill that needed to be told anything could not
-				// be written as one.
+				// to now, and what does the script get — so a plugin skill that
+				// needs to be told anything can be a monitor.
 				if MRSCheckRequiredParams(want, requiredParams...) {
 					return false, nil // keep polling; retry when the fields arrive
 				}

@@ -12,19 +12,8 @@ import (
 	"mywant/client"
 )
 
-// What a want or a thing is connected to.
-//
-// The board is not a set of tiles standing apart: a want reads a thing (the
-// weather want reads Kokubunji), and a want passes a field to another want (the
-// claude-info want's session percentage feeds the gauge). Both are drawn as
-// roads on the canvas and both were readable only by assembling them yourself —
-// one API for the field relations, another for which wants name a thing, and a
-// want's own params for what it named.
-//
-// "What is weather connected to?" is one question, so it is one command.
-//
-//	mywant relations weather          what the weather want reads and feeds
-//	mywant relations 新宿             the wants that name this thing
+// What a want or a thing is connected to — what it reads and feeds, or the wants naming it:
+// mywant relations weather; mywant relations 新宿.
 type relationLine struct {
 	Direction string `json:"direction"` // "reads" | "feeds" | "named by"
 	Other     string `json:"other"`

@@ -1,30 +1,8 @@
 package server
 
-// plan_earlier.go — what was asked just before, in the brief a plan is made from.
-//
-// 「乗り換えを再検索して」 names nothing: it means the route asked about a
-// moment ago. So the brief (plan.go) carries the conversation's last
-// questions, a line each, and — faintly, after it — the wants that turn
-// showed:
-//
-//	Asked earlier in this conversation (only when the question is about it):
-//	- 「中野坂上から大森の乗り換え」 (shown then, maybe not right: transit_search-2118)
-//
-// The question is what is carried. What was done for it was a small model's
-// choice and often wrong (that turn showed the route to 銀座), so the want is
-// named only so it can be chosen, without its parameters, and it is not put
-// first among the candidates. The model that plans reads the question and
-// what was asked before it and decides again — here, a new route from 中野坂上
-// to 大森, its parameters filled from the question before (/plans/params
-// carries the same lines). Nothing here reads the question for words like
-// 再検索. A line a turn, not the turns' answers: the brief is read by a small
-// model with a small window.
-//
-// The turns are the robot's (turns.go), kept for every device that talks to
-// it. Which are "before": those before the turn being answered, when the
-// client names it; else the turn just opened for this question (the newest,
-// asking the same) is left out. None older than planEarlierWindow: a
-// conversation picked up the next morning is a new one.
+// plan_earlier.go — the brief carries the conversation's last questions, a line each, and faintly the want each
+// turn showed (named only, not first among candidates), so 「再検索して」 can be planned. Turns before the one
+// answered; none older than planEarlierWindow.
 
 import (
 	"fmt"

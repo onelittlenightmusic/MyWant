@@ -16,20 +16,9 @@ import (
 	. "mywant/engine/core"
 )
 
-// agent_google_calendar — puts on a Google Calendar what another want can
-// answer is coming: its reservations, its appointments (want_inquiry.go).
-//
-// The want is asked for it in words ("ゴルフの予約をカレンダーに登録して" →
-// what: ゴルフの予約). Each run it finds the want on the board those words
-// name that answers with a time (FindAnswerers) — once found, kept as
-// source_want, and looked for again only when that want is gone — asks it
-// (Inquire), and makes the calendar agree with the answer: an event for
-// each coming item it has not put there, and away with one it put there
-// whose item is gone while still to come (cancelled). One that has passed is
-// left: it went off the list by happening.
-//
-// An event it made is marked with the item's key (extendedProperties.private
-// mywant_key), so it is never made twice, even with its own record lost.
+// agent_google_calendar — puts on a Google Calendar what another want answers is coming
+// (want_inquiry.go): the want named by `what` (FindAnswerers, kept as source_want) is asked,
+// an event made per coming item, one removed when its item goes; marked mywant_key, never twice.
 const googleCalendarAgentName = "agent_google_calendar"
 
 const googleCalendarScope = "https://www.googleapis.com/auth/calendar.events"

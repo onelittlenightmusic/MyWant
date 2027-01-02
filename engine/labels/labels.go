@@ -1,23 +1,6 @@
-// Package labels is how anything in mywant carries labels: wants, things,
-// kata, characters, want types and recipes alike.
-//
-// A label is a key and a string value on an object, and what differs between
-// objects is only where the map lives and who else touches it at the same
-// time. So the handling is here once, in three pieces:
-//
-//   - plain functions on a map (Clone, Matches, Key, NameOf) for labels nobody
-//     writes concurrently — a want type's, a recipe's, a selector;
-//   - Guarded, for a map that lives inside another struct and is protected by
-//     that struct's own lock — a want's Metadata.Labels under its
-//     metadataMutex;
-//   - FileStore, for labels kept apart from the objects they describe, by id,
-//     in a YAML file — things, kata.
-//
-// The rule every piece keeps: a live map never leaves its lock. Reads hand
-// back copies, and writes go through a method that takes the lock. Ranging
-// over a map that another goroutine writes is not a data race Go tolerates —
-// the runtime aborts the whole process ("concurrent map read and map
-// write"), and recover() cannot catch it.
+// Package labels: how anything carries labels — plain map functions (Clone, Matches, Key, NameOf), Guarded
+// for a map under its owner's lock, FileStore for labels kept by id in a YAML file. A live map never leaves
+// its lock: reads hand back copies (a concurrent map write aborts the process).
 package labels
 
 import (

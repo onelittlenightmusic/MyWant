@@ -10,13 +10,7 @@ import (
 // What the asker can see, sent along with what they said.
 //
 // "これ消して" and "ここに置いて" are how people point at a board while talking
-// about it, and until now the robot was handed the words alone: the sender and
-// the text, nothing else (see forwardToRobotIfAddressed). So a demonstrative
-// had nothing to bind to — the one thing the speaker was obviously indicating,
-// the tile they are standing on, was known to this server and thrown away on
-// the way out.
-//
-// Now the utterance carries where the speaker is standing and what is under and
+// about it, so the utterance carries where the speaker is standing and what is under and
 // around them. It is a short line, not a board dump: the board itself is one
 // `mywant board` away, and a small on-device model spends its whole window on a
 // preamble that tries to pre-answer the question.

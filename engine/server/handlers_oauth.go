@@ -9,22 +9,9 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// receiveOAuthCallback handles GET /api/v1/oauth/callback
-//
-// Generic OAuth 2.0 Authorization Code callback endpoint for any want type.
-// Providers (Spotify, Google, etc.) redirect here after user authorization.
-//
-// Expected URL: GET /api/v1/oauth/callback?code=AUTH_CODE&state=want-name
-//
-// The `state` parameter must be the want's name or ID. The handler stores all
-// query parameters as webhook_payload on the matching want so that its monitor
-// script can pick up the code on the next tick and exchange it for tokens.
-//
-// Custom types that use OAuth should:
-//  1. Set redirect_uri = http://localhost:8080/api/v1/oauth/callback
-//  2. Set state = <want name> in the authorization URL
-//  3. Declare a `webhook_payload` current-labelled state field in their YAML
-//  4. Read `code` from webhook_payload in their monitor script to exchange for tokens
+// receiveOAuthCallback: GET /api/v1/oauth/callback?code=…&state=<want name or id> stores the query as the want's
+// webhook_payload for its script to exchange. A type sets redirect_uri to it, state to the want's name, and
+// declares webhook_payload.
 func (s *Server) receiveOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	stateParam := r.URL.Query().Get("state")
 	if stateParam == "" {

@@ -13,19 +13,8 @@ import (
 	"mywant/client"
 )
 
-// Asking for something in the words you would use.
-//
-//	mywant do "Parasomniaを(9,-9)に移動して"
-//
-// This makes a free_goal want and hands it the sentence. The want works out
-// which commands carry it out — one short question to the on-device model at a
-// time, each answer checked against this CLI's own command list — runs them,
-// and keeps every step in its own state (see engine/types/agent_free_goal.go).
-//
-// A want rather than a function call, because a job that takes four commands
-// has a shape somebody might want to look at: what it decided, what it ran,
-// what came back, and where it stopped. A tile on the board can be looked at.
-// A goroutine that finished cannot.
+// mywant do "…": a free_goal want handed the sentence, which works out and runs the commands one small
+// question at a time, keeping each step in its state (engine/types/agent_free_goal.go), visible as a tile.
 var DoCmd = &cobra.Command{
 	Use:   "do <request>",
 	Short: "Ask for something in plain words: a goal want works out the commands and runs them",
@@ -182,18 +171,8 @@ func watchGoal(api *client.Client, id string, cmd *cobra.Command) {
 	fmt.Printf("\nStill running after %s. `mywant wants get %s` shows where it got to.\n", timeout, id)
 }
 
-// askToRun puts the goal's one pending command to the person, and runs it if
-// they say yes.
-//
-// A goal stops for two reasons and they deserve different words: a command
-// that cannot be undone is a warning, and a request that nothing on the board
-// answers yet is an offer. Asked to know the weather somewhere with no want
-// for it, "there is no such want" is true and unhelpful — "shall I make one?"
-// is the same fact with the next move in it.
-//
-// Only asked when somebody is there to answer. Piped or scripted, the command
-// is printed and nothing runs: a goal that quietly created something because
-// nobody was watching is the failure this whole mechanism exists to prevent.
+// askToRun puts the goal's pending command to the person (a warning if it destroys, an offer if nothing answers
+// yet) and runs it on yes — only with someone to answer; piped, it is printed and not run.
 func askToRun(api *client.Client, id, pending, reason string, cmd *cobra.Command) {
 	if pending == "" {
 		fmt.Println("\nStopped without finishing, and with nothing to suggest.")

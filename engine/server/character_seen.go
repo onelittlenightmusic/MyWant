@@ -1,21 +1,8 @@
 package server
 
-// character_seen.go — the board as one character has seen it today.
-//
-// GET /api/v1/characters/{id}/seen   ?since= RFC 3339 or a duration (default: today)
-//
-//	{id, at, place, near, radius, now:{x,y}, seen:[{x,y,at}], tiles:[…], others:[…], tilesSeen, tilesAll}
-//
-// A character sees the cells around where they stand (seenRadius). Where they
-// stood is in their story: the cells they stopped on (canvas.move), the tiles
-// they stepped onto and off (want.arrive, want.leave), the wants the robot
-// was sent to (robot.tool) — and, between two of them, the way they went (a
-// straight line; the steps between stops are not kept). Each cell seen is
-// kept with when it was seen last.
-//
-// Tiles: what is on the board on a seen cell, with what they remember
-// hearing from it (its mood then) and whether they see it now. Others: the
-// characters they see now — only now, nothing of where others were.
+// GET /api/v1/characters/{id}/seen[?since=]: the board as a character has seen it today — the cells within
+// seenRadius of where their story says they stood (and the straight way between), the tiles there with what
+// they heard, and the others they see now.
 
 import (
 	"net/http"

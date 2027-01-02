@@ -1,23 +1,8 @@
 package server
 
-// The neighborhood (近傍): who is within hearing of whom on the board.
-//
-// A character's move is told here once (applyIntersections), and here alone
-// it is worked out what came within hearingCells of them and what went out of
-// it — the wants on the board, and the other characters. That is all the
-// neighborhood decides: two events, come (近づく) and go (遠ざかる). What a
-// coming or a going means is each listener's own judgement — a want heard
-// saying what it last said, words said going by heard, a want's offers to its
-// visitor ended, a theme's character arrived within earshot of its person.
-//
-//	move ─▶ applyNeighborhood ─▶ come / go ─▶ nearListeners (each decides)
-//
-// An event is traced when a listener acts on it (cause): a span of its own,
-// near.come / near.go, by the character, to the want or character — linked to
-// the want's trace — and what the listener did is marked in it (near.acted).
-// What that wrote in the log keeps it as caused_by (kind near, the trace id),
-// so a row's trace says why. Comings and goings nothing acted on are not
-// kept: a walk crosses many.
+// The neighborhood (近傍): from a character's move (applyIntersections), what came within hearingCells and what
+// left — wants and characters — as come / go events for each listener to judge (nearListeners). Only an event
+// acted on is traced (near.come / near.go, near.acted; caused_by on log rows).
 
 import (
 	"context"

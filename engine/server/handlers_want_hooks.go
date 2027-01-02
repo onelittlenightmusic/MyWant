@@ -97,20 +97,8 @@ func (h *WantTypeDefaultsHook) Run(want *mywant.Want, _ []*mywant.Want, _ []*myw
 
 // ── Built-in hook: memo recording ────────────────────────────────────────────
 
-// ThingHook records parameter values into the ThingStore when the parameter's
-// WantTypeDefinition declares a non-empty SubType.
-//
-// It records under the SubType, which is what the parameter says a value typed
-// into it IS — a name typed into a route's `from` is a station, even though
-// that field also takes a place, an address or a coordinate.
-//
-// But only when the value is new. A parameter that widened what it takes
-// (Accepts) is usually filled from something already on the board, and naming
-// it a second time under the field's own heading is how 東京ドーム — a location
-// somebody had already named — became a station as well, standing beside
-// itself under two kinds. So whatever the field accepts, and whatever is
-// interchangeable with those, is looked at first: something already named is
-// left as what it is.
+// ThingHook records a parameter's value in the ThingStore under its SubType — only when new: a value already
+// named under anything the field accepts (or its equivalents) is left as it is.
 type ThingHook struct {
 	memo    *ThingStore
 	events  *ThingEventStore
@@ -240,17 +228,8 @@ const (
 	canvasLabelHidden = "mywant.io/canvas-hidden"
 )
 
-// CanvasTileSizeHook sets default canvas-rotation (0) and canvas-length (0, a
-// single cell) on wants that do not already have them.  Must run before
-// CanvasCoordinateHook.
-//
-// Every want type starts as a 1×1 tile. Certain categories (travel, transport,
-// tunnel) used to default to length 1 — a tile two cells long — but a tile's
-// size is a layout choice the user makes by stretching it on the canvas, not a
-// property of what the want is, and having some types arrive pre-stretched only
-// made the canvas harder to arrange. Length stays freely settable per want; it
-// just is no longer decided by category.
-// No builder dependency: the default no longer depends on the want type at all.
+// CanvasTileSizeHook sets default canvas-rotation (0) and canvas-length (0, one cell) where unset; every type
+// starts 1×1, size being the user's layout choice. Runs before CanvasCoordinateHook.
 type CanvasTileSizeHook struct{}
 
 func (h *CanvasTileSizeHook) Name() string { return "canvas-tile-size" }
@@ -372,18 +351,8 @@ const canvasLabelNear = "mywant.io/canvas-near"
 // should not have to know an id.
 const canvasNearCursor = "cursor"
 
-// CanvasNearHook turns "near so-and-so" into a coordinate.
-//
-// A deployment file is written before the game is played, so it cannot say
-// where to put anything: the one thing it knows is who the new want is FOR.
-// Coordinates are what the board wants, and only the server knows both — it is
-// holding every player's live position — so the translation belongs here rather
-// than in whatever wrote the YAML. The file states the intent; this resolves it
-// at the moment of deployment.
-//
-// Runs before CanvasCoordinateHook, which then does the real work: this only
-// seeds canvas-x/y, and the seeding is deliberately a full placement search so
-// the coordinate handed on is one that fits.
+// CanvasNearHook turns "near so-and-so" into a coordinate at deploy time (only the server knows live
+// positions), seeding canvas-x/y for CanvasCoordinateHook, which runs next and places it.
 type CanvasNearHook struct{}
 
 func (h *CanvasNearHook) Name() string { return "canvas-near" }
@@ -464,23 +433,9 @@ func resolveCanvasNear(target string, allWants []*mywant.Want) (int, int, bool) 
 	return int(math.Round(x)), int(math.Round(y)), true
 }
 
-// resolveCursorSentinel answers "near the cursor" — meaning whoever is at the
-// controls, not any particular character.
-//
-// The characters a browser has ever published for are asked first, most
-// recently seen winning: somebody whose browser reports a position IS a person
-// driving, and with two players the one who moved last is the one who just
-// deployed this. Last-seen, not currently-live — see lastCursorPos. Presence
-// times out in eight seconds and a deploy can easily land in the gap.
-//
-// The CursorMan's own keys (the unsuffixed canvas_cursor_x/y) come second, and
-// only while it is on the board. They are plain gui_state keys that default to
-// 0, so on a board where the CursorMan has never been summoned they read as a
-// perfectly confident (0, 0) — which is how the first version of this put wants
-// in the top-left corner of the world and reported success. An unset key is not
-// a position, and cursor_visible is what tells the two apart.
-// newestCursorCharacter is the character a browser reported a position for
-// most recently — the person at the controls — never the robot, or "".
+// resolveCursorSentinel: "near the cursor" is whoever is at the controls — the character a browser last
+// reported (last seen, not live: presence lasts 8s), then the CursorMan's keys only while cursor_visible.
+// newestCursorCharacter: that character, never the robot, or "".
 func newestCursorCharacter() string {
 	cursorsMu.RLock()
 	defer cursorsMu.RUnlock()
@@ -565,14 +520,7 @@ type ringOffset struct{ dx, dy int }
 
 // ringCells is one Chebyshev ring, in the order a person would look.
 //
-// The ring used to be walked as two nested loops from -radius, which made the
-// first cell tried the top-left DIAGONAL every time. So a want asked for a cell
-// somebody was already standing on did not arrive beside them, it arrived up
-// and to the left — reliably, since the loop order never varied — and from the
-// board that read as the tile landing in the wrong place by (-1, -1) rather
-// than as a free cell being chosen.
-//
-// Two things decide the order instead. Orthogonal neighbours come before
+// Two things decide the order, not two nested loops (top-left diagonal first). Orthogonal neighbours come before
 // diagonal ones, because "next to" means sharing an edge before it means
 // sharing a corner — that is Manhattan distance, which separates the two within
 // a ring the Chebyshev radius treats as equal. Then it goes clockwise from due

@@ -12,25 +12,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Taking the last thing back.
-//
-// A board arranged by talking is a board arranged by something that mishears.
-// "荻窪を右に" lands on 荻窪駅前 instead, and the only way back was to know
-// where the tile had been standing before — which nobody does once it has
-// moved. Without a way to undo, every spoken change has to be thought about
-// before it is said, which is not how anybody talks.
-//
-// So the commands that rearrange the canvas write down how to put things back,
-// and this runs the last one:
-//
-//	mywant undo          take the last change back
-//	mywant undo --list   what could be taken back, newest first
-//
-// Only what can honestly be reversed is recorded. Moving a tile, pinning one,
-// creating a want: each of those has an opposite, and it is written down at the
-// moment the original is done, when the "before" is still known. Deleting a
-// want has no opposite — a deleted want is gone — and nothing here pretends
-// otherwise; that is what the confirmation before a destructive command is for.
+// Taking the last change back: canvas commands write their opposite when done (move, pin, create — a delete has
+// none). mywant undo [--list].
 
 // undoEntry is one change, and how to take it back.
 type undoEntry struct {

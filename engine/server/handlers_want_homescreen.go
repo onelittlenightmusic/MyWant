@@ -7,18 +7,8 @@ import (
 	"github.com/gorilla/mux"
 )
 
-// One want, added to a phone's home screen.
-//
-// iOS reads a few tags off the /w/<id> page at "Add to Home Screen" time — the
-// title, the apple-mobile-web-app-* metas, an apple-touch-icon, and (newer iOS)
-// the web manifest. The mywant-gui server rewrites those tags for /w/<id>; this
-// endpoint is the manifest they point at — one that names the want and, unlike
-// the whole-app manifest, has start_url "/w/<id>" so the icon launches straight
-// into that want.
-//
-// The icon itself is a static PNG shipped with the frontend
-// (mywant-gui web/scripts/gen-want-icons.mjs → /want-icons/<key>-<size>.png),
-// not rendered here.
+// One want added to a phone's home screen: the manifest /w/<id>'s tags point at, start_url "/w/<id>". The
+// icon is a static PNG from mywant-gui (gen-want-icons.mjs).
 
 // handleWantManifest serves GET /api/v1/wants/{id}/manifest.webmanifest.
 func (s *Server) handleWantManifest(w http.ResponseWriter, r *http.Request) {

@@ -9,17 +9,8 @@ import (
 	"mywant/engine/types"
 )
 
-// Stopping the robot, and forgetting what it was told.
-//
-// Both are things a person does to a conversation that is already running, and
-// neither can be done by writing state: the Do agent is blocked inside the
-// agent's own answer and will not look at the want again until it comes back
-// (see fm_server.go). So they reach the live process directly.
-//
-// Only the on-device provider can be stopped this way. claude_code and gemini
-// run a CLI of their own per request and have no resident session to interrupt
-// — asked to stop one of those, this says so rather than reporting a stop that
-// did not happen. Forgetting reaches all of them; see clearWantChatSession.
+// Stopping the robot and forgetting what it was told reach the live process (the Do agent is blocked in the
+// answer). Only the on-device provider can be stopped — others say so; forgetting reaches every provider.
 
 // interruptWantChat stops the turn the agent is in the middle of.
 func (s *Server) interruptWantChat(w http.ResponseWriter, r *http.Request) {
@@ -42,19 +33,8 @@ func (s *Server) interruptWantChat(w http.ResponseWriter, r *http.Request) {
 	s.JSONResponse(w, http.StatusOK, map[string]any{"stopped": true})
 }
 
-// clearWantChatSession forgets the conversation the agent is holding.
-//
-// What it forgets is the agent's own transcript — what it can refer back to.
-// The chat on screen is the want's state and is left alone: the person asked
-// the robot to forget, not to erase what they said. Where it was forgotten is
-// written down instead (cc_session_resets), so the thread can show the break:
-// a history that runs on unmarked past a reset reads as one conversation, and
-// the answers after it look like they ignored everything before.
-//
-// Every provider, not only the on-device one. claude_code and gemini hold their
-// conversation in a session the CLI resumes by id, so forgetting it is dropping
-// the id — the next message starts a new session. Apple FM keeps its session in
-// the resident process, which is reset directly as before.
+// clearWantChatSession forgets the agent's own transcript (claude_code/gemini: drop the session id; Apple FM:
+// reset the process), leaving the chat on screen; the break is written to cc_session_resets.
 func (s *Server) clearWantChatSession(w http.ResponseWriter, r *http.Request) {
 	want := s.findWantByIDOrName(mux.Vars(r)["id"])
 	if want == nil {

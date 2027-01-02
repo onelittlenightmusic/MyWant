@@ -1,20 +1,8 @@
 package server
 
-// stats_batch.go — once an hour, what happened since the last time counted
-// into statistics, kept in state.db for good, a row a key:
-//
-//	stats_bonds   character|type|month         the bonds (want_context.go) by
-//	              want type: what grew since the last count
-//	stats_story   character|type|part|month    the stories (story.go): visits,
-//	              what was gone on to next, asks, how answers went
-//	stats_offers  speaker_kind|person|kind|type|capability|trigger|part|month
-//	              offers made (offer_log.go) and how they were answered
-//	stats_cursor  where each count left off (a row per source)
-//
-// Counted by rule, never by a model. A batch reads only what came after its
-// cursor, adds it to the rows it touches and writes only those that changed.
-// The raw records go on as before (stories gzipped and let go by story.go;
-// offer_log rows after offerLogKeep); what they told is here.
+// stats_batch.go — hourly, counted by rule into state.db for good: stats_bonds (character|type|month),
+// stats_story (…|part|month), stats_offers (speaker_kind|person|kind|type|capability|trigger|part|month),
+// stats_cursor (where each source left off). Only what came after the cursor; only changed rows written.
 
 import (
 	"bufio"

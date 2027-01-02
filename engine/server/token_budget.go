@@ -18,22 +18,9 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// A token budget for GET responses.
-//
-// A reader that can only take so much — the robot's model on an iPhone has
-// 4,096 tokens for everything — asks with ?token-limit=4k, and the response is
-// cut down until it fits: the parts that weigh most and mean least go first.
-// The order comes from measuring real boards (docs/payload-profile.md): a
-// want's history is two thirds of it; bookkeeping, display hints and the
-// framework's own state fields come next; a type's description and each
-// value's meaning stay to the end.
-//
-// Deciding how far to cut does not measure anything on the request. Every
-// ordinary GET that hands out wants or want types is measured afterwards, off
-// the request path, into a ledger (budgetLedger): for each want and type, how
-// many tokens it comes to after each stage. A request with a limit reads the
-// ledger, picks the first stage at which the whole response fits, and cuts
-// once. Only an object the ledger has never seen is measured there and then.
+// A token budget for GETs (?token-limit=4k): the response is cut in a fixed order (history first; description
+// and meanings last, docs/payload-profile.md), the stage chosen from a ledger measured off the request path
+// (budgetLedger); only an object never seen is measured then.
 
 // budgetStage is one step of cutting, applied to every want and want type in
 // a response. Stages apply cumulatively, in the order of budgetStages.

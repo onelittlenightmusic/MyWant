@@ -158,28 +158,8 @@ func (n *Want) UnusedExists(timeoutMs int) bool {
 	return true
 }
 
-// Use attempts to receive data from any available input channel.
-// It first checks an internal cache (filled by UnusedExists) before attempting
-// to receive from the channels directly.
-//
-// Timeout behavior:
-//   - timeoutMilliseconds < 0: infinite wait (blocks until data arrives or channels close)
-//   - timeoutMilliseconds == 0: non-blocking (returns immediately if no data available)
-//   - timeoutMilliseconds > 0: wait up to specified milliseconds
-//
-// Returns: (channelIndex, data, done, ok)
-//   - channelIndex: Index of the channel that provided data (-1 if no data available)
-//   - data: The data received (nil if ok is false)
-//   - done: True if the sender signalled completion
-//   - ok: True if data was successfully received, false if timeout or no channels
-//
-// Usage:
-//
-//	index, data, done, ok := w.Use(1000)
-//	if ok {
-//	    if done { ... }
-//	    fmt.Printf("Received data: %v\n", data)
-//	}
+// Use receives from any input channel (the UnusedExists cache first). timeout <0 blocks, 0 polls,
+// >0 waits that many ms. Returns (channelIndex (-1: none), data, done, ok).
 func (n *Want) Use(timeoutMilliseconds int) (int, any, bool, bool) {
 	var rawPacket any
 	var originalIndex int

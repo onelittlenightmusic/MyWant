@@ -1,36 +1,9 @@
 package server
 
-// want_context_contexts.go — a character's contexts: what it was told and
-// what it answered, which outlive the model that answers for it.
-//
-// A character has one or more contexts, as kubectl has (create, use): each
-// one history, and one in use. Everything its mind is told and answers goes
-// into the context in use, by rule, every turn — a conversation, a question
-// of the board's (an offer) — with when, from whom, and which mind answered;
-// and what is read in (a memory folder, at create or import) goes in as what
-// was told it. Nothing is left out and nothing is cut. Change the mind
-// (characters mind) and the history goes on; change the context (use) and
-// the mind goes on from another.
-//
-// Kept in state.db (they grow with use): table context_turns, a row a turn
-// (id <character>/<context>/<number>, and <character>/<context>/ for the
-// context itself, made with none); table context_current, the context each
-// character uses (default: default). The files from before
-// (want-contexts/character-<id>/<context>.jsonl, current, and the older
-// character-<id>.answers.jsonl) are taken in at first use, renamed .imported.
-//
-// What a turn is given back is a rule too (pastEntries): what in the context
-// shares the most words with what is said now (contextPieces), not this
-// conversation's own; and the latest few when its mind is not the one that
-// answered last, or the context was just put in use — so whoever answers now
-// takes up where it left off.
-//
-//	GET    /api/v1/characters/{id}/contexts                 → {current, contexts: [{name, entries, last_at}]}
-//	POST   /api/v1/characters/{id}/contexts                 {name, entries?} → made
-//	POST   /api/v1/characters/{id}/contexts/{name}/use      → put in use
-//	GET    /api/v1/characters/{id}/contexts/{name}[?q=][&n=] → {entries, total}
-//	POST   /api/v1/characters/{id}/contexts/{name}/entries  {entries} → read in
-//	DELETE /api/v1/characters/{id}/contexts/{name}
+// want_context_contexts.go — a character's contexts (kubectl-like create/use): every turn its mind is told and
+// answers, kept by rule in the one in use, outliving the mind. state.db context_turns (<character>/<context>/<n>)
+// and context_current. Given back: what shares the most words now, and the latest few to a new mind or context.
+// GET/POST /characters/{id}/contexts, POST …/{name}/use, GET …/{name}[?q=&n=], POST …/entries, DELETE.
 
 import (
 	"bufio"

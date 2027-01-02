@@ -12,25 +12,8 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// The CLI's own table of contents, in a form a program can read.
-//
-// Anything that wants to drive this CLI — the mywant-cli skill, the on-device
-// agent's tool, a generated doc — needs to know what commands exist and what
-// each one takes. Written by hand, that list is a copy of this binary that goes
-// stale the day a command is added; every such copy has gone stale at least
-// once. So the binary says it itself: the tree below IS the command tree, read
-// out of Cobra at the moment of asking, and a command added anywhere appears
-// here with no further work.
-//
-// The plugins on PATH are part of that tree, even though they are separate
-// binaries reached by exec: each is asked for its own commands and answers
-// under the name you would type (`gui tile set`). See commands_plugins.go — a
-// verb nothing could find is a verb nobody has.
-//
-//	mywant commands           what can be run, one line each
-//	mywant commands --json    the same, with flags and arguments, for a program
-//	mywant commands --json --safe-only   only the ones that read
-//	mywant commands --core-only          leave the plugins out
+// The CLI's own table of contents, read out of Cobra when asked, plugins on PATH included (commands_plugins.go).
+// mywant commands [--json [--safe-only]] [--core-only].
 
 // CommandInfo is one runnable command, named by the whole path you would type.
 type CommandInfo struct {
@@ -118,18 +101,8 @@ func readOnlyCommand(path string) bool {
 	return readOnlyVerbs[fields[len(fields)-1]]
 }
 
-// The verbs that take something away.
-//
-// "Only reads" and "changes something" is the wrong place to stop when the
-// caller is an agent acting on what somebody said out loud. Moving a tile and
-// deleting a want are both writes, and they are nothing alike: one is a
-// gesture you can take back (see `mywant undo`), the other is a want that is
-// gone, along with everything it was keeping. A misheard name costs a shrug in
-// the first case and the afternoon's work in the second.
-//
-// So the answer has three parts, and the third one is what anything driving
-// this CLI should stop and ask about. Matched on the last word of the path, as
-// readOnlyVerbs is.
+// The verbs that take something away: reads, changes, and destroys — the third is what an agent should stop and
+// ask about. Matched on the path's last word, as readOnlyVerbs.
 var destructiveVerbs = map[string]bool{
 	"delete": true, "remove": true, "uninstall": true, "clear": true,
 	"reset": true, "stop": true, "suspend": true, "disconnect": true,

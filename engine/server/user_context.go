@@ -1,29 +1,9 @@
 package server
 
-// user_context.go — what the person is about now, read from what they asked.
-//
-// 「何時に着く？」「天気は？」 said a minute after 「国分寺までの乗り換え」 are
-// about 国分寺. Each person's last requests (userContextKeep, this hour) are
-// read, after one is answered, by Apple's model into kinds of context
-// (want-spec ContextKinds: place.destination, time.date, people.party_size, …
-// — those some type's parameter takes, and interest.topic):
-//
-//	{"place.destination": "国分寺", "place.origin": "中野坂上", "time.arrive_by": "10:00", "interest.topic": "移動"}
-//
-// kept in the global state, a key a kind under the character's name
-// (Hero.place.destination, Hero.context_at) — read and set there by anyone. A value is kept
-// only as the person said it or a want was made with it, in the kind's form
-// (contextValueOK): the model is small and fills a field it was asked for.
-// Used two ways:
-//
-//   - a parameter not said is filled from it, by the parameter's context
-//     (want-spec ParameterDef.Context — transit_search's to is
-//     place.destination), before home's (home_params.go): what was said, then
-//     this, then home;
-//   - the robot's brief (plan.go) carries it as a line, for the model that
-//     answers.
-//
-// It is worked out after a request, not while one waits: the next one uses it.
+// user_context.go — what the person is about now: their last requests (userContextKeep) read by Apple's model
+// into context kinds (place.destination, time.date, …), kept in global state under the character
+// (Hero.place.destination), only as said (contextValueOK). Fills an unsaid parameter by its Context (before
+// home), and is a line in the robot's brief. Worked out after a request.
 
 import (
 	"context"
@@ -262,7 +242,7 @@ func (s *Server) readUserContext(who string) {
 
 // userContextPrompt: the requests, newest first, with what was made of each —
 // each parameter with the kind it is, where it has one — and the kinds asked.
-// No clock times: the model took one for arrive_by (2026-11-25).
+// No clock times: the model would take one for arrive_by.
 func userContextPrompt(list []userRequest, kinds []string, kindOf func(typ, param string) string) string {
 	var b strings.Builder
 	b.WriteString("These are a person's requests, the LATEST FIRST, with the want made for each:\n")
@@ -405,8 +385,8 @@ func contextValueOK(kind, v string, list []userRequest, thing func(string) bool,
 	switch {
 	case strings.HasPrefix(kind, "place."):
 		// A place only as a want was made with it, or a thing on the board
-		// they said: the model wrote a whole request as the destination
-		// (2026-11-25).
+		// they said: else the model may write a whole request as the
+		// destination.
 		return made(v) || (thing != nil && thing(v) && saidWord(v))
 	case kind == "time.date":
 		return userContextDate.MatchString(v) && (made(v) || dateSaid(v, list, now))
@@ -453,7 +433,7 @@ func contextValueOK(kind, v string, list []userRequest, thing func(string) bool,
 // madeContext is what the wants made say of each kind, the latest first: a
 // kind the model left empty, or wrote what was not said for, is the last
 // want's made with it — 「荻窪から吉祥寺」 then 「スマートゴルフの予約は？」 is
-// still on the way to 吉祥寺, where the model wrote スマートゴルフ (2026-11-25).
+// still on the way to 吉祥寺, though the model may write スマートゴルフ.
 func madeContext(list []userRequest, kindOf func(typ, param string) string) map[string]string {
 	out := map[string]string{}
 	for i := len(list) - 1; i >= 0; i-- {

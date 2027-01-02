@@ -9,28 +9,8 @@ import (
 	types "mywant/engine/types"
 )
 
-// The words a picture is drawn from — 作る in the GUI's ArtMaker (lib/art).
-//
-// Image Playground reads English best, and "東京タワー" drawn well is a red
-// lattice tower, not the words; so before anything is drawn a model says, in
-// a few English words, what the picture should show. What it is asked, and
-// what becomes of its answer, are here, once. The model is wherever there is
-// one:
-//
-//   - this server's own (fmtool, on a Mac): it answers here, and the page has
-//     the words (prompt) with nothing more to do;
-//   - otherwise (Fly: Linux) the page is handed the request (ask, warm) and has
-//     whatever frames it — the iPhone app, Chrome on a Mac through the
-//     extension's fmtool — run it on its own model (their `generate`), then
-//     puts the answer together as it is told (suffix, limit), or falls back to
-//     the value itself (fallback).
-//
-// So the iPhone and the Mac carry no knowledge of what a picture's words should
-// be, only a model to ask: the same picture is asked for the same way
-// wherever 作る is pressed, and changing how is a change here.
-//
-//	POST /api/v1/art/describe  {value, subtype, instead?, context?, language?}
-//	  → {ask, warm, suffix, limit, fallback, prompt?}
+// The English words a picture is drawn from (Image Playground): this server's fmtool answers here, else the
+// page is handed the ask (warm, suffix, limit, fallback) for its own model. POST /api/v1/art/describe.
 
 // artIconStyle is said after every description: a picture laid on the floor
 // under a ball is small, and reads as an icon or not at all. In the language

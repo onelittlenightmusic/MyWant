@@ -1,22 +1,9 @@
 package server
 
-// Whether a want's new answer is pushed to the phone: asked of Laya, with the
-// question the robot's initiative asks (newsQuestion) — is it news the person
-// wants now? Every answer is still a notice, in the list as before; only the
-// push, the one that lights the phone, waits on the answer. A song changing
-// is a notice; a seat coming free is a push.
-//
-// It is the same answer the robot acts on: asked once here, handed to the
-// initiative (initiativeEvent.News), kept in the robot's story (decide) with what
-// became of the push, and taught by what the person did after it — opened the
-// notice, or spoke to the robot (robot_initiative_learn.go). A notice held
-// back can still be opened from the list, so a held one that mattered still
-// says so.
-//
-// Only while the initiative is on (MYWANT_ROBOT_INITIATIVE=1): it is what
-// learns from the answers. Pushed as before when no worker answers, when Laya
-// is unsure (p(news) at or above pushNewsMin), and for a type that says
-// `push-filter: none` (what must always reach the person).
+// Whether a want's new answer is pushed: Laya asked newsQuestion; every answer is still a notice, only the push
+// waits. The answer goes to the initiative, the robot's story (decide) and is taught by what the person did.
+// Only with MYWANT_ROBOT_INITIATIVE=1; pushed as before with no worker, p(news) ≥ pushNewsMin, or
+// `push-filter: none`.
 
 import (
 	"fmt"

@@ -30,18 +30,8 @@ type PictureLocals struct{}
 // cells — the radius of the pin picker on the canvas.
 const maxPictureReach = 5
 
-// PictureWant keeps one photograph and where on the board it is pinned.
-//
-// The photo is drawn by the canvas on the ground beside the want's tile; this
-// want only owns the facts: the link it was given (url), the image that link
-// resolves to (image_url), and the pin — a grid offset from the tile
-// (pin_dx, pin_dy). The pin is moved via POST /api/v1/webhooks/{id} with
-// {"action":"pin","dx":..,"dy":..}, and the link can be replaced with
-// {"action":"set_url","url":".."}.
-//
-// It also reads the words in the photo once (text), and remembers the
-// questions it has been asked and whether each answer was right (answers) —
-// see readText and recordAnswer.
+// PictureWant keeps one photo (url, image_url) and its pin beside the tile (pin_dx, pin_dy;
+// webhook pin / set_url), the words in it (text) and the questions asked of it (answers).
 type PictureWant struct{ Want }
 
 func (p *PictureWant) GetLocals() *PictureLocals {
@@ -336,19 +326,8 @@ func (p *PictureWant) resolve() {
 	p.StoreLog("[PICTURE] %s → %s", link, img)
 }
 
-// resolvePictureURL returns the image a link points at.
-//
-// A Google Photos share link (photos.app.goo.gl/…, photos.google.com/share/…)
-// is an HTML page whose og:image is the shared photo, served from
-// lh3.googleusercontent.com with a size suffix sized for a link preview; the
-// suffix is replaced with one sized for the board.
-//
-// A photos.google.com address that is not a share link is the photo's place in
-// somebody's own library, which only they can open signed in — it is refused
-// with a message that says what to paste instead. Anything else must actually
-// be an image: it is fetched and its Content-Type checked, so a page, a login
-// redirect or a dead link is reported rather than recorded as resolved and
-// left to fail silently in an <img>.
+// resolvePictureURL: a Google Photos share link → its og:image, resized for the board; a
+// library address is refused; anything else must be served as an image.
 func resolvePictureURL(ctx context.Context, client *http.Client, link string) (string, error) {
 	u, err := url.Parse(link)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

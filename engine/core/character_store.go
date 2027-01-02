@@ -34,7 +34,7 @@ type Character struct {
 	// flag/star on the marked option/state in that want's card UI, toggled via
 	// the X key/button. Keyed by target rather than by want instance so a mark is
 	// a shareable asset: it survives redeploys and means the same thing in
-	// another install, where the instance UUIDs it used to name do not exist.
+	// another install, where instance UUIDs do not exist.
 	AuraDefaults map[string]AuraMark `yaml:"auraDefaults,omitempty" json:"auraDefaults,omitempty"`
 	// AuraCardWantID is the want this character has bookmarked as their "aura
 	// card" — an ordinary want whose tile/card visually represents this
@@ -70,12 +70,10 @@ type Character struct {
 	// (baseSpeedCellsPerSec), so an existing character with no opinion here
 	// moves exactly as it always did.
 	Speed float64 `yaml:"speed,omitempty" json:"speed,omitempty"`
-	// Display is how this character likes the app to look and sound: the
-	// settings that used to live in the global config and are now chosen per
-	// person, because a character IS a person here and two of them share a
+	// Display is how this character likes the app to look and sound, chosen
+	// per person, because a character IS a person here and two of them share a
 	// server. Everything in it is optional — an empty field means "the built-in
-	// default", so a character created before any of this looks exactly as it
-	// always did.
+	// default".
 	Display CharacterDisplay `yaml:"display,omitempty" json:"display,omitempty"`
 
 	// Labels are the character's own labels, as a want or a thing carries
@@ -83,21 +81,8 @@ type Character struct {
 	// replaces the map rather than writing into it: characters are handed out
 	// by copy (List, Get), and a copy shares this map — see labels.With.
 	Labels map[string]string `yaml:"labels,omitempty" json:"labels,omitempty"`
-	// Shape is the outline this character is drawn inside wherever they appear:
-	// standing on the canvas, on somebody else's screen, in the minimap. One of
-	// the ids the frontend's shape catalog offers ("circle", "star", "ship",
-	// "airplane", …); empty means the circle everybody was before shapes
-	// existed, so no stored character needs migrating.
-	//
-	// Identity, alongside Name/Avatar/Color, rather than one of the Display
-	// preferences above: everyone sharing the board sees a person in the shape
-	// that person chose. That is the whole reason a shape is worth having on
-	// top of a colour — it still tells two people apart at minimap size, under
-	// a glow, or for someone who does not separate those two hues.
-	//
-	// Deliberately not validated against a list here: the catalog is the
-	// frontend's, it grows there, and an id this server has never heard of
-	// draws the default circle rather than nothing (see characterShapePath).
+	// Shape is the outline the character is drawn in everywhere (the frontend's catalog: circle,
+	// star, ship…); empty is the circle. Identity, seen by everyone; not validated — an unknown id draws the circle.
 	Shape string `yaml:"shape,omitempty" json:"shape,omitempty"`
 	// AvatarImage is the character's own picture, drawn in place of the Avatar
 	// emoji wherever a face is drawn (the emoji stays, for what cannot draw a
@@ -182,20 +167,9 @@ func (d *CharacterDisplay) moveToExt() {
 	d.LegacyCanvasDesign = ""
 }
 
-// AuraTarget addresses what an aura mark is about. Scope (Kind+Name) names
-// something that exists identically in any install — never an instance UUID,
-// which is what makes a mark portable. Path locates a point within that scope,
-// and its grammar belongs to the Kind: only the resolver for a Kind parses it,
-// so a new Kind adds a resolver rather than changing this struct.
-//
-// A mark's Kind also says what the mark *does* (see AuraMark.Role):
-//   - "wantType" is a BINDING target. Name is the want type name, Path is
-//     "<section>/<key>" (section: current/goal/plan/internal, or "parameter"
-//     for a spec param). The mark's value is applied to that field.
-//   - a CATALOG kind (e.g. "place", "site") is a DEFINITION target. Name is the
-//     name being defined, Path is empty (the whole object) or a sub-field. The
-//     mark's value *is* the definition that name resolves to — nothing is
-//     "applied"; other things reference it by name.
+// AuraTarget addresses what a mark is about: Kind+Name the same in any install, Path parsed only
+// by the Kind's resolver. "wantType" is a BINDING (Path "<section>/<key>", the value applied); a
+// catalog kind (place, site) is a DEFINITION (the value is what the name resolves to).
 type AuraTarget struct {
 	Kind string `yaml:"kind" json:"kind"`
 	Name string `yaml:"name" json:"name"`
@@ -226,19 +200,8 @@ func (t AuraTarget) SectionKey() (string, string) {
 	return t.Path, ""
 }
 
-// AuraMark is one character's mark on a target. It does one of two things,
-// decided by whether its target is a binding or a definition:
-//
-//   - BINDING (Target.IsBinding): Value is a scalar applied to a want field
-//     when an aura covering that want activates. Mode set/endorse governs
-//     whether it is written back at all.
-//   - DEFINITION (catalog target): Value is the object the target's name
-//     resolves to — e.g. place "会社" → {lat, lng, radius}. It is stored and
-//     read by name; nothing applies it to a want.
-//
-// Value is `any` precisely so it can hold both a scalar and a structured
-// definition. A pre-existing mark whose value was a plain string simply
-// unmarshals as a string here — no migration needed for the widening.
+// AuraMark is one character's mark on a target: a BINDING's scalar applied when an aura covers
+// the want (Mode set/endorse), or a DEFINITION's object read by name. Value is `any` for both.
 type AuraMark struct {
 	Target AuraTarget `yaml:"target" json:"target"`
 	Value  any        `yaml:"value"  json:"value"`

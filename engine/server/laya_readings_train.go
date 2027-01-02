@@ -1,26 +1,8 @@
 package server
 
-// Teaching Laya to read requests: which magic sentence one is (magic_laya.go),
-// how its time is read and whether it is a time to leave or to arrive
-// (time_reading.go).
-//
-// Laya untrained read 「10分後に国分寺から中野坂上に行きたい」's time as
-// 今から N 時間後 and 「明日の9時40分までに荻窪から銀座」 as no request at all
-// (2026-11-24). Its heads — fitted on Laya's own reading of labelled rows, and
-// used only where they read held-out rows better than Laya alone — are what
-// make it right. The rows come from the types themselves: each type's asks
-// (want-spec asks: what is said, when, and the parameters it is to make),
-// said again of other places and numbers; the robot's own (where, how); and
-// talk that asks for nothing. Nothing of a type is written here: a type
-// added with its asks is taught by the next training. What people correct
-// later is to be added to them.
-//
-//	POST /api/v1/laya/train-readings   starts it (a training runs minutes)
-//	GET  /api/v1/laya/train-readings   where it stands, and what it came to
-//
-// The heads are kept with the others (keepInitiativeHeads, merged). The
-// magic sentence's options are the sentences on the board now: a type added
-// or taken away is another question, untrained until this runs again.
+// Teaching Laya to read requests (magic_laya.go) and times (time_reading.go): heads fitted on rows from each type's
+// asks, the robot's own and plain talk, used only where they beat Laya on held-out rows.
+// POST/GET /api/v1/laya/train-readings; heads kept with the others; a changed sentence set is untrained.
 
 import (
 	"encoding/json"

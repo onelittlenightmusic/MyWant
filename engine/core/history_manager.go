@@ -32,18 +32,8 @@ func NewHistoryManager() *HistoryManager {
 	}
 }
 
-// History budgets, in bytes of the entries as JSON (roughly — see approxSize).
-//
-// The rings cap how many entries they keep, not how big one is. A state entry
-// holds whatever was written within its second, and a robot's holds every
-// response it has given — 36KB a snapshot. That was written into state.yaml on
-// every change and sent with the want each time it was asked for, and no one
-// reads two hundred of them. So each history keeps its newest entries while
-// they fit its budget, and always its newest one.
-//
-// The answers (resultHistory) are not cut: they are what the board pages
-// through, notices name them by id, and the ring already keeps only twenty
-// distinct ones.
+// History budgets, in bytes of the entries as JSON (approxSize): each history keeps its newest
+// entries while they fit, always its newest one. The answers (resultHistory) are not cut.
 const (
 	stateHistoryBudget     = 64 << 10
 	parameterHistoryBudget = 32 << 10

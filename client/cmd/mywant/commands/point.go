@@ -7,18 +7,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Point at anything on the board, by name.
-//
-// `thing point` and `wants point` each need the asker to know which of the two
-// they are naming, and that is knowledge about how the board is built rather
-// than about what is on it. Somebody looking at it — a person, or something
-// answering for one — says "spotify-instance" or "新宿" and means "that, there".
-// Asked with the wrong family the answer was "no such thing", about something
-// plainly on the board.
-//
-// So this looks in both: things first (a named value is what most names are),
-// then wants. Each of the two keeps its own command for when the family is
-// known and the distinction matters.
+// Point at anything by name: things first, then wants (`thing point` / `wants point` remain for one family).
 var PointCmd = &cobra.Command{
 	Use:     "point <name>",
 	Short:   "Where anything on the board is: say the cell AND send the robot there",

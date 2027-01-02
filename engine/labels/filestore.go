@@ -17,9 +17,7 @@ import (
 // What is on disk is always the truth: a hand edit is picked up on the next
 // call. The file is parsed again only when it has changed (its size or
 // modification time), not on every call — the board's thing motion asks for
-// every label four times a second, and parsing the world's label file each
-// time was the most CPU the idle server spent (2026-11-17: 37% of it, the file
-// 56KB). Written on every change. Every read hands back copies.
+// every label four times a second. Written on every change. Every read hands back copies.
 type FileStore struct {
 	mu   sync.Mutex
 	path string

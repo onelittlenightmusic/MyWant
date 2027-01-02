@@ -2,15 +2,9 @@ package mywant
 
 // mrs_runner.go — the one place a Machine-Readable Skill script is executed.
 //
-// There used to be two nearly identical implementations: mrsRunScript (used by
-// agent.yaml plugin agents) and runMRSSkillWithArgs (used by the older
-// skill_path want types). Both spawned `python3 <script> <args...>` per call
-// and read a stream of JSON objects back. They disagreed on the details —
-// only one captured stderr, only one forwarded _progress lines — so a plugin's
-// failure was legible or not depending on which generation it belonged to.
-//
-// They are unified here, and the unification is what makes residency possible:
-// with a single entry point, `serve: true` in a plugin's agent.yaml turns the
+// agent.yaml plugin agents and skill_path want types run through here alike —
+// stderr captured, _progress lines forwarded — and a single entry point is
+// what makes residency possible: `serve: true` in a plugin's agent.yaml turns the
 // per-call spawn into a request to a process that is already alive. That
 // matters because the spawn, not the work, is the cost — a door observation
 // measured 57ms end to end, of which 0.11ms was the HTTP GET it exists to do
@@ -416,9 +410,8 @@ func (p *residentProc) request(ctx context.Context, opt MRSRunOptions) (map[stri
 // callEnded says why a call's context ended before it answered. Its own
 // timeout (an agent's timeout_seconds) running out is one reason; the want it
 // runs for stopping — restarted by a config change, suspended, deleted — and
-// taking its agents with it is the other, and the far more common one. Both
-// used to read "timed out", which sent a look at a restart burst off hunting
-// for something slow.
+// taking its agents with it is the other, and the far more common one. Told
+// apart, a restart burst is not mistaken for something slow.
 func callEnded(what string, ctx context.Context) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return fmt.Errorf("%s timed out: %w", what, ctx.Err())

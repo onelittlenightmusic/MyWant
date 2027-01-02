@@ -11,20 +11,8 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// Who said what, in the order it was said.
-//
-// Each browser could work this out for itself — the messages are in the wants
-// and the cursors, and a tab watching both can see them arrive. But then the
-// conversation exists only where somebody was already watching: a tab opened a
-// moment later shows an empty column, two tabs can disagree about the order
-// when their polls interleave differently, and nothing outside the browser can
-// read it at all. An ordering is a fact about the world, so the world keeps it.
-//
-// Deliberately small and in memory. This is the last few things that were said,
-// for a panel that shows the last few things that were said — the durable record
-// of a conversation is the chat want's own message history, and the work log
-// keeps the archive. Losing this on restart costs a column that repopulates as
-// soon as anyone speaks.
+// Who said what, in order, kept by the server so every tab and outside reader agree. Small and in memory: the
+// chat want's history is the durable record.
 
 // SpeechEntry is one thing a character said.
 type SpeechEntry struct {
@@ -84,8 +72,7 @@ func recordSpeechAs(characterID, text, source, kind string) {
 	}
 	speechMu.Unlock()
 	// Said to every page as it is said (moments.go), at the same `at` as the
-	// record — what a page that reads both tells one from the other by. Each
-	// tab used to ask for what was new every second.
+	// record — what a page that reads both tells one from the other by.
 	m := speechMoment("character", characterID, text, "")
 	m.At = at
 	m.Mark = kind
@@ -147,17 +134,8 @@ func characterIDForChatWant(want *mywant.Want) string {
 	return ""
 }
 
-// recordRobotSayFromGUIState notices `mywant guiex robot say` going past.
-//
-// The robot's words arrive as a gui_state write rather than as a cursor message
-// or a chat want, because the robot has no browser publishing a cursor and its
-// want is a coding agent rather than a mailbox. Three ways of speaking, then —
-// but one conversation, so this is where the third one joins it.
-//
-// Gated on the nonce actually changing. The dashboard rewrites the whole
-// gui_state block on every debounce, so the same message goes past again and
-// again; the nonce is what `say` bumps and a rewrite does not, and it is
-// already what tells the frontend a command is new.
+// recordRobotSayFromGUIState joins `mywant guiex robot say` (a gui_state write) to the conversation, only when
+// its nonce changes (the dashboard rewrites gui_state often).
 func recordRobotSayFromGUIState(want *mywant.Want, updates map[string]any) {
 	message, _ := updates["robot_message"].(string)
 	if message == "" {
@@ -186,18 +164,8 @@ func toInt64(v any) int64 {
 
 // ── Addressing the robot ─────────────────────────────────────────────────────
 
-// robotMention is how you hand something to the robot's coding agent.
-//
-// Everything anybody types used to go there — the header bubble posted
-// straight to the robot's webhook, and nothing else reached it. That made the
-// agent the default listener for every remark, including the ones meant for
-// the room, and made talking to the room impossible from the one input box
-// most people use.
-//
-// So the rule inverted: everything said is speech, and the agent is addressed
-// on purpose. One rule, applied where the utterance is recorded, so it holds
-// for the header bubble, `mywant guiex i say`, a chat want and anything added
-// later without each of them having to remember it.
+// robotMention addresses the robot's coding agent on purpose; everything else said is speech to the room. One
+// rule, where the utterance is recorded, for every way of speaking.
 const robotMention = "@robot"
 
 // forwardToRobotIfAddressed hands an utterance to the robot's coding agent when
@@ -223,21 +191,8 @@ func (s *Server) forwardToRobotIfAddressed(speakerID, text string) {
 		log.Printf("[Speech] %s addressed the robot, but no robot want exists", speakerID)
 		return
 	}
-	// Talking to the robot is a conversation, and it stays one: the message
-	// goes to the robot's own want, which answers with whichever provider it is
-	// set to (fm, on this machine — see agent_fm.go). A goal want was tried
-	// here and is the wrong shape for chat: every remark became a tile on the
-	// board, and a question that wanted a sentence back got a work item. What
-	// plans and runs several commands is `mywant do`, asked for on purpose.
-	//
-	// What they can see goes with what they said, though. A question asked at a
-	// board is half gesture — "これ消して", "ここに置いて" — and the gesture is
-	// the speaker's own position, which this server knows and used to drop on
-	// the way out. See contextForSpeaker; it says nothing when nothing is known.
-	//
-	// Beside the words, not in them: the model reads the two together, the
-	// chat shows what was said — a person shown their own question with a
-	// paragraph about canvas coordinates under it reads it as something wrong.
+	// Talking to the robot goes to its own want, answered by its provider (`mywant do` is for multi-step work). What
+	// the speaker can see goes beside the words (contextForSpeaker), read by the model, not shown in the chat.
 	context := s.contextForSpeaker(speakerID)
 	// Written straight into the want's state rather than posted back through
 	// our own HTTP endpoint: same destination, one fewer round trip, and no way

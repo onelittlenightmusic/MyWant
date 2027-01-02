@@ -46,15 +46,9 @@ func (w *DynamicBackgroundWant) Progress() {}
 // source_image_url is injected by the engine via spec.imports.
 //
 // Each tick asks what the named character is wearing and, if it is not this
-// picture, dresses them in it. It used to ask itself instead — comparing the
-// incoming URL against the one it remembered applying, and doing nothing when
-// they matched. Everything about that memory could be true while the screen
-// disagreed: point the want at somebody else and the URL had not changed, so
-// nobody was dressed and the previous character kept a picture that was no
-// longer theirs; clear a character's background by hand and it never came
-// back, because the want was still sure it had applied it.
-//
-// Asking the character is the same work and cannot drift: what is applied is
+// picture, dresses them in it. A memory of the URL it applied could be true
+// while the screen disagrees (the want pointed at somebody else, a background
+// cleared by hand); asking the character is the same work and cannot drift: what is applied is
 // read from where it is applied.
 func dynamicBackgroundMonitorFn(_ context.Context, want *Want) (bool, error) {
 	applied, status, failure := dynamicBackgroundDress(want)
@@ -100,11 +94,9 @@ func dynamicBackgroundDress(want *Want) (applied, status, failure string) {
 	// Whose board this dresses.
 	//
 	// A background belongs to a person: it is something a character chose to
-	// look at, and two people sharing a server need not share a picture. There
-	// used to be a server-wide one underneath, which meant a picture nobody
-	// had chosen could not be traced to anybody and could not be told from
-	// another's — so a want that names no one now says so rather than dressing
-	// everybody's board at once.
+	// look at, and two people sharing a server need not share a picture. A
+	// want that names no one says so rather than dressing everybody's board
+	// at once.
 	characterID := want.GetStringParam("character_id", "")
 	if characterID == "" {
 		return "", "waiting: set character_id to whose canvas this dresses", ""

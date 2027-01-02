@@ -19,21 +19,8 @@ import (
 	"github.com/gorilla/mux"
 )
 
-// A turn: one go of talking to the robot from elsewhere — what was asked,
-// what the robot did about it, and what it answered.
-//
-// The model that answers may be on a phone, but the robot is here, and so is
-// its record. A question that ends in the robot walking to 荻窪 is not a
-// question and an answer with a walk somewhere off the record: it is one
-// exchange, kept whole on the robot's want (fm_turns), so any screen can read
-// it and it can be played again.
-//
-// A turn is built live — opened with the question, each tool call recorded as
-// it is run (/tools/call with the turn's id), closed with the answer — or posted
-// whole afterwards, by a device that worked without this server and brings
-// the exchange back: its steps not yet run here are run then. Either way the
-// robot's chat shows it the way it shows its own: the question, the steps as
-// its working log, the answer in its voice.
+// A turn: one go of talking to the robot — question, each tool call, answer — kept whole on its want (fm_turns),
+// built live (/tools/call with the turn id) or posted afterwards (steps not yet run are run then).
 
 // robotStep is want-spec's RobotStep: one tool run.
 type robotStep = ws.RobotStep
@@ -447,17 +434,8 @@ func (s *Server) robotShowStepAs(b robotBody, step robotStep, prefix string) {
 	types.RecordCCActivityDetail(robot, "tool", firstLine(summary, 120), step.Output)
 }
 
-// robotAlignPlace keeps what the robot does in step with what it says.
-//
-// An answer that says 「ここに『荻窪→中野坂上』があります」 is a gesture as
-// much as words: the person looks where the robot stands. On Fly the robot
-// said it standing on 荻窪 station — it had walked there for the question
-// before, and this turn's deploy left it where it was. So when the answer
-// says here (ここ, こちら, here) and nothing in this turn walked the robot, the
-// thing or want it names — the longest name of the board's found in the
-// answer, so 「荻窪→中野坂上」 is not taken for 荻窪 — is where it goes, as a
-// step of the turn like any other. A turn that did walk it is left alone: the
-// walk is what the model chose to show, and the answer is about that.
+// robotAlignPlace: when an answer says here (ここ, こちら) and nothing in the turn walked the robot, it goes to
+// the longest board name found in the answer, as a step of the turn.
 func (s *Server) robotAlignPlace(turn robotTurn) *robotStep {
 	if !robotSaysHere(turn.Answer) {
 		return nil

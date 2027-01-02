@@ -10,26 +10,9 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// What needs a person, across everything that is running — the list behind
-// the control pill's attention button, which warps to where each thing is.
-//
-// Five kinds, each answering "go where?" differently:
-//   - approval:    a want is waiting on a yes (pending_command, or the
-//                  waiting_user_action status). Answered in the GUI.
-//   - alert:       one of the want's own promises holds (spec.alerts) — its
-//                  person said "call me when this happens". Looked at in the GUI.
-//   - want_error:  a want failed (failed / config_error / module_error) —
-//                  not one failing for a passing reason (the network) that is
-//                  being run again and has not failed for an hour yet.
-//                  Looked at in the GUI.
-//   - web_failed:  an automated run in a browser tab (browser-run) came back
-//                  with an error. Looked at in that tab — its URL.
-//   - needs_human: such a run reached a page only a person can get past (a
-//                  login, a CAPTCHA), as the extension judged it. That tab too.
-//
-// The first three are read off the wants every time; the last two are events
-// the extension reports, kept here until a later run of the same URL
-// succeeds — the tab working again is what makes them no longer news.
+// What needs a person (the attention button): approval (a want waiting on a yes), alert (spec.alerts holds),
+// want_error (failed, not a passing failure being retried for under an hour), web_failed and needs_human (a
+// browser run's error or a login/CAPTCHA, kept until the URL runs again fine).
 
 // AttentionItem is one thing needing a person.
 type AttentionItem struct {

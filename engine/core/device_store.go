@@ -8,30 +8,9 @@ import (
 	"sync"
 )
 
-// What this install knows about the browsers that connect to it.
-//
-// These three settings used to live in the gui_state want's state, which is the
-// wrong shelf for them twice over. A world's GUI snapshot is written when the
-// world is left and replayed over the live state when it is entered
-// (world_gui_state.go), so switching worlds restored whichever browser was
-// pinned the last time you left that world — and `homeBrowserDevice`, unlike
-// the two location fields, had no second copy to be rescued from. That is why
-// "set home" kept coming undone. The two location fields were rescued by being
-// duplicated into config.yaml and overlaid on every read, which worked and said
-// plainly that they did not belong where they were.
-//
-// A pinned browser is a fact about THIS MACHINE, not about a world: which
-// window browser work runs in, and which one is sending its location. Nothing
-// about it should change because you looked at a different board. So it gets a
-// file of its own, beside characters.yaml, and gui_state carries it only as a
-// live mirror for clients to read.
-//
-// The device ROSTER is deliberately not here. Who is connected right now is
-// presence, not configuration — entries expire in minutes and every browser
-// re-announces itself every thirty seconds — so it stays in gui_state where the
-// heartbeat writes it, and is simply kept out of world snapshots along with
-// these (see guiStateVolatileKeys). A file that remembered who was online would
-// only ever be wrong.
+// What this install knows about the browsers connecting to it, in a file of its own beside
+// characters.yaml: a fact about this machine, not a world (a world's GUI snapshot would put it back).
+// The live roster stays in gui_state, kept out of world snapshots (guiStateVolatileKeys).
 type DeviceSettings struct {
 	// BrowserDevices are the browsers (and apps) that take browser-run work.
 	// Any of them takes the next errand as it asks for one — no order, no
@@ -39,8 +18,8 @@ type DeviceSettings struct {
 	// shut, a Chrome closed) leaves the work to the others instead of holding
 	// it. Empty means any browser that asks, as before there was a choice.
 	BrowserDevices []string `yaml:"browserDevices,omitempty" json:"browserDevices"`
-	// HomeBrowserDevice is the one browser the work used to be pinned to.
-	// Read from an older file and moved into BrowserDevices (load); never
+	// HomeBrowserDevice is a single pinned browser, as an older file has it.
+	// Read from that file and moved into BrowserDevices (load); never
 	// written again.
 	HomeBrowserDevice string `yaml:"homeBrowserDevice,omitempty" json:"-"`
 	// ActiveLocationDevice is the browser currently sending geolocation.
@@ -244,8 +223,8 @@ func (m *deviceManager) ApplyGUIUpdates(updates map[string]any) {
 	}
 }
 
-// AdoptLegacy takes the values that used to be duplicated into config.yaml,
-// for an install that had them there before this file existed. Only fills what
+// AdoptLegacy takes these values from config.yaml, for an install that has
+// them there. Only fills what
 // is still empty, so it can run on every startup without ever undoing a
 // setting made since.
 func (m *deviceManager) AdoptLegacy(activeLocationDevice, locationWantID string) {

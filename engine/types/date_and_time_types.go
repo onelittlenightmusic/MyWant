@@ -16,20 +16,8 @@ func init() {
 // DateAndTimeLocals holds type-specific local state to detect changes.
 type DateAndTimeLocals struct{}
 
-// DateAndTimeWant is a persistent user-control that lets the user pick a date
-// and time (hour/minute/second). The selected value is stored as a datetime
-// ISO-8601 string ("YYYY-MM-DDTHH:MM:SS") in the "datetime" current-state key,
-// which is exposable so downstream wants can consume it.
-//
-// The individual parts (date, hour, minute, second) are also stored as separate
-// current-state keys so the frontend card can read/write them individually via
-// PUT /api/v1/states/{id}/{key}.
-//
-// Example expose entry to propagate the selected datetime:
-//
-//	exposes:
-//	  - currentState: datetime
-//	    asGoal: scheduled_at
+// DateAndTimeWant: a user-control for a date and time, kept as ISO-8601 in `datetime`
+// (exposable), with date/hour/minute/second as their own keys for the card.
 type DateAndTimeWant struct{ Want }
 
 func (d *DateAndTimeWant) GetLocals() *DateAndTimeLocals {

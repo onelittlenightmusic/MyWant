@@ -1,22 +1,8 @@
 package server
 
-// handlers_oauth_token.go — the server's token of a service it signs in to
-// (types/oauth_token.go), lent to a want's own script:
-//
-//	POST /api/v1/wants/{id}/oauth/{provider}/token  {"scope", "purpose"?, "ask_consent"?, "renew"?}
-//	POST /api/v1/wants/{id}/google/token            (the same, provider google)
-//	  → {"access_token"}                     a short-lived access token for scope
-//	  → 409 {"consent_url", "reason"?}       the person has to sign in first
-//
-// A type need not be built into the engine to use a service the server signs
-// in to: its script asks for an access token here (Gmail with Google's, the
-// spotify type with Spotify's). Only for the scopes its type declares (label
-// <provider>-scopes) — a script cannot reach the rest of the account through
-// it — and never the refresh token or the app's secret, which stay on the
-// server. With none able to, the want's auth_url is set to the consent screen
-// and, for a provider that asks on the board (Google), the person is asked
-// there, as the built-in types do; ask_consent asks again when the service
-// refused the token for want of the scope.
+// handlers_oauth_token.go — the server's service token lent to a want's script: POST /api/v1/wants/{id}/oauth/
+// {provider}/token (and …/google/token) {scope, purpose?, ask_consent?, renew?} → {access_token}, or 409
+// {consent_url}. Only the scopes its type declares (<provider>-scopes); never the refresh token or secret.
 
 import (
 	"context"

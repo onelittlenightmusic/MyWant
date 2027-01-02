@@ -553,19 +553,9 @@ func (s *Server) setupRoutes() {
 	api.HandleFunc("/speech", s.listSpeech).Methods("GET", "OPTIONS")
 	api.HandleFunc("/speech", s.postSpeech).Methods("POST")
 
-	// The board robot, for two kinds of model:
-	//
-	//   tools — the robot's tools and how to use them, for a model that works
-	//           them itself (Claude, through the MCP server): tools.go.
-	//   plans — for a small on-device model (Apple's FoundationModels, on an
-	//           iPhone or a Mac): the server helps it decide (brief, params)
-	//           and keeps what it decided as a Plan; nothing is done: plans.go,
-	//           plan.go.
-	//   acts  — a Plan carried out: posted, it is done (the same tool runs as
-	//           tools/call), its progress written into it as a Job's: acts.go.
-	//
-	// turns records a question and what was done for it, for every chat
-	// (turns.go).
+	// The board robot, for two kinds of model: tools (a model working them itself, through MCP: tools.go), plans
+	// (a small on-device model helped to decide, kept as a Plan: plans.go, plan.go), acts (a Plan carried out: acts.go);
+	// turns records each question and what was done (turns.go).
 	api.HandleFunc("/tools", s.handleToolsList).Methods("GET")
 	api.HandleFunc("/tools/call", asyncable(s.handleToolsCall)).Methods("POST")
 	// Asked with Prefer: respond-async, answered at once and fetched from

@@ -11,29 +11,9 @@ import (
 	. "mywant/engine/core"
 )
 
-// What a request to the robot is about, decided before anybody answers it.
-//
-// The robot used to find out what it had been asked about from whatever the
-// model did: if the command it chose happened to read a picture, the answer
-// was taken from the picture. The model is a poor judge of that. Asked for the
-// score in a photo, the on-device model ran `point` and answered with where the
-// photo stands; asked the same thing again, it ran nothing at all and answered
-// from memory. Whether a question is about a photo is not a matter of taste, so
-// it is settled here, first, from what was said and where it was said:
-//
-//  1. a want named in the question — "picture-instanceの写真のスコアは？";
-//  2. failing that, a pointing word — これ, この写真, this — and the tile the
-//     person is standing on or beside, from the position line the server
-//     appends to what they said (contextForSpeaker in speech_context.go).
-//
-// Only wants that are answered in their own way are looked for — a picture
-// today. For everything else the provider answers as it always has.
-//
-// What is common to every provider lives here: finding the subject, putting
-// the photo and its words where the answerer can see them, and keeping the
-// answer on the picture. How the photo is shown differs — Claude is told the
-// file and opens it, the on-device model is handed it (agent_fm.go) — and
-// nothing else does.
+// What a request to the robot is about, settled before it is answered: a want named in it,
+// else a pointing word and the tile the person stands on. Only pictures for now; the photo
+// and its words are put where each provider can see them, and the answer kept on it.
 
 // subjectTypes are the want types a request is checked against.
 var subjectTypes = map[string]bool{"picture": true}

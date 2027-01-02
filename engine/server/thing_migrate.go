@@ -58,13 +58,8 @@ func thingPath(name string) string {
 
 // ── Definitions move out of characters.yaml and into the ledger ──────────────
 //
-// A name given to a value used to live in two places: the catalog kept the
-// name, and the character who signed it kept the name→value pair. That made the
-// character file the only place a thing's value existed, which is backwards —
-// the thing is the record. The ledger now carries name, value, author, want and
-// time on one line, so the copy on the character is redundant.
-//
-// This moves each definition mark into the ledger (if it is not already there)
+// The thing is the record: the ledger carries name, value, author, want and
+// time on one line. This moves each definition mark into the ledger (if it is not already there)
 // and then clears it from the character, leaving characters.yaml holding only
 // want-type bindings, which really are the character's own.
 func (s *Server) migrateAuraDefinitionsToLedger() {
@@ -122,13 +117,6 @@ func clearAuraDefinition(characterID string, target mywant.AuraTarget) {
 // ── identity migration (schema 1 → 2) ────────────────────────────────────────
 
 // migrateThingStore gives every thing a UUID and moves the references onto it.
-//
-// Until now a thing WAS its catalog and its value: the id was the two joined,
-// and the labels that say where a thing sits on the board and which group it
-// belongs to were keyed by that. So changing a thing's category did not edit
-// it — it destroyed one thing and created another, and left every reference
-// pointing at an id nothing answered to. On the board the tile just vanished.
-//
 // Both halves have to happen together. A store rewritten without the labels
 // remapped is exactly the failure this exists to prevent, so the labels are
 // moved first: a label under an id whose thing has not been written yet is

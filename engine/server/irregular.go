@@ -1,19 +1,8 @@
 package server
 
-// The moments out of the ordinary — a train late, a reservation changed or
-// taken away, a backup failed — as the types say them (a timing's irregular).
-//
-// An irregular moment a want hears (spec.hear) is attended: that want answers
-// it as its type does, and the robot leaves it be. One nobody hears is the
-// robot's concern — not to deal with every time itself, but to see that some
-// want attends to it. What it needs done its timing says (requires:
-// reschedule, notify …); the capabilities that meet that (attends), with the
-// wants to ask — or none, and one to be made — are what the robot would
-// propose. Neither names the other's type, and where they are on the board
-// does not matter. Each irregular moment is said in the robot's chat
-// (irregular: attended by whom, or the attendants it could have) and kept,
-// an event in the robot's story (irregular). The proposal itself is to
-// come.
+// The irregular moments (a train late, a booking changed, a backup failed), a timing's irregular. One a want
+// hears is that want's; one nobody hears is the robot's to see attended — its requires, and the capabilities
+// that meet it (attends). Each is said in the robot's chat and kept in its story.
 
 import (
 	"os"

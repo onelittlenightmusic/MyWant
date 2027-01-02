@@ -29,17 +29,9 @@ func init() {
 	})
 }
 
-// monitorMRSAgentFn executes a Machine-Readable Skill script (no CLI args) and writes
-// raw JSON output to the "mrs_raw_output" state field. EndProgressCycle then expands
-// any state fields that declare fetchFrom+onFetchData automatically.
-//
-// Progress protocol: the script may emit {"_progress": <0-100>, "_message": "<text>"}
-// lines to stdout at any point; these update achieving_percentage in real time (the message goes to the log).
-//
-// Concurrent tick protection is now handled by PollingAgent via Want.TryStartAgentRun /
-// FinishAgentRun, so no per-agent sync.Map guard is needed here.
-//
-// Timeout: reads "skill_timeout_seconds" from goal state (default: 120s).
+// monitorMRSAgentFn runs a Machine-Readable Skill script (no args) into mrs_raw_output;
+// EndProgressCycle expands fetchFrom fields. `_progress` lines update achieving_percentage;
+// PollingAgent guards concurrent ticks; timeout skill_timeout_seconds (120s).
 func monitorMRSAgentFn(ctx context.Context, want *Want) (bool, error) {
 	// Wait for required params before executing (supports param-driven doers).
 	// Return false (shouldStop=false) so PollingAgent keeps polling until params arrive.
@@ -98,20 +90,9 @@ func monitorMRSAgentFn(ctx context.Context, want *Want) (bool, error) {
 	return false, nil
 }
 
-// doMRSAgentFn executes a Machine-Readable Skill script with optional CLI arguments
-// and writes raw JSON output to the "mrs_raw_output" state field.
-//
-// Argument resolution (in priority order):
-//  1. skill_json_arg — a pre-built JSON string passed as a single CLI argument.
-//     Set this via onInitialize with ${field} interpolation for structured inputs.
-//  2. skill_args_keys — space-separated list of current state field names whose
-//     values become positional CLI arguments (empty values are filtered out).
-//
-// Param-wait support: if "skill_required_params" is set in current state, execution
-// is skipped (returns nil without running) until all listed params are non-empty.
-// "skill_json_arg_template" is rebuilt from spec.params on each successful tick.
-//
-// Timeout: reads "skill_timeout_seconds" from goal state (default: 120s).
+// doMRSAgentFn runs an MRS script with args — skill_json_arg, else skill_args_keys' values —
+// into mrs_raw_output; waits while skill_required_params are empty. Timeout
+// skill_timeout_seconds (120s).
 func doMRSAgentFn(ctx context.Context, want *Want) error {
 	// Wait for required params before executing (supports param-driven doers).
 	if MRSCheckRequiredParams(want) {

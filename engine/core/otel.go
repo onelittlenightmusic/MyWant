@@ -2,23 +2,9 @@
 
 package mywant
 
-// otel.go — OpenTelemetry set up: every span and log kept in SQLite first
-// (trace_store.go), and sent on to a receiver run elsewhere when one is set.
-//
-// The receiver is OpenTelemetry's standard settings, read as they are:
-//
-//	OTEL_EXPORTER_OTLP_ENDPOINT   http://host:4317 (config's otel_endpoint is
-//	                              the same; host:port alone is taken as http://)
-//	OTEL_EXPORTER_OTLP_PROTOCOL   grpc (default) / http/protobuf
-//	OTEL_EXPORTER_OTLP_HEADERS    Authorization=… (emptied in a backup)
-//	OTEL_EXPORTER_OTLP_CERTIFICATE, _INSECURE, _TIMEOUT, _COMPRESSION
-//	OTEL_SERVICE_NAME             mywant by default
-//	OTEL_RESOURCE_ATTRIBUTES      added to every span and log
-//	OTEL_TRACES_SAMPLER(_ARG)     all by default
-//
-// What is sent is read from the files (otlpForwarder): from where it was up
-// to, so nothing is lost while the receiver is down, and a receiver set
-// later is sent what came before.
+// otel.go — OpenTelemetry: every span and log kept in SQLite first (trace_store.go), sent on to a
+// receiver set by the standard OTEL_EXPORTER_OTLP_* / OTEL_SERVICE_NAME / OTEL_RESOURCE_ATTRIBUTES /
+// OTEL_TRACES_SAMPLER settings — from the files, from where it was up to (otlpForwarder).
 
 import (
 	"context"

@@ -1,17 +1,7 @@
 package server
 
-// character_glance.go — a character at a glance, as a small widget shows them.
-//
-// GET /api/v1/characters/{id}/glance
-//
-//	{id, name, avatar, color, mood, intensity, place, line, lineAt, lineKind}
-//
-// Who they are, how they feel (character_memory.go), where they stand — the
-// name of what is on their cell, a want before a thing — and the last thing
-// they said; with nothing said since the server started (what is said is kept
-// in memory, speech_log.go), the newest thing they remember hearing, as
-// heard. All of it is theirs: nothing here is about the board beyond what
-// they stand on and what they heard.
+// GET /api/v1/characters/{id}/glance: a character at a glance — mood, the place they stand (a want before a
+// thing), their last line, else the newest thing they remember hearing.
 
 import (
 	"net/http"

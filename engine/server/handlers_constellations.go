@@ -64,21 +64,8 @@ func constellationNameFromKey(key string) string {
 // never written.
 func legacyConstellationKey(name string) string { return legacyConstellationLabelPrefix + name }
 
-// constellationDTO is the API shape (id == name).
-//
-// `kind` used to namespace the whole constellation: a thing one and a want one
-// were different constellations that merely shared a name. Nothing in the
-// STORAGE ever said so — membership is a `constellation/<name>` label, carried
-// by a want's metadata or by a thing's labels, and a name has always been able
-// to have both — so the split was an artefact of the two collectors and of an
-// API that made the caller declare which pile it meant.
-//
-// A constellation is a name someone gave to a handful of things on the board,
-// and the board has two kinds of things on it. So the kind moved onto the
-// MEMBER, where it was always a fact, and `kind` is now a summary of what is
-// in there: "thing", "want", or "mixed". Kept, rather than dropped, because
-// every existing caller reads it and because "what sort of constellation is
-// this" is still a fair question.
+// constellationDTO is the API shape (id == name). A constellation is one name over wants and things alike
+// (the `constellation/<name>` label); `kind` is a summary of its members: thing, want or mixed.
 type constellationDTO struct {
 	// apiVersion and kind (want-spec's resource.go): said by one handed
 	// alone, left out of each in a list (the list says it).
@@ -821,17 +808,8 @@ func (e errConstellationName) Error() string { return string(e) }
 
 // ── Raw memo-label endpoints (general facility; groups ride on top) ──────────
 
-// As a want is a resource (handlers_wants.go), so is a constellation: besides
-// list, create, update and delete above, one read (getConstellation), PATCH as
-// PUT (what is given changes), several deleted at once, and the lot written
-// out as YAML and read back in (made or joined by name, with its colour, art
-// and hub):
-//
-//	GET    /api/v1/constellations/{name}
-//	PATCH  /api/v1/constellations/{name}
-//	DELETE /api/v1/constellations?names=a,b
-//	POST   /api/v1/constellations/export[?names=a,b]  YAML
-//	POST   /api/v1/constellations/import              YAML
+// A constellation as a resource: GET/PATCH /api/v1/constellations/{name}, DELETE ?names=a,b,
+// POST /constellations/export[?names=] and /import (YAML; made or joined by name, with colour, art and hub).
 
 // DELETE /api/v1/constellations?names=a,b
 func (s *Server) deleteConstellations(w http.ResponseWriter, r *http.Request) {

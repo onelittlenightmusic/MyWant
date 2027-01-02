@@ -8,20 +8,8 @@ import (
 	"time"
 )
 
-// The commands that are not in this binary.
-//
-// `mywant guiex tile set <want> <x> <y>` moves a tile on the canvas. It has
-// existed for months, and nothing driving this CLI has ever been able to find
-// it: plugins are dispatched by exec (see main.go), so they are not in the
-// command tree `mywant commands` walks. An agent reading the tree therefore
-// learns everything about the board except how to arrange it, and answers "I
-// cannot move tiles" about a verb sitting on the same PATH.
-//
-// So the tree is asked for, not just walked. Every mywant-<name> on PATH is
-// asked for its own `commands --json`, and what comes back is merged in under
-// the name you would type — "gui tile set". A plugin that does not answer is
-// skipped in silence: not supporting it is not an error, it is just a plugin
-// with nothing to say.
+// The commands not in this binary: every mywant-<name> on PATH is asked for its `commands --json` and merged
+// under the name you type ("gui tile set"); one that does not answer is skipped.
 
 // pluginTimeout is how long one plugin gets to describe itself. Generous for
 // printing JSON, short enough that a hung binary does not hang this command.

@@ -1,19 +1,8 @@
 package server
 
-// robot_body.go — who is acting as a robot.
-//
-// The robot was one character, and everything it did named it: it walked by
-// moving the want "robot", spoke into that want's mouth, wrote that want's
-// chat, and its story was "robot"'s. Any character can be one now: a
-// character labelled robot=true has a want of type robot for its chat and its
-// body (character_chat_wants.go), is answered by the same model with the same
-// tools, and moves the same way — the server stands it on cells.
-//
-// So what a robot does is done as somebody: its body. A body is a character
-// and the want that is its mouth and where it stands. It travels the way who
-// asked (robotWhoArg) and what they asked (robotQuestionArg) do — on the turn
-// (robotTurn.Body) and in a tool's arguments (robotBodyArg) — and every walk,
-// line and story entry is that body's. Nothing said: the robot, as before.
+// robot_body.go — who is acting as a robot: any character labelled robot=true has a robot-type want for chat
+// and body. Its body (character + want) travels on the turn (robotTurn.Body) and tool args (robotBodyArg); every
+// walk, line and story entry is that body's. None named: the robot.
 
 import (
 	"fmt"

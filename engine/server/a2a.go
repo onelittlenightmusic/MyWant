@@ -1,24 +1,8 @@
 package server
 
-// The board's A2A interface (v1.0, JSON-RPC): what an agent off the board
-// asks of the wants or tells them, by the skills its Agent Card lists
-// (agent_card.go) — and nothing else: a capability the want answers the
-// outside by (spec.answer.outside), a want that hears from outside
-// (spec.hear any-outside). The outside is one, a person or an agent alike.
-//
-//	POST /a2a   SendMessage | GetTask | CancelTask | ListTasks
-//
-// Which skill a message is for: its metadata's skillId (the card's id,
-// "<want>#<capability>" or "<want>#hear"); else, by its words, the one skill
-// they name (as look names a want: its name, what it or its type is called,
-// what the capability says it answers). Several, or none: the agent is told
-// the skills, to say which.
-//
-// An answer by data is the items (a DataPart, application/json) and each in
-// words (a TextPart); one in words is the data it reads, as lines — no model
-// words it here. What is told is a murmur from Outside to the want, heard as
-// a share is; its reply, when it comes within a moment, is the answer. Tasks
-// are kept in memory, the latest few hundred.
+// The board's A2A interface (v1.0, JSON-RPC, POST /a2a: SendMessage, GetTask, CancelTask, ListTasks): only
+// the skills the Agent Card lists (spec.answer.outside, spec.hear any-outside), chosen by metadata skillId or
+// by the words. Answers as data and text; what is told is a murmur from Outside. Tasks in memory.
 
 import (
 	"encoding/json"

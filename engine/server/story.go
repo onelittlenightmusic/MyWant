@@ -1,27 +1,9 @@
 package server
 
-// story.go — a character's story: what the person playing it did on the board.
-//
-// Where they went from and to, what they opened, what they asked and what
-// they were answered — so a chat's answers can be told good or bad by what
-// the person did next (story_outcome.go, to come). Nothing is asked of the
-// apps: everything here is what the server is sent anyway.
-//
-//	PUT /cursors/{character}   moves → canvas.move (stopped for storyDwell),
-//	                           say; stepping onto or off a want's cell is
-//	                           want.arrive / want.leave, told by the
-//	                           intersections (intersection.go: storyRule)
-//	PUT /gui/state             a character's keys → want.open / want.close,
-//	                           want.expand, view.change
-//	turns                      chat.ask, chat.answer (the cards shown)
-//	acts                       act.done (what the plan did)
-//
-// Events are held per character and written every storyFlushEvery, a JSON
-// line each, to ~/.mywant/stories/<character>/<YYYY-MM-DD>.jsonl. A day's
-// file is gzipped after storyRawDays and let go after storyGzipDays (a day's
-// digest, kept for good, is story_digest.go's, to come).
-//
-// The events are want-spec's StoryEvent (types_story.go).
+// story.go — a character's story: what the person playing it did, from what the server is sent anyway —
+// PUT /cursors (canvas.move, say, want.arrive/leave via intersections), PUT /gui/state (want.open/close/expand,
+// view.change), turns (chat.ask/answer), acts (act.done). Written every storyFlushEvery to
+// stories/<character>/<YYYY-MM-DD>.jsonl; gzipped after storyRawDays, gone after storyGzipDays. want-spec StoryEvent.
 
 import (
 	"bufio"

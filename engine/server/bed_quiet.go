@@ -1,17 +1,7 @@
 package server
 
-// bed_quiet.go — the board's お休みモード: while anyone lies in a bed (stands
-// on a want of type bed — its `characters`, kept by the occupancy rule), the
-// board does not call out. Nothing is pushed to the devices (a want's news is
-// still kept and murmured on its tile), the robot tells no news unasked, and
-// nothing is offered unasked (the robot's after news, a character's beside
-// someone, a want's to whoever stays on it); the robot's chat, opened by the
-// person, still offers. Step off the bed, and it is as before.
-//
-// What must wake them still does: a want the bed hears (its spec.hear — a
-// reminder, an alarm set beside it: the type and the nearest of it, or a want
-// by name, at the timings named) still pushes its notices while they sleep
-// (wakes).
+// bed_quiet.go — お休みモード: while anyone lies on a bed want, nothing is pushed, told or offered unasked
+// (the robot's chat still offers). What the bed hears (spec.hear: a reminder, an alarm beside it) still pushes.
 
 import mywant "mywant/engine/core"
 

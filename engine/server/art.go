@@ -17,28 +17,9 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// Art: a picture laid on the board's floor under something on it — a thing,
-// a want, a constellation. Drawn on the phone (Image Playground) or chosen (a
-// picture it already wears, a file), when asked for in its sidebar and kept
-// once it has been looked at (the GUI's ArtMaker). "東京タワー" stands on a
-// drawing of a tower.
-//
-// What has it says so with its URL: a thing and a want by a label of its own
-// (mywant.io/art); a constellation, which has no record of its own, by a label
-// every member carries (constellation-art/<name>), as its colour is carried.
-// A drawing or a file is kept next to the config under a name of its own, so
-// a rename moves nothing; a picture chosen from somewhere is kept as its URL.
-//
-//	GET    /api/v1/art/files/{file}     a kept picture
-//	(kind: thing, want, constellation — or skill, "<character>:<skill>", a
-//	character's picture for one of its Y skills)
-//	POST   /api/v1/art/{kind}/{id}      multipart image (PNG), or JSON {url}
-//	POST   /api/v1/art/{kind}/{id}/scale  JSON {scale} — how large it lies
-//	DELETE /api/v1/art/{kind}/{id}
-//
-// How large it lies on the floor rides on the URL itself, as its fragment
-// (#scale=1.5): so it goes wherever the URL goes — onto every member of a
-// constellation, to a new name — and asks nothing of whoever keeps it.
+// Art: a picture on the board's floor under a thing, want or constellation (label mywant.io/art, or
+// constellation-art/<name> on every member); drawn or chosen in the GUI's ArtMaker, kept by a name of its own.
+// GET /art/files/{file}, POST /art/{kind}/{id} (PNG or {url}), …/scale, DELETE. Scale rides as #scale=.
 const (
 	artLabel     = "mywant.io/art"
 	maxArt       = 4 << 20
@@ -148,8 +129,7 @@ func (s *Server) removeArtFile(url string) {
 		url = url[:i]
 	}
 	// Still worn by something else — a picture chosen from another's kept
-	// file is the same file: kept. Taking a skill's test picture away once
-	// deleted a constellation's floor (国分寺's, 2026-11-03).
+	// file is the same file: kept, or taking one away deletes the other's.
 	if url == "" || s.artInUse(url) {
 		return
 	}

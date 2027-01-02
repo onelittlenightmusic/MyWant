@@ -2,21 +2,9 @@
 
 package mywant
 
-// trace_store.go — where the spans and logs are kept: SQLite, a file a period
-// (~/.mywant/trace/2026-12.db, or a day each), the record everything else is
-// read from. OpenTelemetry's SDK hands each span and log here as it ends
-// (the exporters below, batched — one transaction a flush); a receiver run
-// elsewhere is sent them from here (otlpForwarder), from where it was up to,
-// so what it missed while down, or before it was set, follows.
-//
-// Settings (mywant config env set):
-//
-//	MYWANT_TRACE        on (default) / off — keep nothing, send nothing
-//	MYWANT_TRACE_SHARD  month (default) / day — a file a period
-//	MYWANT_TRACE_KEEP   how long a file is kept (90d, 720h); 0 (default): always
-//	MYWANT_TRACE_FLUSH  how often what has ended is written (1s)
-//	MYWANT_OTEL_STATE   answer (default) / all — a want's state changes sent out
-//	MYWANT_OTEL_TEXT    off (default) / on — words said (text.*) sent out
+// trace_store.go — spans and logs in SQLite, a file a month or day (~/.mywant/trace), batched; sent on
+// from where it was up to (otlpForwarder). Settings: MYWANT_TRACE, _TRACE_SHARD, _TRACE_KEEP,
+// _TRACE_FLUSH, MYWANT_OTEL_STATE (answer|all), MYWANT_OTEL_TEXT (off|on).
 
 import (
 	"context"

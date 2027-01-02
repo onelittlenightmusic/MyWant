@@ -1,19 +1,6 @@
-// Package ext is the open slot a GUI extension keeps its own values in.
-//
-// The config, the gui_state want and a character's display each have one
-// field named `ext`. What goes under it is the extension's business: the
-// engine stores it, merges it and hands it back, and never reads a key inside
-// it. That is the point — an extension (the canvas, today) can add a setting
-// without anybody changing mywant, and the keys it adds are kept apart from
-// the ones the engine does interpret.
-//
-// By convention the first level is the extension's name, so two of them never
-// meet: ext.canvas.dpad, ext.canvas.<character>.scale.
-//
-// Writes are JSON Merge Patch (RFC 7396): a patch names only what changes, a
-// nested object is merged rather than replaced, and null removes a key. Two
-// windows each writing their own corner of ext.canvas therefore do not
-// overwrite each other, which a top-level replace of `ext` would.
+// Package ext: the `ext` slot a GUI extension keeps its own values in (config, gui_state, a character's
+// display) — stored and merged, never read by the engine; first level the extension's name. Writes are
+// JSON Merge Patch (RFC 7396), so two windows' corners do not overwrite each other.
 package ext
 
 import "maps"

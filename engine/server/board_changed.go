@@ -11,24 +11,8 @@ import (
 	"time"
 )
 
-// What changed on the board, said once: one event, `board_changed`, for the
-// wants and the things alike.
-//
-// There used to be two, `want_changed` (ids of wants created, updated,
-// deleted) and `thing_changed` (a thing added, labelled, pinned, moved to
-// rest), each answered on its own by whoever listened — and a thing a want
-// names changes with the want (the board draws who uses it), which neither
-// event said: the board re-read every thing whenever any want changed, just
-// in case. Now a change says both halves:
-//
-//	{"wants": [...], "things": [...]}   or   {"all": true}
-//
-// and a want's change carries the things it names — before and after, so a
-// thing it stopped naming is told too. Changes arriving close together are
-// one event (boardChangeWindow), so a burst — a cluster dragged, a share of
-// ten photos — is read once.
-//
-// `all` is a change no list can say: a world opened, every thing replaced.
+// board_changed: what changed on the board, one event for wants and things — {"wants", "things"} (a want's
+// change carries the things it names, before and after) or {"all": true}; bursts within boardChangeWindow are one.
 
 // boardChangeWindow is how long changes gather before they are sent.
 const boardChangeWindow = 150 * time.Millisecond
@@ -77,8 +61,7 @@ func (s *Server) boardChangeData(ids []string) ([]wantAPIResponse, map[string]st
 		resp := s.buildWantAPIResponse(want, false)
 		// A want handed alone, as GET /wants/{id} hands it: its apiVersion
 		// and kind said. An app keeps it as that read's answer (NativeStore),
-		// and a page reading it without them took it for the old shape — a
-		// card with no results ("検索中…") on the Mac app (2026-12-07).
+		// and a page reading it without them takes it for another shape.
 		resp.APIVersion, resp.Kind = want_spec.ResourceAPIVersion, want_spec.WantKind
 		resp.keepHistory(historyResults)
 		if b, err := json.Marshal(resp); err == nil {
@@ -195,9 +178,8 @@ func (h *boardChangeHub) flush() {
 	// Only the wants that changed as a page sees them. A want is said to
 	// have changed by every write to it, and most writes on a board left
 	// alone change nothing shown: a poll's own timestamp, an answer found
-	// again, an agent's bookkeeping. Told anyway, every page read the board's
-	// labels and hashes again for each — a phone showing one board ran four
-	// pages doing it thirty-six times a minute (2026-12-05).
+	// again, an agent's bookkeeping. Told anyway, every page would read the
+	// board's labels and hashes again for each.
 	if !all && s != nil {
 		wants = s.boardWantsReallyChanged(h, wants)
 	}
@@ -223,8 +205,7 @@ func (s *Server) boardWantsReallyChanged(h *boardChangeHub, wants map[string]boo
 	}
 	// Each want's hash first, with the hub let go: the builder's lock is
 	// taken here, and its reconcile — holding it — adds to the hub (a want's
-	// status set), so taking the builder's under the hub's waits for ever
-	// (2026-12-06: every want read hung).
+	// status set), so taking the builder's under the hub's waits for ever.
 	hashes := map[string]string{} // "" — gone
 	for id := range wants {
 		if want, _, found := s.globalBuilder.FindWantByID(id); found {

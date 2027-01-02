@@ -9,17 +9,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ── A world, as one document ─────────────────────────────────────────────────
-//
-// On disk a world is several files: <name>.yaml for its wants, and its things
-// and their labels beside it in things/ (see world_things.go, which explains
-// why they are apart — a thing is edited far more often than a world is
-// switched, and they should not share a file).
-//
-// Leaving is different from living. A world that travels has to arrive whole,
-// and a download of several files is not a thing a person can hand to someone
-// else. So export folds them into one document and import unfolds it again.
-// The split is a storage decision; it stops at the door.
+// ── A world, as one document ──
+// On disk a world is several files; export folds them into one document and import unfolds it.
 
 const worldBundleVersion = 1
 
@@ -63,17 +54,8 @@ func readWorldBundle(dir, name string) (*worldBundle, error) {
 	return bundle, nil
 }
 
-// parseWorldUpload reads an uploaded world, in either shape it can arrive in.
-//
-// A bundle is a mapping; the older export — and any hand-written wants file, of
-// which there are plenty in examples/ and in people's notes — is a bare
-// sequence of wants. Told apart by what the YAML actually is rather than by
-// looking for a version field, because the legacy form has no field to look at.
-//
-// `bundled` says which shape arrived, which decides how much of the target
-// world the caller is entitled to replace: a bundle describes a whole world,
-// a bare list says nothing at all about things and must not be read as saying
-// there are none.
+// parseWorldUpload reads a bundle (a mapping) or the older bare list of wants; `bundled` says which, as a bare
+// list says nothing about things and must not replace them.
 func parseWorldUpload(data []byte) (bundle *worldBundle, bundled bool, err error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {

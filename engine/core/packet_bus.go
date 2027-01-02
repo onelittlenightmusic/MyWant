@@ -9,22 +9,9 @@ import (
 	"mywant/engine/core/chain"
 )
 
-// packetBus carries the packets a want provides (Provide / ProvideDone) to
-// the wants whose `using` selects its labels.
-//
-// A topic — a provider's labels, serialized — is a ReplaySubject (samber/ro):
-// a want connected late is given the last packetReplay packets, then the new
-// ones, in order, and none twice — the replay and the registration happen
-// under the subject's one lock. The watermill bus before it (core/pubsub)
-// duplicated packets sent while a want connected, reordered them, and dropped
-// those of a want that fell more than its cache behind (2026-12-25: 55 of
-// 12,000 duplicated, 1,000 of 6,000 lost to a reader one second late).
-//
-// A ReplaySubject hands each packet to every subscriber on the sender's
-// goroutine, under its lock: one want not reading would hold the sender and
-// every other want of the topic. So each subscription has a queue of its own
-// (packetQueue) that takes a packet at once and passes it on to the want's
-// channel as the want reads.
+// packetBus carries a want's packets to the wants whose `using` selects it: a ReplaySubject per
+// topic (the last packetReplay to a late joiner, in order, once), and a queue per subscription
+// (packetQueue), so a want not reading holds no one.
 type packetBus struct {
 	mu     sync.Mutex
 	topics map[string]ro.Subject[TransportPacket]

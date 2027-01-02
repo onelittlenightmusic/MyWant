@@ -1,23 +1,8 @@
 package server
 
-// The robot learning from what came of its decisions.
-//
-// Every decision the robot makes on its own is kept (robot-initiative.jsonl).
-// Some time after one about a want's new answer (MYWANT_ROBOT_LABEL_AFTER,
-// 10m), what the person did says whether it was worth saying: they opened the
-// want's notice, or spoke to the robot — it was (talk); they did neither — it
-// was not (wait). That is the decision's label, appended to
-// robot-initiative-labels.jsonl, whatever the robot did: a notice the robot
-// kept quiet about and the person went and read anyway is a talk it missed.
-// A label the person gives by hand (POST /api/v1/robot/initiative/label) is
-// kept the same way and, being later, wins.
-//
-// Once MYWANT_LAYA_RETRAIN_EVERY (20) labels have gathered since the last
-// training, a worker that can is handed the training (train-decider: the
-// app's LayaDecider, or tools/laya_worker.py on a GPU server) and answers
-// with the new heads already serving — the next decision is the retrained
-// robot's. What each training came to is kept in
-// robot-initiative-trained.json.
+// The robot learning from its decisions: after MYWANT_ROBOT_LABEL_AFTER (10m), opening the notice or speaking
+// to the robot labels it talk, else wait; a hand label (POST /api/v1/robot/initiative/label) wins. Every
+// MYWANT_LAYA_RETRAIN_EVERY (20) labels a worker retrains (train-decider); results in robot-initiative-trained.json.
 
 import (
 	"bufio"

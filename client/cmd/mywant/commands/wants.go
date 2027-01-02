@@ -96,17 +96,7 @@ var listWantsCmd = &cobra.Command{
 	},
 }
 
-// resolveRef turns whatever the user typed into a want id.
-//
-// A want has both, and which one somebody has to hand depends on where they
-// read it: a name is what appears on a card, in a stage's instructions and in
-// anything a person wrote down, while the id is what the API deals in. Only
-// connect and disconnect accepted a name, so `mywant wants get head_tank` — the
-// form printed in skills-rpg's own hints — answered "Want not found" while the
-// want was sitting there on the board.
-//
-// Exact matches are tried first and by id, so a name that happens to look like
-// somebody else's id can never shadow it.
+// resolveRef turns a name or an id into a want id, exact matches by id first, so a name cannot shadow an id.
 func resolveRef(c *client.Client, ref string) string {
 	id, err := c.ResolveWantID(ref)
 	if err != nil {

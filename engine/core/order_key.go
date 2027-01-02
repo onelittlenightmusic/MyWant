@@ -113,12 +113,8 @@ func GenerateOrderKeyBetween(keyA, keyB string) string {
 			// Walk past keyB's leading minimum characters: at those positions
 			// there is no character below keyB's, so no split is possible
 			// there. The first position that does have room is where we split.
-			//
-			// (The old code split at position i unconditionally, appending the
-			// midpoint character when keyB[i] was '0'. That produced a key
-			// GREATER than keyB — e.g. between "zz" and "zz0" it returned
-			// "zzV" — silently placing the want on the wrong side of its
-			// intended neighbour.)
+			// Splitting at i regardless would give a key GREATER than keyB
+			// (between "zz" and "zz0": "zzV").
 			j := i
 			for j < len(keyB) && keyB[j] == baseChars[0] {
 				j++

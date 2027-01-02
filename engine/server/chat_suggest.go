@@ -10,30 +10,10 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// What a character would offer now — the robot, as any that speaks — as
-// pills in its chat when the chat is opened, the browser's, the phone's,
-// the Mac's alike (character_offer.go):
-//
-//	GET  /api/v1/characters/{id}/suggestions[?fresh=1][&max=6] → {suggestions: [{id, pill, ask, p}], by}
-//	POST /api/v1/characters/{id}/suggestions/{sid}   → {pill}: the pill pressed, noted
-//
-// The robot's own /api/v1/robot/suggestions went on 2027-01-01: the robot is
-// the character "robot".
-//
-// A pill pressed is said in the chat as its words, as if typed: the client
-// sends them as any question, and the robot's chat does the rest as it does
-// for anything asked — the plan, what is done, the answer in its words, the
-// wants it is about as cards. Nothing here does it.
-//
-// The candidates are the offers' own with no news to follow: what the
-// person's story with the wants gives (robot_bond_offer.go) and the way to
-// where the person goes (offerHomes) — those the wants let the robot do
-// (gateOffers) — chosen and worded by its model through the one interface
-// every offer has (offer_model.go: trigger chat_open), up to suggestMaxAll.
-//
-// A pill pressed is a yes to it and a no to the others shown with it, kept as
-// the offer's replies are (robot-initiative-labels.jsonl). A pill not pressed
-// teaches nothing: the chat may have been opened for something else.
+// A character's offers as pills in its chat when opened (character_offer.go):
+// GET /api/v1/characters/{id}/suggestions[?fresh=1][&max=6], POST …/{sid} (pressed, noted). A pill pressed is
+// said as typed words. Candidates: bond offers and the way home, gated, worded by its model (trigger
+// chat_open); pressed is yes to it and no to the others shown (robot-initiative-labels.jsonl).
 
 const (
 	suggestEvent = "出来事: ロボットとの会話を開いた。"

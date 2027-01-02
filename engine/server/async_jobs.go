@@ -1,30 +1,8 @@
 package server
 
-// async_jobs.go — a request answered later, fetched when it is done.
-//
-// Some requests do their work before they answer: a plan's brief and its
-// parameters build a prompt from the whole board, a magic sentence waits for
-// the want it made to answer, a tool may wait for a want run again. On fly's
-// shared CPU, throttled once its quota is spent, that took longer than the
-// phone's thirty seconds and what was asked was lost though the answer would
-// have come (2026-11-16: 武蔵小金井から中野坂上, NSURLError -1001). So any of
-// them can be asked for at once and fetched apart — one way for all:
-//
-//	POST <route> with  Prefer: respond-async
-//	    → 202 {id, status: pending}, Preference-Applied: respond-async,
-//	      Location: /api/v1/jobs/{id}; the handler runs on its own
-//	GET  /api/v1/jobs/{id}[?wait=<seconds>]
-//	    → while it runs: 202 {id, status: pending} (Preference-Applied too);
-//	      ?wait holds the answer until it is done (or the seconds are up)
-//	    → done: the route's own answer, as it would have come — its status,
-//	      its Content-Type, its body
-//
-// Done, a job is told on the event stream (GET /api/v1/events, handlers_sse.go)
-// as `event: job` {id, route, status: done, code}: a client holding the stream
-// fetches it then; one that is not waits on ?wait.
-//
-// Without the header a route answers in the request, as before. A job is kept
-// a while after it is asked for (asyncJobKeep), in memory only.
+// async_jobs.go — a slow request (a plan's brief, a magic sentence, a tool) answered later: `Prefer:
+// respond-async` → 202 {id}, Location /api/v1/jobs/{id}; GET it [?wait=] for the route's own answer; done is
+// told on the event stream (`event: job`). Kept in memory a while (asyncJobKeep).
 
 import (
 	"bytes"

@@ -1,20 +1,8 @@
 package types
 
-// mind.go — a character's mind, whatever model answers for it.
-//
-// A mind is a capability labelled mind (its protocol the label's value),
-// which a character's mouth (character_chat) requires when the character is
-// made with it (CharacterMind). What every mind does is here, the same for
-// all: the newest message said to the character handed to it once, one turn
-// at a time; its answer said in the character's name (the chat, the bubble);
-// nothing said when it answers MindQuiet; and a turn nobody asked for whose
-// answer is given back to the caller (MindReply — an offer reads it,
-// server/offer_model.go).
-//
-// What differs is one method, Turn: words in, words out. An ACP agent
-// (Claude Code, and any other ACP agent: agent_mind_acp.go) keeps a session
-// and may act on the board with tools; Apple FM (agent_mind_fm.go) only
-// answers, from the conversation so far.
+// mind.go — a character's mind, a capability labelled mind: handed the newest message once,
+// its answer said in the character's name (MindQuiet: nothing; MindReply: given back). Each
+// mind differs only in Turn: ACP agents keep a session and may act, Apple FM only answers.
 
 import (
 	"context"

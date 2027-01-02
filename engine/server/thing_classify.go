@@ -14,22 +14,9 @@ import (
 	"time"
 )
 
-// Reading what was shared as things: which subtype of the data type catalog
-// (datatypes.yaml) each link or text is. Clients hand over what another app
-// shared — the iPhone's share sheet, anything else — and get the same answer,
-// because the rules live here, next to the catalog they answer in.
-//
-// A link is filed as what it links to: a photo, a song, a film, a book, a
-// hotel, a product … First by its site and path, without a request; a link
-// that says nothing that way is looked at — the head of its page only: an
-// image, a sound or a film served as such, else the page's og:type, else the
-// same rules on where its redirects end, which places short links
-// (spotify.link, amzn.to, maps.app.goo.gl). Whatever is still unknown is a url.
-//
-// A text that came with links is their caption (the title Safari sends with
-// its URL), not a thing. A text alone is one thing, of the subtype it reads
-// as whole — an e-mail address, a phone number, a date, an address — else a
-// plain string.
+// Reading what was shared as things, by the data type catalog: a link by site and path, else its page head
+// (content type, og:type), else where redirects end; unknown is a url. A text with links is their caption; a
+// text alone is what it reads as whole (email, phone, date, address), else a string.
 
 // sharedThing is one thing read from what was shared: its subtype and value.
 type sharedThing struct {

@@ -1,29 +1,8 @@
 package server
 
-// errand.go — sent to look again, a robot comes back and says how it went.
-//
-// Asked 「戸塚への乗り換えを再検索して」, a robot (the robot, or a character
-// acting as one — robot_body.go) answers at once — it has run the route again
-// — and the route answers a moment later. What it found was said to nobody:
-// the answer had gone before the want had anything to say. And the robot
-// had been there before. What it heard then is in its memory
-// (character_memory.go), and that is what it expected to find.
-//
-// So an errand is three things in the robot's story:
-//
-//   - errand.expect: when it runs a want again, what it remembers that want
-//     saying — what it expects, or nothing when it has never heard it;
-//   - errand.find: once the want has answered, what it says now, and whether
-//     that is the same as expected, different, or cannot be told;
-//   - errand.report: what it then says, in its chat and its bubble, to whoever
-//     sent it — 「やっぱり違いました」 when it is not what it expected.
-//
-// Same or different is not a matter of the words: a route searched at
-// midnight and again at eight differs in every number and may be just as
-// expected. Apple's model judges it, given what was asked and when each was
-// heard, and words the report — from these records only, so the robot says
-// nothing it did not hear. With no model to ask, the report says what was
-// heard before and now, side by side, and leaves the judging to the person.
+// errand.go — a robot sent to run a want again comes back and says how it went: errand.expect (what it
+// remembers the want saying), errand.find (what it says now; same, different, unknown), errand.report. Apple's
+// model judges from those records only; with none, both are shown side by side.
 
 import (
 	"context"

@@ -16,23 +16,9 @@ import (
 	. "mywant/engine/core"
 )
 
-// The server signs in to a service once, and lends short-lived access tokens
-// of it — to its own agents (the Drive backup, the calendar) and to a custom
-// type's script (POST /api/v1/wants/{id}/oauth/{provider}/token, server
-// handlers_oauth_token.go). The app's client secret and the refresh token
-// stay with the engine: never in want state, never in a plugin's container.
-//
-// One account per service and server, so one refresh token, kept under the
-// provider's name in ~/.mywant/secrets (<provider>/shared). It used to be
-// kept per want (backup_google / <want id>), which made every new want start
-// from the consent screen and lost the token with the want.
-//
-// The person signs in in their own browser; the provider sends it back to
-// the engine's /api/v1/oauth/callback with the want's name as state
-// (handlers_oauth.go), which puts the code on the want as oauth_code and
-// runs it again; the next Access takes the code in.
-//
-// What differs between services is an OAuthProvider (oauth_providers.go).
+// The server signs in to a service once and lends short-lived access tokens to its agents
+// and custom scripts (handlers_oauth_token.go); one refresh token per provider in
+// ~/.mywant/secrets (<provider>/shared). Providers differ by OAuthProvider.
 
 // OAuthProvider is a service the server signs in to and lends tokens of.
 type OAuthProvider struct {

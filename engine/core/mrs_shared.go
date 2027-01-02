@@ -1,22 +1,8 @@
 package mywant
 
-// mrs_shared.go — every MRS script through one Python: the MRS agent service.
-//
-// A plugin's script used to cost a python3 per call, or with `serve: true` a
-// resident interpreter per plugin — ~25MB apiece, most of it the interpreter
-// itself. On the 256mb Fly Machine two of those, the engine and the GUI left
-// ~10MB free, and the Machine thrashed (mywant-fly-deploy README, 2026-10-06).
-//
-// So the scripts go to the engine's external-agent service instead
-// (ExecuteRequest in, ExecuteResponse out — webhook.go): mrs_agent_service.py,
-// one process the engine starts on first use and keeps, which loads each
-// script once and runs it as a spawn would. No plugin is changed for it.
-//
-// A script that cannot share an interpreter declares `isolated: true` in its
-// agent.yaml (skill_isolated in a skill_path want's state) and is run as
-// before; MYWANT_MRS_SHARED=0 turns the service off altogether. When the
-// service cannot be reached the call is spawned instead — only when it never
-// started, never once it may have: a script half run is not run twice.
+// mrs_shared.go — every MRS script through one Python, the engine's external-agent service
+// (mrs_agent_service.py, started on first use). `isolated: true` or MYWANT_MRS_SHARED=0 spawn instead,
+// as does a service that never started — never one that may have run half the script.
 
 import (
 	"bufio"

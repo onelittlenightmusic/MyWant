@@ -1,18 +1,7 @@
 package server
 
-// resource_form.go — documents that say what they are.
-//
-// Every resource the API hands over says what it is, as a Kubernetes object
-// does: apiVersion (mywant.io/v1) and kind (want-spec's resource.go). A list
-// says it is a list (kind WantList, …); the items in it are of that kind and
-// do not each say so again.
-//
-// Asked for (?form=spec), a resource comes as want-spec writes it — the same
-// document its YAML is: a want as {apiVersion, kind, metadata, spec, status},
-// its status an object (phase, state, finalResult, hash, updatedAt), and a
-// list as {apiVersion, kind: <Kind>List, items}. ?format=yaml (or Accept:
-// application/yaml) is that document in YAML. Without either, the answer is
-// the one clients read today, with apiVersion and kind said.
+// resource_form.go — every resource says apiVersion (mywant.io/v1) and kind; a list is kind <Kind>List.
+// ?form=spec gives want-spec's document ({metadata, spec, status}, items); ?format=yaml in YAML.
 
 import (
 	"encoding/json"

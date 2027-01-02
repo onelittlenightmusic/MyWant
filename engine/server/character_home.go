@@ -1,34 +1,8 @@
 package server
 
-// A character's home: where its person goes at this time of day.
-//
-// Home is the person's, not a type's: transit is a tool everyone on the board
-// uses, and where it is taken in the evening depends on who takes it. So it is
-// learned from the wants a character asked for (mywant.io/owner-character —
-// stamped by the GUI on what it adds, and by CanvasNearHook on what the robot
-// adds beside whoever is at the controls). A want nobody is recorded as asking
-// for is nobody's habit and is not counted.
-//
-// Each such want was an ask at the time it first answered: the places it names
-// (parameters with a subType, kept as things — never a secret) are where, the
-// part of the day (朝・昼・夕方・夜) is when. The place asked most in a part of
-// the day, at least twice and more than any other, is the character's home
-// then: 中野坂上 in the evening. Nothing here names a type, a parameter or a
-// place.
-//
-// A type then says it in its own words — the parameter of its own that takes
-// it: the one the character fills with it in this part of the day (transit's
-// `to` in the evening), else the first that takes its kind (a route's `to`
-// takes a station), else, through a constellation holding the home, a member
-// of the kind it does take (weather's `at` takes a city: 中野坂上 and nakano
-// held together, nakano). Nothing found, no home for the type — never a guess.
-//
-// Learned from the character's ask ledger (core/character_homes.go), kept in
-// characters.yaml beside the characters: a want enters it when it first
-// answers, so nothing here reads the wants, and what was worked out from it is
-// kept until it changes.
-//
-// GET /api/v1/characters/{id}/home[?types=<type>,<type>…][&at=<RFC3339>]
+// A character's home at this part of the day, learned from the wants it asked for (mywant.io/owner-character):
+// the place asked most then, at least twice. A type takes it in its own parameter (the one used then, else the
+// first of its kind, else via a constellation) — never a guess. GET /characters/{id}/home[?types=][&at=].
 
 import (
 	"fmt"

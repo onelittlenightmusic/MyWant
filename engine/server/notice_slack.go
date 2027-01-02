@@ -1,16 +1,9 @@
 package server
 
-// notice_slack.go — Slack, one more device: each slot one message, its words
-// rewritten in place (chat.update) as the slot changes, as the app's
-// notification is (notice_slots.go hands each change here).
-//
-// Set with `mywant config env set MYWANT_SLACK_BOT_TOKEN <xoxb-…>` and
-// MYWANT_SLACK_CHANNEL (the channel's id); nothing is sent without both. The
-// token is a secret: config env values under a token's name are emptied in a
-// backup (core/backup.go). A slot changing several times within
-// slackSettle is sent once, as it is then. A slot emptied (read) has its
-// message marked read, and its next words are a new message — a notification
-// again. Which message is a slot's (its ts) is kept in the slack_slots table.
+// notice_slack.go — Slack as one more device: each slot one message, rewritten in place (chat.update) as the
+// slot changes. MYWANT_SLACK_BOT_TOKEN and MYWANT_SLACK_CHANNEL (both needed; the token emptied in backups).
+// Changes within slackSettle are sent once; a slot read marks its message, and its next words are a new one;
+// each slot's ts in the slack_slots table.
 
 import (
 	"bytes"

@@ -1,23 +1,9 @@
 package server
 
-// Notices rated: a want's notice, shown as the device's own notification
-// (the app, the browser extension), carries 👍 and 👎. A rating is what the
-// person said of it — worth telling (news) or not (routine) — and is kept as
-// the label of the decision Laya made about it (robot-initiative-labels.jsonl,
-// by: person), so it is learnt from when the robot is retrained, with the
-// labels its chat and the notices opened give (robot_initiative_learn.go).
-// A notice Laya was not asked about is entered as a decision of its own, so
-// its rating still teaches.
-//
-// A 👎 may come with an offer to mute what said it: its timing, on that want
-// (spec.voice.notify without it) — when it is not the first 👎 for that timing
-// lately with no 👍 since, or when Laya had already thought it routine.
-//
-//	GET  /api/v1/notices[?limit=100] → {notices: [... with rating, ratedBy, ratedAt, read, readBy]}
-//	POST /api/v1/notices/{id}/rate {"rating": "up" | "down" | "none", "device"?, "character"?}
-//	  → {label, suggestMute?: {wantId, want, timings, text}}
-//	  (rated again, the last rating stands — "none" takes it back)
-//	POST /api/v1/notices/{id}/mute → {wantId, notify}
+// Notices rated 👍/👎: kept as the label of Laya's decision about it (robot-initiative-labels.jsonl, by: person) for
+// retraining; an unasked notice gets a decision of its own. A repeated 👎 (or one Laya thought routine) may offer
+// to mute that timing on that want. GET /api/v1/notices[?limit=], POST /notices/{id}/rate {rating: up|down|none},
+// POST /notices/{id}/mute.
 
 import (
 	"encoding/json"

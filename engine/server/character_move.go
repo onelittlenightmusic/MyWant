@@ -6,49 +6,16 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// ── The one path every character move takes ───────────────────────────────────
-//
-// A character's position changes for exactly two reasons today — a cursor PUT
-// (somebody pressed a key, or dragged, or warped) and a drive tick (a "going"
-// want moving them under their own steam) — and until this file existed those
-// two shared nothing. Collision lived entirely in the browser: WantCanvas kept
-// a set of wall cells and simply declined to send a PUT that would step into
-// one. That worked for the path that goes through the browser and did nothing
-// at all for the one that doesn't, so a character told to keep going walked
-// straight through walls.
-//
-// The fix is not "add the same check to the drive engine too" — that is how the
-// two paths drifted apart in the first place, and the third writer added later
-// would drift again. Both callers now resolve their move through
-// resolveMove, and it is the only place that decides where a character
-// actually ends up. A new mover gets the check by virtue of having to ask.
-//
-// The browser keeps its own check, and should: it needs an answer in the same
-// frame the key is pressed, without a round trip. It is now an optimisation —
-// the thing that makes walking feel immediate — rather than the only thing
-// standing between a character and a wall.
+// ── The one path every character move takes ──
+// A cursor PUT and a drive tick both go through resolveMove, the only place that decides where a character
+// ends up (walls included). The browser's own wall check is an optimisation for an immediate step.
 
 // doorTypes are the want types that are a doorway rather than a plain tile.
 // Mirrors DOOR_TYPES in web/src/components/dashboard/floorPlan.ts.
 var doorTypes = map[string]bool{"door": true, "rpg_door": true}
 
-// bumpEffectType is raised on a character's own cursor whenever a move of
-// theirs was stopped by something solid.
-//
-// Running into a wall has always made a noise; it just used to be made
-// entirely in the browser, by the same code that refused the step (see
-// playCollisionSoundRef in WantCanvas). A move the server stops — a "going"
-// want walking someone into a wall — has no such moment in the browser to
-// hang a sound on, so the server has to say it happened. It rides the
-// existing per-cursor effects list rather than a field of its own because
-// that list already solves the hard part: a burst of them survives the
-// client's own snapshot coalescing, and each is replayed once by nonce.
-//
-// Raised every tick the character is held against the wall, deliberately.
-// The client turns a repeat in the same place into a footstep rather than a
-// second knock (you are not meeting the wall again, you are walking on the
-// spot against it) — so "per event" here means per blocked tick, and what
-// that sounds like stays the browser's call, exactly as before.
+// bumpEffectType is raised on a character's cursor each tick a move of theirs is stopped by something solid,
+// through the per-cursor effects list (survives coalescing, replayed once by nonce); the client chooses the sound.
 const bumpEffectType = "bump"
 
 // blocksMovement reports whether a want makes the cells it covers impassable.
@@ -106,20 +73,8 @@ func gridCellOf(x, y float64) [2]int {
 	return [2]int{int(math.Round(x)), int(math.Round(y))}
 }
 
-// resolveMove answers where a character actually ends up, given where they
-// are and where something wants to put them.
-//
-// `continuous` is the difference between walking and arriving. A character
-// crossing the board on their own legs passes through every cell on the way
-// and cannot pass through a wall, so the whole segment is checked — otherwise
-// a fast enough step (gear multiplied, several cells per tick) jumps clean
-// over a one-cell wall without ever landing on it. A warp is not travel: it
-// does not visit the cells in between, so only where it lands is anyone's
-// business. Checking the path for those would make a wall block a teleport
-// that never touched it.
-//
-// Either way the destination itself is always checked, so nothing can come to
-// rest inside a wall by any route.
+// resolveMove: where a character ends up. `continuous` (walking) checks the whole segment, so a fast step
+// cannot jump a wall; a warp checks only where it lands. The destination is always checked.
 func resolveMove(blocked map[[2]int]bool, fromX, fromY, toX, toY float64, continuous bool) (x, y float64, stopped bool) {
 	if len(blocked) == 0 {
 		return toX, toY, false

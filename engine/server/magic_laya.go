@@ -1,27 +1,8 @@
 package server
 
-// Which magic sentence a request means, as Laya reads it.
-//
-// A magic sentence matched only as written: 「国分寺から中野坂上」 made a
-// route, 「国分寺から中野坂上に行きたい」 did not, 「10分後に国分寺駅から
-// 中野坂上」 matched with the time inside a station, and 「東京から来た友達
-// と話した」 would have been a route. Every request is asked of Laya, two
-// questions at once: is it a request at all, or talk (magic_request) — and
-// which of the sentences it is (magic_sentence: the types', the robot's own),
-// with no "none" among them. "None" beside thirty types won whenever two of
-// them were alike, their likelihood split between them (2026-11-24: 18 of 94
-// asks read right). So the three likeliest are taken, and which of them it is
-// is settled by what was said (magicResolve): how like each one's asks it is,
-// and whether the model can read what each one needs. Two still alike, the
-// person is asked which. With no Laya to ask, the sentences match as they
-// are written, as before.
-//
-// What the request says fills the sentence's parameters is read by the model
-// (magic_params.go), and a time by Laya again (time_reading.go).
-//
-// The options change as types and wants come and go; a head trained on one
-// set of them is not used for another (the worker's head key holds the
-// labels), so Laya's own reading is what answers until it is trained again.
+// Which magic sentence a request means, as Laya reads it: request or talk (magic_request), and which sentence
+// (magic_sentence, no "none"); of the three likeliest, magicResolve settles it, asking when two are alike. No
+// Laya: the sentences match as written. A head trained on another option set is not used.
 
 import (
 	"fmt"
@@ -145,7 +126,7 @@ func (s *Server) magicLayaMatch(q string, sources []magicSource) (mm magicMatch,
 	crit, byKey, labelOf := magicLayaOptions(sources)
 	started := time.Now()
 	// Its numbers taken out (a time is read apart, time_reading.go): numbers
-	// alone drew every request with a time to the timer (2026-11-24).
+	// alone draw every request with a time to the timer.
 	said := magicLayaSaid(q)
 	fits := s.thingFits(said, byKey)
 	answers, by, err := (&robotDecider{}).decideCued(said, map[string]decisionQuestion{
@@ -282,9 +263,8 @@ func magicLayaSaid(q string) string {
 
 // magicLayaOptions is the question's options for these sources, one for one
 // sentence — a want made of a type carries the type's sentence as its own,
-// and twenty routes on the board were twenty options saying the same thing,
-// Laya's likelihood split twenty ways (2026-11-24); the type's own stands for
-// them. Each is named by its option words (laya-option; else its first
+// and twenty routes on the board as twenty options would split Laya's
+// likelihood twenty ways; the type's own stands for them. Each is named by its option words (laya-option; else its first
 // alias in Japanese; else its key), told by its aliases. byKey is by that
 // name; labelOf names each source's key.
 func magicLayaOptions(sources []magicSource) (crit map[string]string, byKey map[string]magicSource, labelOf map[string]string) {
@@ -295,8 +275,8 @@ func magicLayaOptions(sources []magicSource) (crit map[string]string, byKey map[
 	for _, src := range sources {
 		// One option for one type, whatever its wants' own sentences and
 		// aliases (a want's own aliases include its name): what is made is a
-		// want of the type. Two for one type put 「乗り換えですか？それとも
-		// 乗り換えですか？」 to the person (2026-11-25).
+		// want of the type. Two for one type would ask 「乗り換えですか？
+		// それとも乗り換えですか？」.
 		same := src.tool + "\x00" + src.typ
 		if k, ok := seen[same]; ok {
 			if src.name != "" || k == "type:"+src.typ {
@@ -413,8 +393,7 @@ const magicWordsAsks = 3
 // askSamples are n of a type's asks to tell it by, as unlike each other as
 // can be (a route without a time, and with one), their numbers taken out:
 // numbers alone made a type — the timer, 「5分ごと」「1時間ごと」 — what any
-// request with a time looked like (2026-11-24: 「30分後に荻窪を出て銀座へ」
-// read as a timer, a route told only as 「（station）から（station）」).
+// request with a time looks like.
 func askSamples(asks []mywant.AskDef, aliases []string, n int) []string {
 	var all []string
 	for _, a := range expandAsks(asks, aliases) {

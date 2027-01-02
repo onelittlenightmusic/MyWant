@@ -7,25 +7,9 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// A global key names the slot a want publishes a field into. The server builds
-// it from the want's name and the field's name, and it used to join the two
-// with an underscore — which was unreadable, because both halves contain
-// underscores of their own. `globalKeyFor` now joins with a dot.
-//
-// Keys already written into deployed wants are not left behind. This runs once
-// over the wants restored at startup and renames them in place, on both sides:
-// the expose that publishes the key and everything that reads it back.
-//
-// Only keys the server itself generated are touched. A key is recognised by
-// reconstructing it from the publishing want's own name and field and checking
-// that it matches exactly; a key the user wrote by hand looks nothing like that
-// and is left alone. Nothing is renamed on the strength of containing an
-// underscore.
-//
-// The global state is persisted too (global_state.yaml), so the values already
-// published under the old keys are moved across as well. Left behind they would
-// be reloaded on every start and sit beside the new ones forever — two entries
-// holding the same value under two names, one of which nothing reads.
+// A global key is <want name>.<field>. Keys the server generated in the old form are renamed once at startup,
+// on both the expose and its readers, and the persisted global values moved with them; a key is renamed only
+// if rebuilt exactly from its want and field.
 
 // globalKeyRenames returns old→new for every server-generated key the given
 // wants publish. Built from the publishing side only — a key nobody exposes is

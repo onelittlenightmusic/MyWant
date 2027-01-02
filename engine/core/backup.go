@@ -1,26 +1,8 @@
 package mywant
 
-// backup.go — the server's own backup: what ~/.mywant holds that could not
-// be made again, as one zip, and put back from one.
-//
-//	manifest.json   when, by which server, every file in it (size, sha256),
-//	                the content's hash (the same files, the same hash: a
-//	                backup that need not be sent again), and the pictures of
-//	                things (thing-art) by their hashes — kept apart, sent one
-//	                at a time when added or changed (BackupThingArt)
-//	customs.txt     what customs were installed (name, source, origin,
-//	                version, commit) — not the customs themselves: installed
-//	                again from it (mywant custom install)
-//	config.yaml     with its environments' values taken out (secrets)
-//	the rest        as they are, at their paths under ~/.mywant
-//
-// Left out: secrets, logs, caches, what is made again by itself (tiles, the
-// GUI's builds, screenshots), old copies (.before-*, .bak, .demo), and the
-// customs and pictures of things (above).
-//
-// Put back (RestoreBackup) into a pending directory, taken in when the server
-// next starts (ApplyPendingRestore): a running server holds state.yaml and
-// the rest in memory, and would write over them.
+// backup.go — the server's backup, one zip of what ~/.mywant cannot make again: manifest.json,
+// customs.txt (reinstalled from it), config.yaml without secrets, the rest as is; thing-art by hash.
+// Restored into a pending directory, taken in at the next start (ApplyPendingRestore).
 
 import (
 	"archive/zip"

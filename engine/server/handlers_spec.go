@@ -1,16 +1,7 @@
 package server
 
-// handlers_spec.go — the definitions, as want-spec gives them.
-//
-// Every object's definition (wants, want types, things, recipes, agents and
-// capabilities, constellations, character skills, plans and acts) is
-// want-spec's, embedded in this binary (want_spec.FS); the server keeps no
-// copy of its own. These hand them out:
-//
-//	GET /api/v1/spec          the index: want-spec's module and version, and its spec files
-//	GET /api/v1/spec/{file}   one of them (plan-spec.yaml, schemas/Want.yaml, …)
-//
-// YAML, or JSON when the request accepts application/json.
+// handlers_spec.go — the definitions as want-spec gives them (embedded, want_spec.FS; no copy kept here):
+// GET /api/v1/spec (index), GET /api/v1/spec/{file}; YAML, or JSON on Accept.
 
 import (
 	"io/fs"

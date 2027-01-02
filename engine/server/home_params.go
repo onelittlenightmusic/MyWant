@@ -1,17 +1,7 @@
 package server
 
-// What a request leaves out, filled with where the person who asked goes.
-//
-// 「天気」 said in the evening is the weather at home — the character's home
-// at this part of the day (character_home.go): the place they ask for most
-// then, in the type's own words (weather's `at` takes nakano where transit's
-// `to` takes 中野坂上). A place the request said is never changed; one it did
-// not is filled only when the character has a home then and the type takes it.
-//
-// Only a parameter that is not required: a required one left out means the
-// request was not this type's after all (「国分寺はどこ？」 read as a route
-// has no `to`), and filling it with home would make a want nobody asked for.
-// Nor the type's here-param, which is where the person is now.
+// What a request leaves out, filled with where the asker goes at this part of the day (character_home.go), in
+// the type's own words — only an optional parameter, never one said, never the here-param.
 
 import (
 	"fmt"
@@ -85,19 +75,8 @@ func askerOf(character, said string) string {
 	return story.characterOf("", "", said, storyDeviceCharacter)
 }
 
-// Home said in words: 「国分寺からうち」.
-//
-// A place the person did say, but as a word for home rather than a name —
-// うち, 家, 自宅 — is not a station or a city anyone could search for: Yahoo
-// took 「うち」 for somewhere past 佐賀 (2026-12-03). Read here by a fixed
-// dictionary, not by a model: the words are few and do not change.
-//
-// Home is the thing named 自宅, said in the parameter's kind — itself when it
-// is of that kind, else a member of that kind of a constellation holding it
-// (自宅 and 中野坂上 held together: a route's `to` takes 中野坂上). With no
-// 自宅 so held, the asker's home at this part of the day, when the type says
-// it in a parameter of that kind. Neither: the want is not made, and the
-// person is asked — never a guess.
+// Home said in words (うち, 家, 自宅), by a fixed dictionary: the thing 自宅 in the parameter's kind (itself, or a
+// member of a constellation holding it), else the asker's home then; neither — ask, never guess.
 
 // homeWords are what people call home, said where a place goes.
 var homeWords = map[string]bool{

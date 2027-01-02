@@ -8,18 +8,8 @@ import (
 	"sync"
 )
 
-// Secrets that must not ride in want state — OAuth refresh tokens, mostly —
-// live in ~/.mywant/secrets/<namespace>.json instead: chmod 600, keyed by want
-// id, one small JSON object per field. This keeps them out of state.yaml and
-// out of anything that dumps want state (a Drive backup, a world export).
-//
-// It is the same place and shape the Spotify plugin's Python script already
-// uses (~/.mywant/secrets/spotify_tokens.json); this is the Go side of that
-// convention, so any localGo agent doing OAuth reaches for the one helper.
-//
-//   LoadSecretField("backup_google", wantID, "refresh_token")
-//   SaveSecretField("backup_google", wantID, "refresh_token", tok)
-//   ClearSecret("backup_google", wantID)
+// Secrets kept out of want state live in ~/.mywant/secrets/<namespace>.json (chmod 600, by want id):
+// LoadSecretField / SaveSecretField / ClearSecret — the same place the Spotify plugin uses.
 
 var secretStoreMu sync.Mutex
 

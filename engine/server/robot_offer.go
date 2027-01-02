@@ -1,26 +1,9 @@
 package server
 
-// The robot offering what it can do next.
-//
-// After it tells the person something (report), the robot looks at what it
-// could do about it — what the want it just read can look up (the type's own
-// capabilities), running it again, and what the person's story with the
-// wants gives (robot_bond_offer.go: what they go on to next, ask often now,
-// asked again, what the robot heard for them) — those its wants let it do
-// and whose time it is (gateOffers), and has its model choose one and word
-// it, through the one interface every offer has (offer_model.go: trigger
-// news). It offers that: 「〜しましょうか？」 with はい / いいえ beside it in the
-// chat. Laya does not choose: it weighs, it does not word.
-//
-// What is offered comes from the board: a type or capability added (a
-// custom) is a candidate the next time, with its own description as the
-// words the model reads — the robot's repertoire grows with the board.
-//
-// The reply is the person's next question (はい, お願い, いいえ…) — answered
-// here, before any model is asked (planBrief → planBriefResponse.Answered):
-// yes runs it, and what it finds may be news the robot tells and makes its
-// next offer about. Every offer is kept with the decisions; the reply is its
-// label (accept / skip — no reply is skip).
+// The robot offering what it can do next, after it reports: the want's own capabilities, running it again, and
+// bond offers (robot_bond_offer.go), gated, chosen and worded by its model (offer_model.go, trigger news) —
+// 「〜しましょうか？」 with はい / いいえ. The reply is answered before any model (planBriefResponse.Answered); kept as
+// the offer's label (accept / skip).
 
 import (
 	"fmt"
@@ -95,8 +78,8 @@ var robotOffers struct {
 func (s *Server) offerCandidates(sit initiativeSituation) []offerCandidate {
 	var out []offerCandidate
 	// What the want it just heard can do for them now (heard_answer.go):
-	// only a capability whose suggest says when — no longer every one it has
-	// (2027-01-01: Spotify's sign-in page was offered while it was connected).
+	// only a capability whose suggest says when, so a sign-in is not offered
+	// while connected.
 	if w := s.findWantByIDOrName(sit.Event.WantID); w != nil {
 		out = append(out, s.heardCapabilities(w)...)
 	}

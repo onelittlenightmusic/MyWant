@@ -1,30 +1,8 @@
 package server
 
-// robot_bond_offer.go — what the robot offers from the person's story with
-// the wants (their bonds, want_context.go), in place of running again any
-// want busy lately (「XXXも最新にしましょうか？」, which nobody wanted).
-//
-// What is offered is chosen by rule, from what the bonds kept by rule — never
-// a model's judgement of what to keep (Laya weighs only whether an offer fits
-// now, robot_offer.go):
-//
-//   - usual_next: the want they go on to after this one, five times or more
-//     (after news, from the want that told it; in the chat, from the want
-//     they were on last);
-//   - asked_often, now: what they asked of a want three times or more, the
-//     last time in this part of the day;
-//   - reask: what they asked again, not answered since (within a day);
-//   - heard: what a want said to the one offering (the robot, a character),
-//     newer than their last time with it (within a day) — taken to them;
-//   - and what the one offering is asked to do often now (its own asked:
-//     robot.tool, character.tool).
-//
-// The person's bonds, not the robot's: the robot goes where it is sent and
-// follows, so where it has been is not what they like. What it heard, and
-// what it is asked, are its own. Any character offers the same way — its
-// own LLM says whether and how (character_offer.go), as Laya does for the
-// robot. With little in the bonds, little is offered: an offer of
-// nothing in particular is worse than none.
+// robot_bond_offer.go — offers from the person's bonds with the wants, by rule: usual_next (five times or more),
+// asked_often now (three or more, this part of the day), reask (within a day), heard (newer than their last
+// visit), and what the one offering is often asked. The person's bonds, not the robot's. Little kept, little offered.
 
 import (
 	"fmt"

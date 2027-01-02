@@ -8,17 +8,7 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// Every character gets a chat want, and never more than one.
-//
-// The robot has had one since the beginning — the "robot" want is its mouth and
-// its chat window at once — and the arrangement is not special to the robot. A
-// character with nobody able to send it a message is a character that can only
-// be moved, so the want is made with the character rather than arranged for
-// afterwards: a character always has a mouth, and nobody has to know that is
-// what the want is for.
-//
-// Named after the character it belongs to, so the webhook URL reads as the
-// thing it does: POST /api/v1/webhooks/chat-<characterId>.
+// Every character gets one chat want, its mouth, made with the character: POST /api/v1/webhooks/chat-<characterId>.
 const characterChatWantType = "character_chat"
 
 // The one character whose want is not one of these — its coding agent is the
@@ -142,20 +132,8 @@ func (s *Server) newCharacterChatWant(characterID, wantType string, at map[strin
 			ID:   name,
 			Name: name,
 			Type: wantType,
-			// A character's mouth belongs to the person, not to the board.
-			//
-			// Switching worlds tears down every want that is not a system want
-			// (see clearNonSystemWants), which is right for the things a world
-			// is made of and wrong for this: the person is the same person in
-			// every world, and without the mark their chat want was swept away
-			// the first time anybody travelled — after which they could not say
-			// anything, with nothing on screen to explain why.
-			//
-			// The same reasoning the robot's own want is held under, and it
-			// survives startup for a different reason: the startup filter only
-			// reconsiders types listed in system_wants.yaml, and these are not
-			// there. They cannot be — there is one per character, and who the
-			// characters are is not known until the store is read.
+			// A character's mouth belongs to the person, so it is marked to survive a world switch (clearNonSystemWants);
+			// it is not in system_wants.yaml — one per character, known only once the store is read.
 			IsSystemWant: true,
 			// Starts beside its character and moves onto them as soon as
 			// they are seen (moveCharacterWant). Asking for "near" rather than
@@ -199,21 +177,8 @@ func (s *Server) removeCharacterChatWant(characterID string) {
 	log.Printf("[CharacterChat] removed %s", name)
 }
 
-// appendToCharacterChat puts what a character said into their own chat want, so
-// their card and its chat tab show the conversation.
-//
-// Saying something and having it appear in your chat window are the same event
-// seen twice, and only one of them used to happen: the header bubble and
-// `mywant guiex i say` published speech, which the board drew and the speech
-// record kept, while the want that IS the character's chat window heard
-// nothing. Anybody opening their card found it empty however much they had
-// said.
-//
-// Not called for a message that arrived through the chat want itself — that one
-// is already in there, and adding it again would show it twice.
-//
-// The robot has no chat want: its chat window is its own robot want, and what
-// it says there is a reply, not a message to it — see appendToRobotChat.
+// appendToCharacterChat puts what a character said into their own chat want (not for a message that came
+// through it). The robot's chat is its robot want — see appendToRobotChat.
 func (s *Server) appendToCharacterChat(characterID, text string) {
 	s.appendToCharacterChatIn(characterID, text, "")
 }

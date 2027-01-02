@@ -9,19 +9,9 @@ import (
 	types "mywant/engine/types"
 )
 
-// Finding the photos a question about a want's answers is about — the
-// server's half of types/answer_photos.go, which reads and asks.
-//
-// "ゴルフの最新スコアは？": the want is found by what the question calls it —
-// its name, its type, or one of the type's aliases ("ゴルフ" for
-// smartgolf_check_reserved). Its answers, newest first; what is joined to each
-// (the want's constellation's members marked for it, constellation_answers.go);
-// and of those, the things that are photos (a picture-url). One photo is a
-// question for each in turn, newest answer first.
-//
-// Only a question that asks after what a photo shows is looked at this way —
-// a score, a photo, a picture — so 「ゴルフの予約は？」 is still the want's own
-// answer, read the ordinary way.
+// Finding the photos a question about a want's answers means: the want by name, type or alias, its answers
+// newest first, what is joined to each (constellation_answers.go) that is a photo. Only for questions
+// after what a photo shows (a score); 「ゴルフの予約は？」 is the want's own answer.
 
 // photoQuestionWords are how a question says it is after what a photo shows.
 var photoQuestionWords = []string{"写真", "画像", "スコア", "score", "photo", "picture", "打数", "成績", "結果"}

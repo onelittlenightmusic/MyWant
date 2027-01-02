@@ -1,16 +1,7 @@
 package types
 
-// agent_mind_plain.go — minds that only answer (mind.go): a model given the
-// character, the conversation so far and the message, its words back. No
-// tools: it cannot walk or change anything on the board (an ACP agent can,
-// agent_mind_acp.go). One preamble and one reading of the conversation for
-// all of them; each differs only in how it is asked.
-//
-//   - mind_apple_fm: Apple FM — this Mac's fmtool, or a device's model
-//     (MindGenerate, set by the server).
-//   - mind_ollama: a model an Ollama serves — the character's mind params
-//     model (default plainOllamaModel) and host (default $OLLAMA_HOST, else
-//     http://localhost:11434).
+// agent_mind_plain.go — minds that only answer (mind.go), no tools: mind_apple_fm (this Mac's
+// fmtool or a device's model) and mind_ollama (model, host params; $OLLAMA_HOST, localhost:11434).
 
 import (
 	"bytes"

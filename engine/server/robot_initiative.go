@@ -1,32 +1,8 @@
 package server
 
-// The robot acting on its own.
-//
-// Until now the robot moved only when it was spoken to: a question from the
-// phone, a turn, a walk. This lets it act on what happens on the board — a
-// want arriving at a new answer, a long quiet — the way a guide standing in the
-// room would: go and tell, or come back and wait, or leave the person be.
-//
-// What it can do on its own is a short list of its own capabilities
-// (robotInitiatives). Each says, for an event, whether it has anything to do
-// (Offers) and, in a sentence, what it is (Criterion). Which one it does is a
-// typed decision: the event said in a few words, and two questions —
-//
-//	interrupt: may the robot talk to the person now?   (talk / wait)
-//	action:    which of the offered capabilities?      (one of them)
-//
-// asked of Laya by whichever worker takes the job — the iPhone or Mac app,
-// or a GPU server running tools/laya_worker.py — and of a few plain rules
-// when no worker is there or none answers. Laya picks only among
-// what was offered: it never names a want or a cell, the capabilities do.
-//
-// A capability that speaks is not run when the answer to interrupt is wait —
-// the robot does the best one that keeps quiet instead. Every decision is kept,
-// one JSON line each, in ~/.mywant/robot-initiative.jsonl: what the robot saw,
-// what was asked, the probabilities, what it did — the rows to teach Laya
-// with (agent.fit) once there are enough of them.
-//
-// Off unless MYWANT_ROBOT_INITIATIVE=1.
+// The robot acting on its own (MYWANT_ROBOT_INITIATIVE=1): on an event, its capabilities (robotInitiatives) say
+// whether they offer (Offers, Criterion); Laya (a worker) answers interrupt (talk/wait) and action (one offered),
+// else plain rules. On wait, the best quiet one. Every decision kept for training (agent.fit).
 
 import (
 	"context"
@@ -767,7 +743,7 @@ func (s *Server) robotTakeInitiative(ri *robotInitiative, ev initiativeEvent) in
 	}
 	// What a want says is heard within the neighborhood only, by the robot
 	// as by any character (neighborhood.go): a want further off than that is
-	// not the robot's to tell (2027-01-01 — it told the whole board before).
+	// not the robot's to tell.
 	// One handed in through the API (a demonstration) is heard wherever.
 	if ev.Kind == initiativeOutput && !ev.Injected && sit.HasTile &&
 		!withinHearing(float64(sit.RobotX), float64(sit.RobotY), float64(sit.TileX), float64(sit.TileY)) {
@@ -878,8 +854,8 @@ func layaCan(op string) bool {
 
 // layaJob runs a Laya op: this Mac's fmtool first, when it has Laya — a
 // decision there takes a tenth of a second, where one handed to a device
-// (the Mac app on this same Mac, through the queue it polls) took ten
-// (2026-11-24) — else, or when it fails, a device that can: the phone, the
+// (the Mac app on this same Mac, through the queue it polls) takes ten —
+// else, or when it fails, a device that can: the phone, the
 // Mac app, a GPU server (Fly, with no fmtool, has only these).
 func layaJob(op string, in json.RawMessage, wait time.Duration) (json.RawMessage, modelBy, error) {
 	if types.LayaHere() {

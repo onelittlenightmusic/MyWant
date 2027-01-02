@@ -4,21 +4,8 @@ import (
 	. "mywant/engine/core"
 )
 
-// A request said in plain words, kept as a want.
-//
-// The robot could answer questions and, lately, move things. What it could not
-// do was hold a job: "Parasomniaを(9,-9)に移動して" takes a look, then a move,
-// then a word back, and each step depends on what the one before it found. All
-// of that was happening inside the on-device model, which meant the plan
-// existed nowhere — not on the board, not in a card, not afterwards. A wrong
-// step could only be described once it had happened.
-//
-// So the request is a want like any other. Its parameter is the sentence; its
-// state is the plan and what each step printed; its tile shows how far it has
-// got. The model is asked one short question at a time (see
-// agent_free_goal.go) and this want decides what actually runs — which is the
-// right way round, because the board is what the commands change and the board
-// is here.
+// A request said in plain words, kept as a want: the sentence is its parameter, the plan and
+// each step's output its state, its tile how far it got; agent_free_goal.go asks the model.
 
 func init() {
 	RegisterWithInit(func() {
@@ -39,11 +26,9 @@ func (g *FreeGoalWant) GetLocals() *FreeGoalLocals {
 func (g *FreeGoalWant) Initialize() {
 	// A goal that has already run is not run again.
 	//
-	// Initialize runs on every start, including a server restart, and it used to
-	// set the phase back to "planning" and call the agent — so every goal ever
-	// asked for was carried out again on every restart. One restart moved a tile
-	// that had been put back hours earlier, four times over, because four old
-	// goals all said to move it. A request is a thing that happened once.
+	// Initialize runs on every start, including a server restart: setting the
+	// phase back to "planning" would carry out every goal ever asked for again.
+	// A request is a thing that happened once.
 	if phase := GetCurrent(&g.Want, "phase", ""); phase != "" && phase != "planning" {
 		return
 	}

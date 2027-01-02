@@ -7,31 +7,9 @@ import (
 	. "mywant/engine/core"
 )
 
-// The one place a command from the robot is judged.
-//
-// The on-device agent used to run `mywant` itself and decide for itself what
-// it was allowed to run, which meant the same three judgements existed twice,
-// once here in Go and once in Swift: which commands are the board's, what each
-// one costs, and what a person's "はい" looks like. They had already drifted —
-// the two lists of yes-words disagreed, and the Swift one let
-// "はい、でも先に天気を見せて" through as consent, which its own comment said was
-// not consent.
-//
-// Now the agent asks and this answers (see Broker.swift, and readReply in
-// fm_server.go). What arrives is a command path and its arguments; what goes
-// back is what happened. Three outcomes:
-//
-//	not a command   refused, and told so — the model invents plausible ones.
-//	read / change   run, and the output goes back.
-//	destroy         NOT run. The sentence is written down where the person can
-//	                see it and say yes, and that yes lands in one place
-//	                (answerPending) whether it was typed or clicked.
-//
-// Nothing asks the model whether the person agreed. It used to: the delete
-// tool carried a `confirmed` flag for it to fill in, which is the same model
-// marking its own homework, and needed a second check behind it for exactly
-// that reason. A question this side can answer is not a question to ask the
-// model.
+// The one place a command from the robot is judged (the agent only asks: Broker.swift,
+// readReply): not a command → refused; read/change → run; destroy → written down for a
+// person's yes (answerPending). The model is never asked whether the person agreed.
 
 // fmEveryCommand is the whole CLI, destroying included, indexed by path.
 //
@@ -110,11 +88,8 @@ func fmBrokerRun(ctx context.Context, want *Want, request, command string, args 
 		// and agree to, which is the only form of consent worth having.
 		//
 		// One key: what the board's confirmation overlay shows IS what a yes
-		// carries out. There used to be two, because the agent kept a gate of
-		// its own and would run its own pending command on its own reading of
-		// a yes — so the sentence on the screen and the sentence that would
-		// run had different authors and had to be kept apart. Neither is true
-		// any more.
+		// carries out: the sentence on the screen and the sentence that runs
+		// have one author.
 		want.SetCurrent("pending_command", sentence)
 		RecordCCActivity(want, CCActivityNote, truncateRunes(sentence, 90))
 		want.StoreLog("[FM_BROKER] waiting for a yes: %s", sentence)

@@ -21,9 +21,8 @@ const baseSpeedCellsPerSec = 1.0
 // Keyed by characterID and touched from driveOneCharacterTick, which today's
 // own want engine can call for different characters on different goroutines
 // at once (each character's own "character_motion" want runs through the
-// normal reconcile loop, not a single shared ticker) — unlike the single
-// pre-want-architecture ticker this used to run under, so a map read/write
-// here needs its own lock now. See driveMu.
+// normal reconcile loop), so a map read/write here needs its own lock. See
+// driveMu.
 var driveHeadings = map[string]float64{}
 
 // driveMu guards driveHeadings. Used to also guard a "going" ownership map
@@ -61,27 +60,9 @@ func gearValueOf(want *mywant.Want) float64 {
 	return mywant.GetCurrent(want, "value", 1.0)
 }
 
-// driveOneCharacterTick resolves and applies one tick of motion for a single
-// character — called from that character's own "character_motion" want's
-// Progress() (via core.CharacterMotionTick, wired in server.go), which also
-// hands over its own want (motionWant) so going can be read straight off
-// the one place it's actually kept: the character's own state, not a going
-// want shared with — and toggled independently by — anyone else who happens
-// to also be near it (see button_occupancy.go's toggleGoingOnStep).
-//
-// Still has to scan every want to find which direction/gear wants currently
-// target this one character for steering and speed — there is no reverse
-// index from character to the wants voting on it, only each want's own
-// `characters` list — so this is O(wants) per character per tick. Accepted
-// for now; see the design note where this architecture was introduced if
-// that ever needs revisiting at a much larger character count.
-//
-// Returns the character's resulting position and true if this tick actually
-// moved them — false (with x=y=0) when there was nothing to do (not going,
-// or going with no heading ever set) — so the caller (a "character_motion"
-// want's Progress()) can mirror the real position into its own state for
-// observability without a second lookup back into the cursor store, which
-// only this (server) package can reach.
+// driveOneCharacterTick: one tick of motion for one character, from its character_motion want (handed over for
+// its going field). Scans every want for the direction/gear votes naming it (O(wants), no reverse index).
+// Returns the position and whether it moved, for the want to mirror.
 func driveOneCharacterTick(s *Server, characterID string, motionWant *mywant.Want) (x, y float64, moved bool) {
 	builder := mywant.GetGlobalChainBuilder()
 	if builder == nil {
@@ -112,18 +93,8 @@ func driveOneCharacterTick(s *Server, characterID string, motionWant *mywant.Wan
 	return x, y, true
 }
 
-// collectDriveInputs gathers every direction and gear want currently pointed
-// at one target, whoever it is.
-//
-// Identical for a character and for a thing, because a direction want does not
-// know or care which it is steering — it names ids, and the only difference is
-// which array they are named in. Written once and passed the field, rather
-// than copied for things and left to drift out of step with this one the first
-// time the vote rules change.
-//
-// Still O(wants) per target per tick: there is no reverse index from a target
-// back to the wants naming it. Accepted at this size; see the design note where
-// the character version was introduced.
+// collectDriveInputs: every direction and gear want pointed at one target, character or thing alike (only
+// the field naming it differs). O(wants) per target per tick.
 func collectDriveInputs(allWants []*mywant.Want, field, id string) *driveTarget {
 	target := &driveTarget{gearMultiplier: 1}
 	for _, want := range allWants {
@@ -163,21 +134,8 @@ func speedOfCharacter(characterID string) float64 {
 	return baseSpeedCellsPerSec
 }
 
-// resolveMotion turns one character's already-collected going/heading/gear
-// inputs into a single tick's motion, in whole grid cells. Pure, so the
-// whole-cell-per-tick rule and the "no heading yet means stand still" rule
-// stay unit-testable without a running engine.
-//
-// Deliberately not scaled by how often the tick fires: distance is
-// `speed * gearMultiplier` cells every tick, full stop, so `speed` reads as
-// "cells per tick" rather than "cells per second". A cells-per-second
-// version existed briefly — it kept the same overall rate at any tick
-// interval, which sounds right until the tick interval gets shorter than a
-// whole cell's worth of movement: each tick then advances a *fraction* of a
-// cell, so a driven character glides between grid lines instead of hopping
-// across them, on a board built entirely around the hop. Whole-cell steps
-// are the point; how often driveOneCharacterTick runs controls how often one
-// happens, and that alone is "faster" or "slower" here.
+// resolveMotion: one tick's motion from going/heading/gear, in whole cells — `speed * gearMultiplier` cells a
+// tick, not scaled by the interval, so a character hops cell to cell. No heading: stand still. Pure.
 func resolveMotion(going bool, heading float64, hasHeading bool, gearMultiplier, speed float64) (dx, dy float64, moved bool) {
 	if !going {
 		return 0, 0, false

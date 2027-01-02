@@ -103,20 +103,8 @@ func (w *RobotWant) ensureCanvasPosition() {
 	}
 }
 
-// follow walks the robot toward whoever it has been told to follow, one cell
-// at a time and a beat behind them.
-//
-// It used to wander instead: a one-cell drift every forty-five seconds, on a
-// leash tied to wherever it was last put. Nobody asked it to go anywhere, and
-// on a board people are arranging by hand a thing that moves on its own is
-// something to keep finding again. So it stands still unless it is following,
-// and following is something you ask for — the `follow` parameter, naming a
-// character (or "cursor" for whoever is at the controls).
-//
-// Behind them, not on top of them: it waits followDelay after they step out of
-// reach before it sets off, walks one cell per followStep, and stops once it is
-// within follow_distance of them. That lag is the whole look of being followed
-// — something that arrives the instant you do is attached, not following.
+// follow walks the robot a beat behind whoever `follow` names ("cursor": whoever is at the
+// controls): after followDelay, a cell per followStep, stopping within follow_distance.
 func (w *RobotWant) follow() {
 	target := w.GetStringParam("follow", "")
 	selfID := w.Metadata.ID

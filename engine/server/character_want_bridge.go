@@ -4,25 +4,9 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// ── Characters that are played by a want ─────────────────────────────────────
-//
-// The robot is two things at once, and both are real. It is a character in the
-// registry — so it can be called, ridden, spoken to, and drawn with an avatar
-// and a colour — and it is a want on the canvas: the coding agent, which walks
-// around under its own steam and whose card is its chat UI. They are two views
-// of one thing, bound together by the character's AuraCardWantID.
-//
-// What the canvas draws for it is the want. There is no cursor for the robot
-// and there cannot be one: a cursor is presence, something a live browser keeps
-// republishing (see cursorTTL), and the robot has no browser. So an instruction
-// aimed at the *character* has to land on the *want*, or it lands nowhere —
-// which is exactly what calling the robot used to do. It wrote a position into
-// gui_state that nothing on screen was reading.
-//
-// This is that translation, and it lives here rather than in the GUI because
-// every caller deserves it without knowing the secret: the canvas action
-// bubble, `mywant-guiex i take`, and any agent driving the same state keys all
-// speak to the character and all reach the want.
+// ── Characters that are played by a want ──
+// The robot is a character (called, ridden, drawn) and a want on the canvas, bound by AuraCardWantID; it has
+// no cursor, so what is aimed at the character lands on the want — here, for every caller.
 
 // characterWantTypes are the want types that ARE a character rather than a
 // thing on the board. Mirrors isCharacterWant() in
@@ -98,16 +82,8 @@ func (s *Server) moveCharacterWant(characterID string, x, y float64) {
 	if want.GetAnnotation(canvasLabelX) == nx && want.GetAnnotation(canvasLabelY) == ny {
 		return // already there; don't churn a save and a broadcast
 	}
-	// Through SetLabels, not a direct map write: this used to write
-	// want.Metadata.Labels[...] straight through, which is safe only as long
-	// as nothing else ever touches this want's Labels map at the same
-	// moment. That stopped being true once movement became continuous (a
-	// character with going=true now calls this roughly every 250ms) instead
-	// of occasional — any other goroutine reading this want's Labels at the
-	// same instant (its own EndProgressCycle evaluating derived fields, for
-	// one) now hits a real "concurrent map read and map write" crash rather
-	// than a theoretical one. SetLabels takes the same metadataMutex every
-	// label reader already respects.
+	// Through SetLabels (metadataMutex), not a direct map write: a moving
+	// character calls this every ~250ms while others read the Labels map.
 	want.SetAnnotations(map[string]string{canvasLabelX: nx, canvasLabelY: ny})
 	s.globalBuilder.UpdateWant(want)
 	s.globalBuilder.TriggerSave()

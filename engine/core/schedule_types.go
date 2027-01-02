@@ -19,23 +19,9 @@ type ParsedSchedule struct {
 	OriginalEvery string        // Original 'every' expression
 }
 
-// A want's own wake: Progress run again at a time the want names — once, on
-// top of whatever schedule it has (spec.when, a type's default-every). For a
-// moment only the want knows: fifteen minutes before the reservation it just
-// found, to see that it still holds and say so (its type's timing "soon").
-//
-// The want says it from its Progress with the standard function WakeAt(t) (a
-// plugin script: a line {"_wake_at": "<RFC3339>"}, mywant.current().
-// wake_at(...)); any write of its state field wake_at does the same, the
-// API's included. The time is kept in that field, so it outlives a restart of
-// the want and of the server. Naming another time replaces it; a zero time
-// (or "") takes it back.
-//
-// It is one more entry in the want's schedule: writing it tells the scheduler
-// (scheduleChanged), which restarts the want when it comes, as for any
-// schedule, and drops it — a wake is done once. The restart
-// takes back a wake whose time has passed (prepareForRestart), so it is not
-// done again after the server starts.
+// A want's own wake: Progress run once more at a time it names — WakeAt(t) ({"_wake_at"}), or any
+// write of its wake_at field (kept through restarts; zero takes it back). The scheduler restarts it
+// then and drops it; one already passed is taken back on restart.
 
 // WakeAtState is the state field a want's wake is kept in (RFC3339).
 const WakeAtState = "wake_at"

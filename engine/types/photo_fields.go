@@ -5,17 +5,8 @@ import (
 	"strings"
 )
 
-// A photo's words read into fields, by the rules of the want it is joined to.
-//
-// A photo is read once when it is saved (its words — picture-text). What the
-// words MEAN depends on what the photo is of, which is known only once it is
-// joined to something: a score card joined to a SmartGolf reservation has a
-// score, a course and when it was played. The want's type says which fields
-// its photos have and how each is read (PhotoField, from the type's
-// photo-fields label); a model reads the words by those rules once, when the
-// photo is joined, and the values are kept on the photo as fields. A question
-// is then answered from the fields, with no model at all — the same answer
-// every time, on a server with no model too.
+// A photo's words read into fields by the type of the want it joins (photo-fields label):
+// read once by a model when joined, kept on the photo; questions are answered from them.
 
 // PhotoField is one field a type's photos are read into.
 type PhotoField struct {

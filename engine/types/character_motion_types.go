@@ -19,28 +19,9 @@ type CharacterMotionLocals struct {
 	lastTickAt time.Time
 }
 
-// CharacterMotionWant is what actually moves a character.
-//
-// "going" is this character's own going/stopped flag — set by a footstep on
-// any "going" want (see button_occupancy.go's toggleGoingOnStep), and by
-// nothing else, so one character stepping on a going want can never start
-// or stop a different character who also happens to be near it. The
-// gear/direction votes cast by whatever wants this character is currently
-// standing on or steering are, by contrast, read fresh every tick — see
-// driveOneCharacterTick. All of it is resolved once every
-// CharacterMotionInterval by CharacterMotionTick (see character_motion_hook.go
-// for why that's a hook and not a direct call), and the result lands in the
-// ephemeral cursor store — the same place it always has. x/y here are a
-// mirror of that, purely so this want's own card can show, at a glance,
-// where its character last resolved to; they are not themselves read back
-// by anything.
-//
-// One per character (see ensureCharacterMotionWants in the server package),
-// driven by the engine's normal reconcile loop like every other want — not
-// by a separate ticker goroutine outside it. That used to be the shape:
-// a single shared ticker recomputed every driven character on every tick,
-// which is exactly the kind of thing that races against a want doing the
-// same work on its own schedule. There is now only the one mechanism.
+// CharacterMotionWant moves a character: its own going flag (set only by a footstep on a
+// going want) and the gear/direction votes of what it stands on, resolved each
+// CharacterMotionInterval into the cursor store; x/y only mirror it for the card. One per character.
 type CharacterMotionWant struct {
 	Want
 }

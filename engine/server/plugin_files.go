@@ -12,21 +12,9 @@ import (
 	"github.com/gorilla/mux"
 )
 
-// Plugin files: the GUI's add-ons, each a plugin.<ext> in a directory of its
-// own, scanned for as they are asked for and compiled (esbuild: JSX/TSX → ESM)
-// the first time their source is seen. A module registers itself through
-// window.__mywant (web/src/main.tsx).
-//
-// Three kinds, which differ only in where they are kept:
-//
-//   - card plugins — a want type's card: ~/.mywant/custom-types/<id>/view/
-//   - design plugins — swappable canvas skins (tile / aura / background
-//     renderers): ~/.mywant/design-plugin/<id>/
-//   - form designs — how a want type is drawn on the canvas, the tile surface,
-//     its shape on the ground and how that is dressed:
-//     ~/.mywant/custom-types/<id>/form-design/. Beside the type's card view,
-//     so a look that means something only with its type (a lamp tile reading an
-//     "on" field) is installed and uninstalled with it.
+// Plugin files: the GUI's add-ons, each plugin.<ext> in its own directory, compiled by esbuild on first sight,
+// registering through window.__mywant. Card plugins (custom-types/<id>/view/), design plugins
+// (design-plugin/<id>/), form designs (custom-types/<id>/form-design/, installed with the type).
 type pluginKind struct {
 	what string // as an error names it
 	path string // the route it is served under

@@ -12,22 +12,9 @@ import (
 	"github.com/gorilla/mux"
 )
 
-// What just happened on the board, shown for a moment: one event, `moment`,
-// for every page.
-//
-// A mark popping over a tile or a character — ♥ a connection made, ！ a value
-// arriving through one, ？ something going wrong — and, as they move here, an
-// effect landing on a want and a line being said. None of it is state a page
-// reads: it is drawn for a second and gone, and a page that was not watching
-// has missed nothing. So each moment carries what drawing it needs and no
-// more,
-//
-//	{"moments": [{"kind": "emote", "on": "want", "id": "want-…", "mark": "bang"}, …]}
-//
-// and never sends a page back for the want it is about. Moments arriving
-// close together are one event (momentWindow), the same mark on the same
-// thing is said once, and again only after momentRepeatAfter — a want that
-// fails every second is one ？ every few seconds, not a stream of them.
+// moment: what just happened, drawn for a moment on every page — a mark over a tile or character, an effect, a
+// line said — carrying only what drawing needs. Within momentWindow one event; the same mark on the same thing
+// once per momentRepeatAfter.
 
 // momentWindow is how long moments gather before they are sent.
 const momentWindow = 150 * time.Millisecond

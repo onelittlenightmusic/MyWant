@@ -1,17 +1,8 @@
 package server
 
-// hear_outside.go — what comes to a want from off the board.
-//
-// A want whose spec.hear names core's HearOutside ("any-outside") hears what
-// is handed to it from outside: a link or a text shared to it from another
-// app on the phone (mywant-ios's share sheet, where such wants stand as
-// share targets). It is heard as a murmur of the board's is (hear.go): handed
-// to the want and the want woken; its answer is kept and told as every answer
-// to a murmur is, and its timings notify as they do.
-//
-//	GET  /api/v1/hear/outside              the wants that hear it, the latest heard first
-//	POST /api/v1/wants/{id}/hear-outside  {text, url, from, reading}: handed to that want —
-//	                                       POST /api/v1/murmurs (murmurs.go) as it was first written
+// hear_outside.go — a want whose spec.hear is any-outside hears what is shared to it from off the board, as a
+// murmur. GET /api/v1/hear/outside, POST /api/v1/wants/{id}/hear-outside {text, url, from, reading} (as
+// POST /api/v1/murmurs).
 
 import (
 	"encoding/json"

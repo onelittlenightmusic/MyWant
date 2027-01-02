@@ -38,11 +38,7 @@ func dataTypes() map[string]DataTypeInfo { return *dataTypeCatalog.Load() }
 // The embedded catalog is a deliberately short list of kinds that mean
 // something to everyone — a city, a person, a price. A want type shipped by
 // somebody else brings kinds that mean something only in its own world, and
-// until now had nowhere to say so: it could declare `subType: level` on a
-// parameter, and a value typed into that parameter WOULD be filed under
-// "levels", but the kind itself was unknown to the catalog — so it was missing
-// from every list built from it, including the one the Add Thing form offers.
-// A kind you can write and cannot choose is a kind that only half exists.
+// says so here, so the kind is in every list (the Add Thing form's too).
 //
 // Read, never written: this is a deployment's declaration, not state, and a
 // registry that grows by itself at runtime is a registry nobody ever prunes.
@@ -101,17 +97,8 @@ func reportUserDataTypes() {
 	}
 }
 
-// reloadDataTypes builds the catalog again and swaps it in: on startup, and
-// when customs are installed, updated or removed (with the want types).
-//
-// Order and who wins:
-//   - the embedded catalog;
-//   - each installed custom's datatypes.yaml, by custom name. A custom only
-//     ADDS kinds: one naming a kind already there (built in, or from a custom
-//     before it) is skipped with a warning — a plugin does not recolour the
-//     city on everybody's board;
-//   - ~/.mywant/datatypes.yaml last, over all of them: the deployment's word,
-//     which may recolour anything.
+// reloadDataTypes rebuilds the catalog (startup, custom changes): embedded, then each custom's datatypes.yaml by
+// name (only adding kinds; a clash is skipped with a warning), then ~/.mywant/datatypes.yaml over all.
 func reloadDataTypes() dataTypesReport {
 	defs := make(map[string]DataTypeInfo)
 	_ = yaml.Unmarshal(datatypesYAML, &defs)
@@ -210,14 +197,7 @@ type thingData map[string][]string
 // ThingEntry is a thing as stored: an identity, and what is currently true
 // about it.
 //
-// The id used to be the catalog and the value joined, which made identity a
-// consequence of two things that can both change. Everything that referred to
-// a thing — where it sits on the board, which group it is in — hung off that
-// id, so changing a thing's category silently destroyed one thing and created
-// another, and every reference was left pointing at something that no longer
-// existed. A tile simply vanished from the canvas and nothing said why.
-//
-// The id is now a UUID and means nothing at all, which is the point: nothing
+// The id is a UUID and means nothing at all, which is the point: nothing
 // about a thing can change in a way that changes what it IS.
 type ThingEntry struct {
 	ID      string `yaml:"id"      json:"id"`
@@ -715,23 +695,8 @@ type DataTypeInfo struct {
 	// the subtype itself; set it when the data subtype and the catalog it names
 	// into differ — e.g. a location_coordinate value is named as a "place".
 	Catalog string `yaml:"catalog" json:"catalog,omitempty"`
-	// Background names where the cards of this subtype get their picture. Two
-	// forms, because there are two genuinely different kinds of picture:
-	//
-	//   background: station          a file every station shares, shipped with
-	//                                the GUI at /resources/station.png
-	//   background: "@album_art_url" THIS thing's own picture, whose URL is
-	//                                kept as a label on the thing itself
-	//
-	// The first is a property of the KIND: every station is a station, and one
-	// picture serves all of them. The second is for a kind whose picture is per
-	// instance — an album's cover, a page's screenshot — where a label is the
-	// right home because a thing's labels are already its own durable notes
-	// (thing-labels.yaml) and reach the card with the thing.
-	//
-	// Either way it says a NAME and never a path: the catalog does not encode
-	// where the GUI keeps its files, and holds no URL of its own. Empty — which
-	// is most kinds — means the card keeps the flat tint it gets from Color.
+	// Background: where this subtype's cards get their picture — a name shared by the kind (`station` →
+	// /resources/station.png) or "@<label>", this thing's own (an album's cover). A name, never a path; empty: flat tint.
 	Background string `yaml:"background" json:"background,omitempty"`
 	// IconField and Icons pick a kind's icon per value, for a kind whose one
 	// icon would say less than its values do. A weather answer is free text
@@ -770,18 +735,8 @@ func baseTypeOf(subtype string) string {
 	return info.BaseType
 }
 
-// subtypesInterchangeable reports whether a value of one subtype may be offered
-// for a field declaring the other.
-//
-// A route's `from` is declared as a station, but a place, a landmark or a city
-// is just as good a thing to leave from — they are all strings, and the field
-// only ever wanted a string with a meaning attached. Requiring the exact
-// subtype meant a thing you had already named was invisible to a field that
-// could plainly use it.
-//
-// Deliberately permissive: an exact match still ranks above this wherever the
-// two are ordered, so widening what is ACCEPTED does not change what is
-// SUGGESTED FIRST.
+// subtypesInterchangeable: a value of one subtype may be offered for a field declaring the other (a place for a
+// station). An exact match still ranks first.
 func subtypesInterchangeable(a, b string) bool {
 	if a == b {
 		return true

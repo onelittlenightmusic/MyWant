@@ -278,8 +278,7 @@ func buildPayloadWithEvent(event string, w *mywant.Want) LifecycleWebhookPayload
 
 // typeTellsNothing: its type says achieving is no news (label notification:
 // "false" — a wall, a window). They are achieved from the start, so each start
-// of the server achieves them all again: eight walls told of it at every
-// deploy, and were 290 of the 500 notices kept (fly, 2026-12-26). A notice
+// of the server would tell of them all again and fill the notices. A notice
 // asked for by name (POST /wants/{id}/notify) is still given.
 func (s *Server) typeTellsNothing(wantType string) bool {
 	if s.wantTypeLoader == nil {

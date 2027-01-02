@@ -70,19 +70,8 @@ func removeCharacterFromWant(want *mywant.Want, characterID string) {
 	}
 }
 
-// reconcileOccupancy makes what tiles record as stood on agree with where the
-// characters are.
-//
-// A tile's `characters` is kept (persistent), but which tiles each character
-// was on (intersectionOn) is only memory: a server started again has forgotten
-// it, so a character stepping off afterwards was never seen to leave — the
-// tile went on counting them, and a notepad's cover stayed open with nobody
-// there. A tile moved under or away from a standing character changes nothing
-// either, as only a character's own step is watched.
-//
-// So now and then, and as the server comes up, every recorded occupant is
-// checked against the board: one standing elsewhere (or nowhere) is taken off;
-// one still there is put back into memory, so leaving is noticed again.
+// reconcileOccupancy makes the tiles' recorded `characters` agree with where characters are (intersectionOn is
+// only memory, lost on restart): at start and now and then, one elsewhere is taken off, one there put back.
 func (s *Server) reconcileOccupancy() {
 	if s.globalBuilder == nil {
 		return

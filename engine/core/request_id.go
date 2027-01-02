@@ -7,18 +7,8 @@ import (
 	"sync/atomic"
 )
 
-// A config change's request ID, put on the log lines that already exist, so
-// why a want restarted can be traced back afterwards: the server gives each
-// PUT / PATCH of a want an ID and puts it on that request's API log entry;
-// the restart the change causes names it, and so does a call that restart
-// cuts short —
-//
-//	API log:  PATCH /api/v1/wants/{id} … requestId q1a7
-//	[足止めの塔] [RESTART] Want '足止めの塔' restarting execution (by q1a7)
-//	[足止めの塔] [MRS-MONITOR:battle_turret_agent] failed: skill cancelled … (restart by q1a7)
-//
-// A counter rather than a random string: cheap, and in order. It starts over
-// with the server, so an ID is read with the time on its line.
+// A config change's request ID (a counter, from server start), on the API log line of each want
+// PUT/PATCH and on the restart and cancelled call it causes ("by q1a7").
 var requestSeq atomic.Uint64
 
 // NewRequestID is the next ID, starting with prefix.

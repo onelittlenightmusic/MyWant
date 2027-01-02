@@ -1,20 +1,8 @@
 package server
 
-// What a character does with what it heard (hearSaid — a want within the
-// neighborhood saying something): it remembers it always (heardBy), and it
-// answers only when the want that said it has something to do for the person
-// now — a capability whose suggest holds of its answer. None holds: nothing
-// is said. What may be answered is the capability's, not the hearing's: the
-// hear says only what reaches them.
-//
-//	hearSaid ─▶ heardBy (remembered)
-//	         └▶ heardAnswer ─▶ heardCapabilities (suggest holds) ─▶ gateOffers
-//	                        ─▶ characterOfferFrom (its mind picks, はい / いいえ)
-//
-// A capability that tells (tell) is told by a character that looks after it
-// (its watch, character_theme.go), not here. The robot hears as any
-// character does, and answers through its news (robot_offer.go: the want
-// it heard is within hearing, robot_initiative.go) — the same candidates.
+// What a character does with what it heard (hearSaid): always remembers (heardBy); answers only when the want
+// has a capability whose suggest holds now (heardCapabilities → gateOffers → characterOfferFrom). A tell is a
+// watching character's (character_theme.go); the robot answers through its news.
 
 import (
 	"fmt"

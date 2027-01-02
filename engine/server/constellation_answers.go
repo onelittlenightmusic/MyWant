@@ -18,10 +18,7 @@ import (
 // "constellation-answer/<name>" = the answer's key (answerKey). The answers
 // themselves (`<want id>/result/<key>`) are no longer members; the want is,
 // as the hub of any capture is one of its members (joinAnswer).
-//
-// It used to be a constellation per answer, holding the answer and its photos
-// — a want played forty times was forty constellations on the board. Those are
-// folded into the want's on the way up (migrateAnswerConstellations).
+
 
 const constellationAnswerPrefix = "constellation-answer/"
 

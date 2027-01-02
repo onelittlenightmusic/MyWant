@@ -1,22 +1,8 @@
 package server
 
-// character_timings.go — when what happens to a character is worth telling.
-//
-// A want type names the moments of its answers worth telling (its timings:
-// core/result_timings.go). A character has them too (want-spec's Character:
-// spec.timings), read off the character's own state (want-spec's
-// CharacterState*): how they feel, what they stand on, what they heard last,
-// and — as they come back from an errand (errand.go) — how it went. Each is
-// read when something happens to them: they hear something
-// (character_memory.go), come back from an errand, step onto a want
-// (story_robot.go). A timing that holds is kept in their story
-// (character.timing), murmured in their bubble, and — notify — told as a
-// notice from them, the same notice a want's is (notices.go): the iPhone
-// shows it as its own notification, and their sheet's 通知 lists it.
-//
-// Every character has the standard timings (want-spec's
-// CharacterStandardTimings: an errand that found other than expected, told;
-// a mood turned uneasy, murmured) unless their spec names one the same.
+// character_timings.go — when what happens to a character is worth telling: spec.timings read off its state
+// (mood, where it stands, what it heard, how an errand went) when it hears, returns or steps on a want; a
+// timing that holds is kept in its story, murmured, and (notify) sent as a notice. Standard timings unless overridden.
 
 import (
 	"fmt"

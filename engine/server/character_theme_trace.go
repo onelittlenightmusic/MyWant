@@ -1,17 +1,7 @@
 package server
 
-// character_theme_trace.go — a character come to tell something, in the trace
-// of the answer it tells of (mywant.AnswerContext): the want's answer came
-// (want.answered), the character's trigger held of it by its type's tell
-// (theme.tell: which capability, the tell's conditions, the thing told of and
-// when it is), the walk up to the person (theme.walk), the line said and the
-// notice sent (rows born in the trace), the visit (theme.visit), and what the
-// person did about it (visit.shown / visit.yes / visit.later / visit.dismissed
-// / visit.ignored / visit.expired).
-//
-// Only what sets off (or is held on a quiet day of the trial) is traced: the
-// triggers are read every themeTick, and a span for each look would be the
-// same thing written again and again.
+// character_theme_trace.go — a character's tell in the trace of the answer it tells of: theme.tell, theme.walk,
+// the line and notice, theme.visit, and what the person did (visit.*). Only what sets off is traced.
 
 import (
 	"context"

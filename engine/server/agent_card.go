@@ -1,22 +1,7 @@
 package server
 
-// The board's Agent Card (A2A v1.0): what an agent off the board can ask of
-// its wants and tell them — the same outside a person's share sheet is, as
-// far as the wants are concerned (spec.answer's outside, spec.hear's
-// any-outside). Nothing is on it that a want did not open to the outside:
-//
-//   - answer skills: each capability a want answers the outside by
-//     (spec.answer.outside), "<want>#<capability>";
-//   - hear skills: each want that hears from outside (spec.hear any-outside),
-//     "<want>#hear", taking what it hears (text, links, photos).
-//
-//	GET /.well-known/agent-card.json                 the board's card
-//	GET /a2a/wants/{name}/agent-card.json             one want's card (404: it opens nothing)
-//
-// The interface it names (/a2a, JSON-RPC) is where those skills are asked.
-// MyWant's API has no authentication of its own: where it is reached through
-// an authenticating front (the GUI's Basic auth), the card says so, as the
-// request for it came through it.
+// The board's Agent Card (A2A v1.0): only what wants opened to the outside — answer skills
+// "<want>#<capability>", hear skills "<want>#hear". GET /.well-known/agent-card.json, /a2a/wants/{name}/agent-card.json.
 
 import (
 	"net/http"

@@ -10,29 +10,9 @@ func init() {
 
 type GoingLocals struct{}
 
-// GoingWant is an instruction, not a state: stepping on it (or toggling its
-// card from the sidebar) tells every character it currently targets to flip
-// their *own* going/stopped flag — kept on that character's own
-// "character_motion" want (see character_motion_types.go's "going" field),
-// not here. Two characters who happen to share this same want's tile each
-// flip only their own flag; neither can start or stop the other, which is
-// the whole reason going lives with the character and not on a want they
-// might be sharing.
-//
-// Every way of asking arrives the same way: as a webhook payload on this
-// want, drained by Progress. A footstep is one too (see button_occupancy.go),
-// so there is exactly one place that decides what a going instruction means
-// and exactly one that writes the flag — the two used to be written twice, and
-// only one of the copies knew who had asked.
-//
-//	{"action": "going"}                          every character this want targets
-//	{"action": "stopped", "character_id": "..."}  that character alone
-//	{"action": "toggle",  "character_id": "..."}  flip that character's own flag
-//
-// Queue-based (AppendState/DrainState) rather than the single-slot
-// webhook_payload other user-control wants use: footsteps are driven by
-// movement and two characters can land in the same ~100ms reconcile tick, which
-// a single overwritable slot would silently drop.
+// GoingWant is an instruction: stepping on it (or its card) flips each targeted character's
+// own going flag (their character_motion want). Every way arrives as a queued webhook payload
+// drained by Progress: {action: going | stopped | toggle, character_id}.
 type GoingWant struct{ Want }
 
 func (gw *GoingWant) GetLocals() *GoingLocals {
@@ -78,8 +58,7 @@ func (gw *GoingWant) Progress() {
 
 // applyGoingAction carries out one going instruction.
 //
-// Who it applies to is the whole of what used to differ between the two paths:
-// a footstep and a card press are both made by somebody, and name them; a
+// Who it applies to: a footstep and a card press are both made by somebody, and name them; a
 // webhook from a script or an agent names nobody, and then the want's own
 // targets are who it meant.
 //
@@ -124,20 +103,8 @@ func goingOf(characterID string) bool {
 	return false
 }
 
-// applyGoingTo sets characterID's own going/stopped flag by writing straight
-// to their "character_motion" want's "going" field — see that type's own
-// doc for why the flag lives there and not on whichever going want asked
-// for the change.
-//
-// onlyIfUnset restricts the write to a character who has no going flag of
-// their own yet, for Initialize()'s static-default seeding — never touches
-// one a player already toggled just because the want that names them got
-// redeployed or the server restarted.
-//
-// The name "motion-"+characterID must match characterMotionWantName in
-// engine/server/character_motion_wants.go; duplicated rather than imported
-// because engine/types cannot import engine/server (see
-// engine/core/character_motion_hook.go for the same constraint elsewhere).
+// applyGoingTo writes characterID's going flag on their character_motion want; onlyIfUnset
+// for Initialize's default. "motion-"+id must match characterMotionWantName (server).
 func applyGoingTo(characterID string, goingVal bool, onlyIfUnset bool) {
 	builder := GetGlobalChainBuilder()
 	if builder == nil || characterID == "" {

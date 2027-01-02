@@ -123,8 +123,8 @@ func hearOne(w *mywant.Want, entries []mywant.HearSpec, ev *mywant.WantOutputEve
 func (s *Server) hearInMouth(mouth, src *mywant.Want, text string) {
 	// Heard as a character hears anything (hearSaid): remembered, and
 	// answered only when the want has something to do for the person now
-	// (heard_answer.go) — not put to their mind as though it were asked
-	// (2027-01-01: what is asked comes to them by name, a murmur to them).
+	// (heard_answer.go) — not put to their mind as though it were asked:
+	// what is asked comes to them by name, a murmur to them.
 	if character := mouth.GetStringParam("character_id", ""); character != "" {
 		s.hearSaidFrom(character, src, text, mywant.GetCurrent(src, "last_murmur_at", ""), mywant.GetCurrent(src, "mood", ""), nil, true)
 	}
@@ -151,7 +151,7 @@ func hearsAt(listen, at []string) bool {
 // hearingCells — config near_cells): a want of the type it hears further off
 // is not heard, however near it is compared to the others. The board warns
 // when a move takes the one it hears out of reach (GUI hearingNearest, the
-// same radius). It was 10 cells of its own until 2027-01-01.
+// same radius).
 
 // amongNearest says whether src is one of the n wants of its type nearest to
 // the hearer on the board (by their cells), within the neighborhood (hearingCells). A want

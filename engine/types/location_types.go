@@ -102,7 +102,7 @@ func (lw *LocationWant) Progress() {
 			}
 		} else if currentElevation != 0 {
 			// Switched off, so nothing is keeping this up to date — and a height
-			// left over from where the sensor used to be would follow the device
+			// left over from where the sensor was would follow the device
 			// around telling everyone it was still true.
 			lw.SetCurrent("elevation", float64(0))
 		}
@@ -112,11 +112,9 @@ func (lw *LocationWant) Progress() {
 }
 
 // A position is news only when it brings the person to a place they have
-// named (a saved place: the place / location_coordinate catalog). Every
-// position used to be the want's new answer — its coordinate is the result, so
-// that one X-press on the card names where the person stands — and every
-// answer was announced: a notice composed, a push, the robot weighing it,
-// once a second while walking. The coordinate is still written each time; the
+// named (a saved place: the place / location_coordinate catalog): every
+// answer is announced — a notice, a push, the robot weighing it — and a
+// position comes once a second while walking. The coordinate is still written each time; the
 // type keeps it as an answer, and so announces it, only when near_place
 // changes to a place (labels history-if and history-on-change: near_place —
 // the engine's filter, result_history_keep.go). This only says which place.
@@ -292,20 +290,8 @@ func reverseGeocode(lat, lng float64) (city, prefecture, address string, err err
 	return
 }
 
-// lookupElevation returns the ground height above sea level at a position, in
-// metres, from the best source that covers it.
-//
-// Not from the browser. The geolocation API does carry an altitude, and it is
-// what `altitude` holds — but it is the DEVICE's height as the positioning
-// hardware measured it, which is null on anything positioned by wi-fi and
-// noisy by tens of metres even on GPS. "How high is the ground here" is a
-// question about the place, so it is answered from the place's coordinates,
-// the same way its city and address are.
-//
-// Japan first, because that is where the sharpest data is: the GSI publishes a
-// 1m laser-scanned model, against the ~90m global model behind the fallback.
-// Outside its coverage it answers "-----" rather than a number, which is the
-// signal to ask the one that covers everywhere.
+// lookupElevation: the ground's height at a position, from the place not the device — Japan's
+// GSI 1m model first ("-----" outside it), else the global one.
 func lookupElevation(lat, lng float64) (metres float64, source string, err error) {
 	if m, gsiErr := gsiElevation(lat, lng); gsiErr == nil {
 		return m, "gsi", nil

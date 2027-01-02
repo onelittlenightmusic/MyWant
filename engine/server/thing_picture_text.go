@@ -11,20 +11,8 @@ import (
 	types "mywant/engine/types"
 )
 
-// A photo thing's words, read when it is saved.
-//
-// What is written in a photo — a score card's rows, a receipt — and what its
-// file says about itself (when it was taken, with what, where) is read once,
-// as the photo becomes a thing, and kept on the thing as fields of their own:
-// picture-text, one line per row, and picture-taken-at and the rest. A person
-// sees them in the thing's panel; the robot answers from them without reading
-// the photo again (answer_photos.go).
-//
-// Whoever can read does: this server when it has a recogniser (fmtool on a
-// Mac), else the phone that shared the photo (the iPhone app's PhotoReader,
-// which writes the same fields). picture-read-from says which image the words
-// came from — a thing given a new picture is read again — and picture-read-by
-// who read it.
+// A photo thing's words read once when it is saved, kept as fields (picture-text, picture-taken-at, …) — by this
+// server's recogniser, else the phone that shared it; picture-read-from / picture-read-by say which image and who.
 
 const (
 	thingPictureTextLabel   = "picture-text"

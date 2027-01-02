@@ -332,20 +332,9 @@ func (cb *ChainBuilder) correlationPhase() {
 	}
 }
 
-// resolveCorrelationDataType returns the data type of the first exposed field
-// in the correlation labels by looking up the provider's want type definition.
-// dirty is the want whose correlation entry we're building; peer is the other side.
-//
-// Label semantics (from dirty's perspective):
-//
-//	"stateAccess/consumer:expose/X" → peer is the CONSUMER, dirty is the PROVIDER
-//	"stateAccess/provider:expose/X" → peer is the PROVIDER, dirty is the CONSUMER
-//
-// "param/X" appears in place of "expose/X" when the field reaches the other want
-// through a global parameter (exposes.asGlobalParam → params.fromGlobalParam)
-// rather than through global state. Either way the type comes from the field the
-// provider publishes, so both resolve the same way — only the entry of
-// Spec.Exposes that names the key differs.
+// resolveCorrelationDataType: the data type of the first exposed field in the correlation
+// labels, from the provider's type. stateAccess/consumer:expose/X → peer consumes; …/provider:… →
+// peer provides; param/X when it goes through a global parameter.
 func resolveCorrelationDataType(labels []string, dirty *Want, peer *runtimeWant, typeDefs map[string]*WantTypeDefinition) string {
 	for _, l := range labels {
 		var providerType string

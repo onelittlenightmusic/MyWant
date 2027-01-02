@@ -14,25 +14,9 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// Capturing into a whole want: which of its answers a capture belongs with,
-// proposed once the capture is read, and joined when the person says yes.
-//
-// The capture skill aimed at a want's answer (a history dot) names the
-// constellation first, and everything caught goes straight in. Aimed at the
-// whole want, it names nothing: a score card caught into the SmartGolf want
-// belongs with ONE of its reservations — the one it was played on — and that
-// is known only once the card is read. So a capture into a want is saved and
-// pinned, read (its words, thing_picture_text.go; its fields by the want's
-// type, photo_fields.go), and then the server proposes: this reservation, in
-// the want's constellation — one for all its answers, the member marked for
-// the reservation (constellation_answers.go); a new one named after the want
-// when it has none yet. The board asks (CaptureProposalBubble); yes joins the
-// two, no leaves the capture pinned on its own.
-//
-// Which answer: the one whose time is nearest before the capture's — the
-// type's photo-match field when it names one (smartgolf: played_at, when the
-// card says the round was played), else when the photo was taken, else when
-// the thing was saved — within half a day; failing that, the nearest at all.
+// Capturing into a whole want: once the capture is read (text, photo fields), the server proposes which answer
+// it belongs with — the nearest before it by the type's photo-match field, else taken/saved time, within half a
+// day — in the want's constellation; the board asks (CaptureProposalBubble), yes joins.
 
 const (
 	// On a captured thing: the want it was captured into, waiting to be read

@@ -11,20 +11,8 @@ import (
 	"mywant/client"
 )
 
-// Everything standing on the board, with what is known about it.
-//
-// The list exists for the step before pointing. Asked "where is transit
-// search?", anything answering has the words of the question and not the name
-// of the tile — which is transit-search-instance, of type transit_search, and
-// neither is what was said. Matching the two loosely inside the lookup gets
-// some of those right and guesses at the rest.
-//
-// Reading the board first turns a guess into a choice. But a name alone is a
-// thin choice: "荻窪はどの星座？" and "荻窪はどこ？" are different questions
-// about the same tile, and a list of names answers neither without a second
-// call. So each line carries what the board already knows about the tile — its
-// id, what it is, where it stands, the constellations it is in, what names it —
-// and most questions about the board are then answerable from one read.
+// Everything on the board with what is known of it — id, type, place, constellations, what names it — so a
+// question's words can be matched to a tile and most questions answered from one read.
 var BoardCmd = &cobra.Command{
 	Use:     "board",
 	Short:   "Everything standing on the canvas: name, id, kind, cell, constellation (星座) — read this first",

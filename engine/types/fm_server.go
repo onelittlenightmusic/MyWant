@@ -15,17 +15,8 @@ import (
 	"time"
 )
 
-// One on-device agent, kept alive, so a conversation is one conversation.
-//
-// Run as a command, fmtool is a process per question: a new session each time,
-// nothing remembered. "新宿はどこ？" then "その隣は？" made the second question
-// meaningless — there was nothing for it to be next to.
-//
-// `fmtool --serve` stays up and keeps one session, answering questions off its
-// stdin as JSON lines. This is that process, from this side: started when the
-// first question arrives, kept for as long as the server runs, and started
-// again by itself if it ever dies. One question at a time, because one session
-// is one thread of talk and two interleaved would be neither.
+// One on-device agent kept alive (`fmtool --serve`, JSON lines on stdin), so a conversation
+// is one session; started on the first question, restarted if it dies, one question at a time.
 
 // fmServer talks to a live `fmtool --serve`.
 type fmServer struct {
@@ -61,18 +52,8 @@ type fmServer struct {
 	body     string
 	lastBody string
 
-	// How a person stops a turn that is already running.
-	//
-	// The agent answers on its own schedule and this side is blocked reading
-	// for it, so there is nothing to poll: the stop has to arrive from
-	// outside, on another goroutine, while `request` holds the lock. Hence a
-	// channel of its own and a mutex that is not the one the request holds.
-	//
-	// Stopping kills the process, as a timeout does, and for the same reason:
-	// the session is mid-answer and no longer in step with this side. The
-	// conversation goes with it. That is the honest price of interrupting a
-	// model that cannot be told to stop — it is not reading anything until it
-	// has finished thinking.
+	// A stop for a running turn comes from another goroutine (its own channel and mutex) and
+	// kills the process, as a timeout does; the conversation goes with it.
 	cancelMu sync.Mutex
 	cancel   chan struct{}
 
@@ -382,17 +363,8 @@ func (s *fmServer) askPlain(prompt, root string, timeout time.Duration) (fmReply
 	return s.request(prompt, root, timeout, map[string]any{"plain": true})
 }
 
-// AskPlain asks this machine's model one prompt on its own — no tools, no
-// conversation — and hands back its words. warm lets it range wider (random
-// sampling, a higher temperature): asked for "another one", a model sampling
-// the likeliest words gave back the same words shuffled. ok=false when there
-// is no model here (Fly: Linux) — a device with one answers instead — or it
-// could not be asked.
-// LayaHere: this Mac can take Laya's work itself — fmtool is here and the
-// Laya bundle the Mac app fetched is on disk (~/Library/Application
-// Support/Laya/macos/wfp16-s256, mywant-ios LayaFiles). fmtool decides with
-// the same code the apps do (mywant-ios MyWantKit LayaDecider), built in when
-// mywant-ios sits beside this repository.
+// AskPlain: one prompt to this machine's model, no tools or conversation; warm samples wider.
+// ok=false with no model here. LayaHere: fmtool and the Mac app's Laya bundle are both on disk.
 func LayaHere() bool {
 	if _, ok := fmToolPath(); !ok {
 		return false
@@ -534,18 +506,8 @@ func (s *fmServer) request(prompt, root string, timeout time.Duration, extra map
 	return fmReply{}, fmt.Errorf("the on-device agent did not answer: %w", lastErr)
 }
 
-// readReply waits for the answer to one question, running whatever the agent
-// asks for along the way.
-//
-// The stream carries two kinds of line now. Most are the answer, and one turn
-// has exactly one. Before it can come any number of "ask" lines: the agent
-// naming a command and waiting to be told what happened (see Broker.swift in
-// fmtool). This is where the command is judged and run — the agent runs
-// nothing itself — so a deletion never happens because a model decided it had
-// been agreed to.
-//
-// A timeout kills the process: the session is mid-answer and no longer in step
-// with this side, and a fresh one is cheaper than an interleaved one.
+// readReply waits for one answer, judging and running each "ask" line on the way (the agent
+// runs nothing itself). A timeout kills the process.
 func (s *fmServer) readReply(timeout time.Duration) (fmReply, error) {
 	deadline := time.Now().Add(timeout)
 	for {

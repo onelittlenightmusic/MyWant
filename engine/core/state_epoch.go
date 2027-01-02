@@ -1,21 +1,7 @@
 package mywant
 
-// state_epoch.go — a single counter answering "has anything worth persisting
-// changed?" in constant time.
-//
-// writeStatsToMemory runs on a 1s ticker and rebuilt every want, marshalled the
-// lot to YAML, and only then compared an md5 to decide the write was
-// unnecessary. On a world whose wants are mostly static scenery that verdict is
-// "unnecessary" almost every second, and the cost of reaching it was the single
-// largest item in the server's CPU profile.
-//
-// StoreState already refuses to record a write whose value is unchanged, so it
-// is the natural place to observe real change. Bumping a counter there lets the
-// stats writer skip the whole rebuild with one atomic load.
-//
-// The counter is deliberately global rather than per-ChainBuilder: wants do not
-// know which builder owns them, and an over-eager write is harmless where a
-// missed one is not.
+// state_epoch.go — one global counter, bumped by StoreState on a real change, so writeStatsToMemory
+// can skip the whole rebuild with one atomic load.
 
 import "sync/atomic"
 

@@ -10,26 +10,8 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// What a question means by "this morning's golf" — the first stage of
-// answering it, before what is asked about it is worked out.
-//
-// "今朝のゴルフのスコアは？" is two questions in one: WHICH of the golf want's
-// answers is meant (this morning's — the 09:00 reservation, not the 13:00 one
-// it answers now), and WHAT about it is asked (the score). The second already
-// has its own handling — a score is read from the photos joined to the answer
-// (answer_photos.go), anything else from the answer itself. The first was
-// nobody's: asked about this morning, the robot read the want as it stands
-// now and answered about the afternoon.
-//
-// So the first is settled here, by the server and not by the model: a time
-// the question names (今朝, 昨日の夜, yesterday) is a window, the want it
-// names (by its name, its type or one of the type's aliases, as
-// findAnswerPhotos finds it) has a history of answers, and the answers that
-// fall in the window are what the question is about. 「今朝の乗り換え」 is the
-// same: this morning's answers of the transit wants.
-//
-// When an answer "is" is the time it is about — a reservation's own time
-// when it says one — else when it was answered (answerTime).
+// WHICH of a want's answers a question means (「今朝のゴルフ」), settled by the server: a time it names is a
+// window over the named want's answer history, each answer at the time it is about (else answerTime).
 
 // answerReferent is what a question picked out: the wants it named, the time
 // it named, and their answers in that time, newest first.

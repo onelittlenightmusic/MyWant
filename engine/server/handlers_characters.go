@@ -75,20 +75,8 @@ func (s *Server) assignDevicesToCharacter(w http.ResponseWriter, r *http.Request
 	s.writeDocument(w, r, http.StatusOK, c.Document())
 }
 
-// setCharacterAuraDefault marks (or, with an empty value, clears) an aura mark
-// for a character. It accepts either of two shapes:
-//
-//   - BINDING (want-field shorthand): { wantId, section, key, value, mode }.
-//     The caller names the want it is marking; what gets stored is that want's
-//     *type* plus section/key — an address that means the same thing in any
-//     install. The instance ID is only used to look the type up here.
-//
-//   - DEFINITION (explicit target): { target: {kind, name, path}, value }.
-//     value may be an object — the definition the target's name resolves to
-//     (e.g. a place → {lat, lng, radius}). Nothing is applied to a want.
-//
-// value is decoded as an arbitrary JSON value so a definition can carry an
-// object while a binding carries a scalar. An empty value clears the mark.
+// setCharacterAuraDefault sets or clears (empty value) a mark: a BINDING { wantId, section, key, value, mode }
+// stored by the want's type, or a DEFINITION { target: {kind, name, path}, value } (an object allowed).
 func (s *Server) setCharacterAuraDefault(w http.ResponseWriter, r *http.Request) {
 	id := mux.Vars(r)["id"]
 	var req struct {
@@ -218,19 +206,8 @@ func (s *Server) setCharacterAuraCardWant(w http.ResponseWriter, r *http.Request
 	s.writeDocument(w, r, http.StatusOK, c.Document())
 }
 
-// cardNameKindValue resolves, for the field a want's aura mark is ABOUT, the
-// catalog kind its value is NAMED into and the field's current value. The kind
-// comes from the value's self-described `type` (or the field's declared
-// subType), mapped through the data type's catalog relationship (e.g.
-// location_coordinate → place). The client names only the want; the server owns
-// which field and which catalog.
-//
-// The field is the want's final result unless the type names another with
-// `aura_mark_field`. What a card is ABOUT and what it ANSWERS are not always
-// the same: Spotify answers with the track playing, but the thing worth marking
-// while it plays is the album — the track is one of the things that were true
-// of the album at that moment, not the subject. A type that says nothing here
-// keeps the behaviour it always had.
+// cardNameKindValue: for the field a want's mark is about (its final result, or `aura_mark_field` — Spotify's
+// album, not its track), the catalog kind its value is named into (by its type / subType) and its value.
 func (s *Server) cardNameKindValue(wantID string) (kind string, value any, ok bool) {
 	want, _, found := s.globalBuilder.FindWantByID(wantID)
 	if !found || want.Metadata.Type == "" {
@@ -310,32 +287,8 @@ func (s *Server) cardAuraName(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// snapshotAuraLabels writes what was true about a thing at the moment it was
-// marked onto the thing itself.
-//
-// This is the other half of what an aura mark is for. Marking used to be only
-// an act of naming — this value, called that — and the rest of what the card
-// was showing went nowhere, even though it was the reason the moment was worth
-// marking at all. Pressing X while an album plays is not really "the album is
-// called X": it is "this album, and here is its cover, its artist, the track
-// that was playing". Those are facts about the album that arrived together and
-// were lost separately.
-//
-// So the type says which fields are those facts:
-//
-//	aura_mark_labels  space-separated state fields, copied onto the marked
-//	                  thing as labels of the same name.
-//
-// Space-separated field names in a param is the form this codebase already
-// uses for exactly this (transit's skill_args_keys). Labels are the right home
-// because a thing's labels are already what it keeps about itself
-// (thing-labels.yaml), they travel with it to every card, and the Thing card
-// already reads one of them for its background
-// (`background: "@album_art_url"`).
-//
-// A field that is empty is skipped rather than written blank: an album whose
-// cover has not loaded is still worth marking, and a label nobody wrote reads
-// as "not known" where an empty one reads as "known to be nothing".
+// snapshotAuraLabels copies the facts true of a thing when it was marked onto it as labels: the type's
+// aura_mark_labels (space-separated state fields). Empty fields are skipped (unknown, not nothing).
 func (s *Server) snapshotAuraLabels(wantID, kind, name string) []string {
 	want := s.findWantByIDOrName(wantID)
 	if want == nil {
@@ -481,7 +434,7 @@ func (s *Server) setCharacterDesign(w http.ResponseWriter, r *http.Request) {
 }
 
 // setCharacterDisplay replaces a character's look-and-feel choices — the
-// settings that used to be global and are now one person's own.
+// one person's own settings.
 //
 // Body is the whole CharacterDisplay; an omitted field means "the built-in
 // default", not "leave whatever was there" (see SetDisplay).

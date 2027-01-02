@@ -1,18 +1,8 @@
 package server
 
-// murmur_measures.go — what became of each murmur, to tell whether murmurs
-// are of use: said, shown (its "♪" in view on the board, or a device's
-// notification), read (when and how), rated. Ids and times only: none of its
-// words.
-//
-//	POST /api/v1/notices/shown {"where": "board" | "device", "wants"?: [id…], "ids"?: [id…]}
-//	  → {shown: n}   wants: their unread murmurs; the first of each place is kept
-//	GET  /api/v1/murmurs/measures[?since=RFC3339|duration (default 720h)]
-//	  → {since, measures: [{id, wantId, wantType, at, timings, pushed, shown, reads, rating}]}, oldest first
-//
-// Kept on the notice's row (once ~/.mywant/notice-shown.jsonl), and in the
-// story of whoever saw it (notice.shown). What the person did next is their
-// story's (GET /characters/{id}/story).
+// murmur_measures.go — what became of each murmur (said, shown, read, rated), ids and times only.
+// POST /api/v1/notices/shown {where, wants?, ids?}; GET /api/v1/murmurs/measures[?since=] (720h). Kept on the
+// notice's row and in the viewer's story (notice.shown).
 
 import (
 	"encoding/json"

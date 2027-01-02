@@ -17,10 +17,7 @@ import (
 // The server's keeping in SQLite (~/.mywant/state.db): tables of rows, each
 // row one thing kept — a want, a murmur, a notice — as its own bytes, in an
 // order. A row is written only when its bytes or its place have changed, and
-// a thing gone is a row deleted. Files written whole on every change had
-// these: state.yaml (5.2MB five times a minute, when 2 of 95 wants had
-// changed — 7KB, 2026-12-25), murmurs.json (3.7MB for each murmur said,
-// heard or answered), notifications.yaml (1.8MB for each notice and read).
+// a thing gone is a row deleted — never a whole file for one change.
 //
 // The file a table replaced, found beside it, is taken in — the table made
 // what it holds — and renamed .imported: the first start after the move,

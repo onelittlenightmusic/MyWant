@@ -15,10 +15,7 @@ import (
 
 // A want's new answer is its notification.
 //
-// There used to be a watcher per kind of news — one polling spotify wants for
-// a changed track and composing "♪ <track>" — and nothing at all for the rest:
-// a weather want that fetched new weather told nobody. But every want that
-// declares a finalResultField already keeps its answers, shaped once, in its
+// Every want that declares a finalResultField already keeps its answers, shaped once, in its
 // result history. A new one of those IS the news, for every want alike, so the
 // engine announces it (mywant.OnWantOutput) and this records it as the want's
 // alert carrying that same entry. The notice, the card's history and the dots

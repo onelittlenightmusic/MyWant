@@ -63,31 +63,12 @@ type Waza struct {
 	// declares a join — it is what makes two wants be about the same thing.
 	Join string `yaml:"join,omitempty" json:"join,omitempty"`
 
-	// ImportFrom requires this want to be WIRED to another one.
-	//
-	// Join says two wants are about the same value. This says something
-	// stronger and much rarer: that one of them is FED BY the other — its
-	// parameter is not typed in, it arrives from the other want's state.
-	//
-	// 刻 is the form that needed it. "A departure time worked backwards from
-	// when you want to arrive" is not a route and an alarm that happen to be
-	// on the board together; it is the route's own departure landing in the
-	// alarm's event_time. Written without this, the form was satisfied by any
-	// alarm anywhere and said nothing about the thing it is named for.
+	// ImportFrom: this want is FED BY another — its parameter arrives from the other's state, not typed
+	// in (刻: a route's departure landing in an alarm's event_time).
 	ImportFrom *WazaImport `yaml:"importFrom,omitempty" json:"importFrom,omitempty"`
 
-	// ParamFrom is ImportFrom for the wants whose inlet is a PARAMETER.
-	//
-	// The board has two kinds of inlet and they are fed by two different
-	// mechanisms. A state field is fed by `imports` — global state key in, live
-	// and read-only. A parameter is fed by `{fromGlobalParam: key}` — resolved
-	// into the want's effective parameters, which is what its code reads.
-	//
-	// 刻 is the second kind and it took a while to notice: a reminder reads
-	// `event_time` with GetStringParam, so an import into the state of the same
-	// name draws a line on the board and changes nothing about when the alarm
-	// goes off. Two notations because there are genuinely two wires; the
-	// declaration is otherwise identical.
+	// ParamFrom is ImportFrom for a PARAMETER inlet (`{fromGlobalParam: key}`, what the code reads), as
+	// opposed to a state field fed by `imports` — a reminder's event_time is the parameter kind.
 	ParamFrom *WazaImport `yaml:"paramFrom,omitempty" json:"paramFrom,omitempty"`
 
 	// Owns requires this want to be the PARENT of another.
@@ -215,36 +196,12 @@ type Kata struct {
 	// to say in prose.
 	Mark *KataMark `yaml:"mark,omitempty" json:"mark,omitempty"`
 
-	// Labels are the kata's own labels, as a want or a thing carries them —
-	// written in its definition. Labels set at runtime are kept apart (a
-	// bundled definition is not the user's to edit; see the server's
-	// kataLabels) and layered over these, so a definition gives defaults and
-	// the user has the last word.
-	//
-	// What a form looks like rides here, the way a want type's form-type does:
-	//
-	//   color  the form's own colour — one stop for a flat colour, several
-	//          comma-separated for a gradient, in order ("#059669,#2563eb").
-	//          What the form is ABOUT, so usually the colours of the kinds it
-	//          joins: 近 is station green running into city blue. Not the
-	//          belt's colour, which says how far along the ladder it sits. The
-	//          board paints a folded group the form stands on with it, and the
-	//          catalogue paints its card.
+	// Labels are the kata's own, from its definition; runtime labels (the server's kataLabels) are layered
+	// over them. color: the form's own colour, one stop or a comma list for a gradient (the kinds it joins).
 	Labels map[string]string `yaml:"labels,omitempty" json:"labels,omitempty"`
 
-	// Veiled: the kata is LISTED, with the right number of blanks, and only
-	// what goes in them is withheld — a form you are told exists and have to
-	// find the 所作 of.
-	//
-	// Not the same secret as Hidden, and the difference is the whole point of
-	// having both. A 口伝 hides that it exists at all — you cannot grind for
-	// what you have never heard of. A veiled form is the opposite kind of
-	// mystery: "there is a form of two 所作 here" is exactly what should be on
-	// the shelf, because that is the invitation to go and find which two.
-	// Hiding the arity as well would leave nothing to be curious about.
-	//
-	// So a veiled kata sends its 所作 as blanks rather than not at all, and the
-	// board draws `? + ?`.
+	// Veiled: the kata is listed with its blanks and only what fills them withheld (`? + ?`) — unlike
+	// Hidden (口伝), which hides that it exists at all.
 	Veiled bool `yaml:"veiled,omitempty" json:"veiled,omitempty"`
 
 	// Hidden marks a 口伝 — it is not listed in advance. It only reveals itself

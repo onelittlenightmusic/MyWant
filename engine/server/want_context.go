@@ -1,52 +1,9 @@
 package server
 
-// want_context.go — what a want remembers of each character: the bond between
-// them, grown by every time the character came to it, looked at it, looked
-// after it, or was moved by what it said.
-//
-// A character's story (story.go) says what the person did, a day at a time,
-// and lets old days go. A bond is not let go: a want grown with someone stays
-// grown. So every story event about a want is counted here too, as it is told,
-// into that want's context — one file a want:
-//
-//	~/.mywant/want-contexts/<want-id>.json
-//	  {"want", "name", "type", "characters": {<character>: <wantBond>}}
-//
-// Counted, per character:
-//
-//	visits          want.arrive       came to it (stepped onto its tile)
-//	looks           want.open/expand  opened its card (once a visit; away
-//	                                  from it, once a wantVisitGap)
-//	cares           want.change       changed it (its parameters, labels)
-//	notes           want.note         wrote something down about it
-//	heard           memory.keep       was moved by what it said
-//	time_together   arrive → leave    stood on it (a stay counts up to 2h)
-//	parts           the part of the day each visit was in (朝・昼・夕方・夜)
-//	shared          the last things it said that moved them
-//	moments         what happened between them, kept for good (wantBondRules)
-//	unanswered      what they asked it again, until it is answered
-//	asked           what they ask it about (by capability), often enough
-//	told            what it told them while they were away, until they come
-//	prefs           a value they set it to, again and again
-//	next            the want they go to after it, often enough
-//
-// A visit is one stay, however the tile is stepped on: stepping back on
-// within wantVisitGap of stepping off is the same visit, and passing over a
-// tile (off again within wantVisitPass) is no visit at all.
-//
-// What is kept beyond counts is kept by a rule (wantBondRules), never by a
-// model's judgement, so why each thing is there can always be told: each
-// moment names the rule that kept it.
-//
-// From these, the bond (GET /api/v1/wants/{id}/context; a want's voice script
-// is handed the one with whoever is standing on it, as "bond"): its stage —
-// new, acquainted, friend, partner — which never goes down, since nothing
-// counted ever does; how long since the visit before (days_away), and how many
-// answers the want found meanwhile (missed); a milestone reached at this visit.
-//
-// Written with the story (every storyFlushEvery, and at shutdown), only the
-// wants whose context changed. The first server to meet no want-contexts
-// directory counts what the stories still hold, once.
+// want_context.go — a want's bond with each character, grown from story events and never let go
+// (~/.mywant/want-contexts/<want-id>.json): visits, looks, cares, notes, heard, time_together, parts, shared,
+// moments, unanswered, asked, told, prefs, next. A visit is one stay (wantVisitGap; a pass is none). What is kept
+// beyond counts is by rule (wantBondRules). GET /wants/{id}/context gives stage, days_away, missed, milestone.
 
 import (
 	"encoding/json"

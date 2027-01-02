@@ -29,18 +29,8 @@ var chatWebhookConfig = WebhookWantConfig{
 	SecretParamName: "webhook_secret",
 }
 
-// CharacterChatWant is a character's voice and mailbox: a chat window with
-// nothing behind it.
-//
-// The robot is the exception on this board, not the rule. It has a coding agent
-// inside it, which is why talking to it produces an answer — but a character is
-// a person, and a person's want has nobody to ask. So this want type is the
-// robot's arrangement with the agent taken out: the same webhook in, the same
-// message history, the same card, and no LLM, no session, no CLI, no cost.
-//
-// What arrives is what the character says. Nothing here decides that or
-// transforms it; the message is put where the interface can find it, and the
-// board draws it over whoever it belongs to.
+// CharacterChatWant is a character's voice and mailbox: the robot's chat with no agent
+// behind it. What arrives is what the character says, put where the board draws it.
 type CharacterChatWant struct {
 	Want
 }

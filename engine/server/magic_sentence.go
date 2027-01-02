@@ -285,9 +285,8 @@ func (s *Server) magicCarryOutAs(b robotBody, question, turn, locale, who string
 	case mm.byLaya && strings.HasPrefix(made.Output, "Error:"):
 		// Laya said which sentence, and what was read does not make one (a
 		// required parameter not said): not that sentence after all — the
-		// robot is asked as it would be. 「国分寺はどこ？」 taken for a
-		// route gave a from and no to, and the robot said it could not make
-		// one (2026-11-24) instead of answering where 国分寺 is.
+		// robot is asked as it would be: 「国分寺はどこ？」 taken for a
+		// route gives a from and no to, and is answered as where 国分寺 is.
 		return "", nil, mm, false
 	case strings.HasPrefix(made.Output, "Error:"):
 		return fmt.Sprintf("「%s」で作ろうとしましたが、できませんでした（%s）。", question, strings.TrimSpace(strings.TrimPrefix(made.Output, "Error:"))), nil, mm, true
@@ -431,8 +430,8 @@ func (s *Server) handleMagic(w http.ResponseWriter, r *http.Request) {
 
 // magicSettles: a want of this type is worth waiting for — it runs and is
 // done. One a person works (user-control: a checklist, a note, a timer) is
-// never done by itself: waited for, a checklist said on the keyboard held its
-// fields back for the whole wait, twenty seconds each time (2026-11-16).
+// never done by itself: waiting for it would hold its fields back for the
+// whole wait.
 func (s *Server) magicSettles(wantType string) bool {
 	return s.robotTypeLabel(wantType, "user-control") != "true"
 }
@@ -496,7 +495,7 @@ func (s *Server) magicSources() ([]magicSource, map[string]bool) {
 	// its sentence matched without the time said: 「10分後に国分寺駅から
 	// 中野坂上」 is its 「<from>から<to>」, the time read by Laya from the
 	// whole question as the want is made — not a station named 「10分後に
-	// 国分寺駅」 (2026-11-24, a route searched from there for now).
+	// 国分寺駅」.
 	readsTime := map[string]bool{}
 	optionOf := map[string]string{}
 	types, _ := s.robotWantTypes()

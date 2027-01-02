@@ -1,45 +1,8 @@
 package mywant
 
-// want_voice.go — what a want says when someone stands on its tile.
-//
-// A want that has answered many times has a history behind it, and the board
-// showed it only to someone who opened the card. A word over the tile says it
-// without being asked — and only to the one already standing there, so it is
-// not a call for attention.
-//
-// What it says is the want TYPE's to decide, never a single want's: a type
-// that wants a voice of its own keeps a Python script beside its definition,
-//
-//	~/.mywant/custom-types/<plugin>/voice.py      (a custom package)
-//	want_types/<dir>/<type>.voice.py              (a bundled type; its
-//	                                               directory is shared)
-//
-// and the engine runs it the way it runs any MRS script, with one JSON
-// argument (voiceInput) and one JSON object back:
-//
-//	{"say": "あと2個残ってるよ"}        one line
-//	{"say": ["a", "b"]}                 lines to take turns with
-//	{"say": null}                       nothing to say right now
-//	{"say": "…", "mood": "sad"}         and how it feels (else read from
-//	                                    the words — see moodOf)
-//
-// A type with no script speaks from defaultVoiceFor: the words its YAML gives
-// it (voice: lines, and lines by status), where it stands when that is
-// something to tell, else hello.
-//
-// The same script says the want's news — a new answer, or getting there — in
-// the notice and the push it raises (WantNewsVoice): its input then carries
-// "event", {"kind": "output", "result": <the answer>} or {"kind": "achieved"},
-// where standing on the tile carries none. A script that says nothing to it
-// leaves the notice as it was, the answer itself.
-// And it says the way somewhere, when someone is shown it (WantGuideVoice):
-// its input then carries "event", {"kind": "guide", "guide": {...}} — the
-// guide's facts and the moments it needs a line for — and it answers with one
-// line per moment, {"say": {"<moment>": "…"}}. The words are the script's; the
-// guide (a booking card's "take me to 18:00 in Room02") only says what is
-// going on. They are said like any other line, so they are translated too.
-// Either way the line is worked out here, on the server, so every surface that
-// draws the want (the board, the extension, the phone) says the same thing.
+// want_voice.go — what a want says to whoever stands on its tile, decided by its TYPE: a voice.py beside
+// its definition, run as an MRS script (voiceInput in, {"say": …, "mood"?} out), else defaultVoiceFor.
+// The same script words its news (event output/achieved) and a guide's moments; worked out on the server.
 
 import (
 	"context"

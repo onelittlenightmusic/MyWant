@@ -219,18 +219,8 @@ func (a *AuraWant) applyAuraDefaults() {
 	}
 }
 
-// auraDefaultsFor returns the aura-default marks the first (in bind order) of
-// characterIDs has set for the given want type — an aura want can be bound to
-// more than one character (see characterColor's actingCharacterID handling),
-// and any of them may hold the relevant marks, not just the first-bound one.
-//
-// Marks are addressed by want type, not by want instance, so one mark covers
-// every want of that type the aura happens to cover — that is what makes a
-// mark reusable rather than a property of one deployed card. A character may
-// hold several marks for the same type (different paths within it), so all of
-// them apply, in target-key order for determinism. Endorse-mode marks record a
-// good observed value without claiming it should be written back, so they are
-// skipped here.
+// auraDefaultsFor: the set marks for a want type of the first of characterIDs holding any —
+// by type, not instance, all paths in target-key order; endorse marks skipped.
 func auraDefaultsFor(characterIDs []string, wantType string) []AuraMark {
 	if wantType == "" {
 		return nil

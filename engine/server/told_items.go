@@ -1,22 +1,8 @@
 package server
 
-// told_items.go — what happened, kept as a row of its own, and read once told.
-//
-// A want's answer that adds items (a free golf slot; core Change "added",
-// each item by its key) is a happening: it is kept in the log (R1) as one row
-// per item, an event row (Kind "event") — its id worked out from the want and
-// the item's key, so the same slot is the same row however often it is said.
-// It is no notice: shown on no device, in no slot, in none of the log's lists.
-//
-// Many tell of it: the want itself (its murmur and notice), the robot (a
-// question about what it heard), a character in charge of a theme (the
-// caddie), the want's offer to whoever stands on it. Each row that tells of
-// items names them (itemsLabel). When such a row reaches the person — heard
-// near, answered, dismissed, opened — the event rows it names are read
-// ("told", by whom, the row that told it linked); when the person comes to
-// the want, all of its events are ("seen"); a theme's telling taken does the
-// same. What offers or tells is only what is unread: once anybody has told
-// them, it is over. A slot that comes after is a new row, unread.
+// told_items.go — items a want's answer adds are kept as event rows (id from want and item key), no notice. A
+// row that tells of items names them (itemsLabel); when it reaches the person they are read ("told"), when the
+// person comes to the want all are "seen". Only what is unread is offered or told.
 
 import (
 	"crypto/sha256"

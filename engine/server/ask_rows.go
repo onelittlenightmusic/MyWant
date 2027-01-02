@@ -1,16 +1,8 @@
 package server
 
-// ask_rows.go — what a want asked of the person, kept as a row of the log
-// (notification_store.go, Kind "ask") from when it was asked: waiting, shown,
-// and how it ended — answered (done), taken back (withdrawn), asked again
-// otherwise (replaced), or its want gone. Once only the answers were kept
-// (asks.jsonl), and a question waiting was in memory alone: a restart lost
-// it. Now the waiting are asked again on start (restoreAsks), within
-// askRestoreWithin of being asked.
-//
-// A page a choice opens is not kept (the Google consent page carries the
-// app's id and a state): the choice keeps that it opens one (Opens), and a
-// want asking again gives the page anew.
+// ask_rows.go — what a want asked the person, a row of the log (Kind "ask") from asking to its end (done,
+// withdrawn, replaced, gone); waiting ones are asked again on start within askRestoreWithin. A page a choice
+// opens is not kept (Opens), given anew.
 
 import (
 	"fmt"
@@ -35,7 +27,7 @@ const (
 )
 
 // askRestoreWithin: a question waiting longer than this is not asked again on
-// start (2026-12-28, the person: seven days).
+// start (the person's choice).
 const askRestoreWithin = 7 * 24 * time.Hour
 
 // askFacts is a want's questions as kept.

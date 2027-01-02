@@ -1,36 +1,9 @@
 package server
 
-// character_theme.go — a character in charge of a theme: it puts together what
-// several wants know and, when that comes to something worth telling a person
-// on the board, walks up to them and says it. Nothing worth telling: it stays
-// where it is.
-//
-// In charge of what: its document's spec.watch — its triggers, each
-// a capability, on or off. Worth telling is those capabilities' to say (a want type's
-// tell, character_watch.go) — no model — from the wants' state and their kept
-// answers as they stand; no want is run for it.
-//
-// Looked at every themeTick, for every person who has stood on the board, the
-// app open or not: it goes to where they stand. The same thing is told once
-// (its key), so many things a day at most, between its hours only. It
-// goes round the tiles, not over them: a tile stepped on answers (a button is
-// pressed).
-//
-// Its words carry hearingCells. Coming within that of somebody who is not
-// at the board, it is a notice (a device's notification); beside them, it is a
-// visit, kept with the way it came, until their board has shown it — played
-// back there, then said — and they have answered. Then it goes back to where
-// it stood. The notice swept away: read, so it goes back unsaid.
-//
-// theme-trial: "true" — days are drawn, half of them quiet: what would have
-// been told is kept as held, not told, so that the days can be compared.
-//
-//	GET  /api/v1/characters/{id}/theme[?for=<person>] → {theme, for, triggers, tell?, hold?}
-//	GET  /api/v1/visits?for=<person>                  → {visits: [themeVisit]}
-//	POST /api/v1/visits/{id} {"how": "shown" | "yes" | "later"}
-//
-// Kept in ~/.mywant: theme-visits.json, those not answered yet;
-// theme-tells.jsonl, what kind, when, to whom, what became of it — not the words.
+// character_theme.go — a character in charge of a theme (spec.watch triggers, each a capability) walks up to a
+// person when a trigger's tell holds (no model, no want run), checked every themeTick; told once per key,
+// a few a day, in its hours. Far: a notice; beside: a visit, kept until shown and answered. theme-trial:
+// half the days quiet. GET /characters/{id}/theme, GET /visits?for=, POST /visits/{id}; theme-visits.json, theme-tells.jsonl.
 
 import (
 	"context"

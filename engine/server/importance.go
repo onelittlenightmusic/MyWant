@@ -443,22 +443,9 @@ func (s *Server) importance(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ── grouped: Laya chooses among the items ───────────────────────────────────
-//
-// One Laya read takes a whole window (256 tokens) however short the text, and
-// an item is ~14 tokens: asked one by one, most of every read is padding. And
-// what the screen wants is a comparison — where to look — which a choice among
-// the items gives directly, as Laya's own probabilities.
-//
-// At most importanceGroupMax options a read (the calibration's choice:6-10
-// bucket; more flattens the probabilities). More items than that are split
-// into groups that all hold the same anchor item, so they can be joined: in a
-// choice p_i / p_anchor = exp((z_i − z_anchor) / T), the logit difference
-// itself, which does not depend on what else is in the group (as far as Laya
-// reads each option apart) — so every item's ratio to the anchor is on one
-// scale. The groups are asked side by side, in one round. A last group too
-// small for the same bucket is filled up with items already in another group,
-// so every read has the same temperature.
+// ── grouped: Laya chooses among the items ──
+// One read per group of at most importanceGroupMax options, every group holding the same anchor, so each item's
+// ratio to the anchor (exp of the logit difference) is on one scale; a short last group is filled up.
 
 const (
 	importanceGroupMax = 10

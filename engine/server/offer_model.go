@@ -1,37 +1,9 @@
 package server
 
-// offer_model.go — one interface for every offer a model words, whoever
-// offers (the robot, a character, a want) and whichever model it speaks
-// with.
-//
-// When: a trigger (offerTrigger) — news told, a person beside the one
-// offering, its chat opened, a want stood on.
-//
-// In (offerRequest → offerPrompt, the same words for every model):
-//
-//	あなたは<speaker>。<person>に勧めるか決めます。
-//	きっかけ: <trigger>
-//	いま: <situation>
-//	候補:
-//	1. <candidate's text: what it does, and why it is a candidate>
-//	…
-//	答え方: 勧めるものを1行に1つ「番号: 一言」（一言は30字以内の問いかけ）、最大<max>つ。勧めるものがなければ「なし」とだけ。
-//
-// Out (offerReply ← parseOfferPicks): picks [{n, words}], none for なし.
-//
-// What a model may not answer — none there, a failure, words not read — is
-// the same for all: the first candidates in their own words (Ask). What is
-// a candidate is the rules' and the want's (gateOffers): its spec.answer
-// lets it answer whoever offers (visitor for the want itself, want for the
-// robot or a character), and a capability that says when to offer
-// (suggest) holds now. A yes is done by the server (the candidate's run),
-// whichever model chose it.
-//
-// The model a speaker offers with (offerMindOf): its mind, whatever model it
-// is (types/mind.go) — the robot's too (Apple FM unless it names another);
-// only a want, which has none, asks Apple FM directly. Laya is not one: it
-// weighs, it does not word, and an offer is both (what Laya cannot do is not
-// given to it).
+// offer_model.go — one interface for every offer a model words. A trigger (news, beside, chat open, a want
+// stood on); in, the same prompt for every model (speaker, person, trigger, situation, numbered candidates,
+// 「番号: 一言」 or なし); out, picks. No answer: the first candidates in their own words. Candidates gated by
+// gateOffers; a yes is done by the server. The speaker's mind words it (a want asks Apple FM); Laya does not.
 
 import (
 	"context"

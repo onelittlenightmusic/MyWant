@@ -1,31 +1,9 @@
 package server
 
-// want_suggest.go — what a want offers whoever stays on it.
-//
-// Stood on a while (suggestAfter), a want offers its visitor one thing it can
-// do, out of its answer as it is now: the first of its type's capabilities
-// whose suggest holds (want-spec's CapabilitySuggest — a field of the answer
-// that holds, a time in it passed or still to come) and that its
-// spec.answer.visitor allows. Which one, and the fact it is offered on, are
-// the type's and the answer's, never a model's judgement; a model (Apple FM,
-// generateText) only words the fact, made as they step on so it is ready
-// when the time comes, and its words say no number the fact does not hold.
-//
-// Said once, to their page only (SSE want_suggest {want, character, …}), as
-// the want's line with a button: never a notice. Taking it
-// (POST /wants/{id}/suggestions/{sid}/take) does the capability; opening the
-// want's card, changing it or asking about it within suggestReactWithin is
-// taking it up too. Then one more, suggestNextAfter on; else none more this
-// visit, and the bond keeps count (wantBondRules "suggest_quiet"; holding
-// the want back for days after it, suggestQuiet, is off for now). At most suggestPerHour, every want
-// together, to one character.
-//
-// Only what the engine can do for them is offered: a standard capability
-// with an action of the server's own (restart). A type says when to offer it
-// by naming it among its capabilities with suggest alone.
-//
-// One timer a visit, stopped when they step off: nothing looks round the
-// board on a clock.
+// want_suggest.go — stood on for suggestAfter, a want offers its visitor the first capability whose suggest holds
+// and spec.answer.visitor allows; Apple FM only words it. Said once to their page (SSE want_suggest); taking it
+// (POST /wants/{id}/suggestions/{sid}/take, or reacting within suggestReactWithin) does it, then one more after
+// suggestNextAfter; else quiet this visit. At most suggestPerHour per character. One timer a visit.
 
 import (
 	"context"
@@ -61,9 +39,8 @@ const (
 )
 
 // suggestQuiet: unanswered this many times in a row, quiet this long.
-// Off for now (2026-12-20, the person: 反応なしの場合にサジェスチョンを抑止
-// するのを一旦やめたい): the count is kept, nothing is held back. It was
-// {2, 24h}, {3, 7 days}.
+// Empty: the person does not want offers held back for going unanswered
+// (the count is still kept). {2, 24h}, {3, 7 days} would hold them.
 var suggestQuiet = []struct {
 	After int
 	For   time.Duration

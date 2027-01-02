@@ -11,23 +11,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ── Where you were standing belongs to the world ─────────────────────────────
-//
-// A world remembers its wants and its things, and used to forget the one thing
-// a person actually notices: where they were standing on it. Reopening a world
-// put the character back at the middle of the board, which is the one place it
-// certainly was not.
-//
-// That position lives in the gui_state want, together with everything else the
-// GUI keeps there, so this saves the lot. Restoring a whole world's worth of
-// GUI state is coarser than restoring a position — the sidebar and the search
-// box come back too — but it is the shape asked for, and the alternative (a
-// hand-maintained list of "position-ish" keys) drifts out of date the moment
-// somebody adds a key and does not think of this file.
-//
-// It is a file of its own, beside the things and for the same reason: the
-// worlds directory is enumerated by scanning *.yaml, so a sibling file would
-// list itself as a world.
+// ── Where you were standing belongs to the world ──
+// The whole gui_state want is saved with a world, in a file of its own outside *.yaml (which lists worlds).
 
 // guiStateVolatileKeys are the gui_state entries this refuses to carry.
 //

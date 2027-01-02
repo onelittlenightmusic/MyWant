@@ -1,24 +1,8 @@
 package server
 
-// story_outcome.go — an answer judged by what the person did after it
-// (turn.outcome, want-spec's TurnOutcome*):
-//
-//	success    went to (stepped onto, opened, expanded) a want the answer showed
-//	corrected  went to another want of the same type instead
-//	reask      asked much the same again soon after
-//	ignored    the answer showed wants and none of this followed
-//
-// Only what the person did is evidence. A client brings its character to the
-// want an answer shows — before the answer is even said, as the act finishes
-// — so an arrival at a shown want up to storyPromptedFor after the act or the
-// answer is the answer's doing, not the person's: it is marked via=answer and
-// judges nothing. An answer that showed no want (a weather read out) has
-// nowhere to be gone to: only a reask judges it, and otherwise it is let go
-// without an outcome, so `ignored` always means "shown somewhere, not gone".
-//
-// Judged within storyJudgeWithin of the answer; the first evidence decides.
-// Held in memory: a turn still being judged when the server stops is not
-// judged.
+// story_outcome.go — an answer judged by what the person did after (turn.outcome): success, corrected, reask,
+// ignored. An arrival within storyPromptedFor of the answer is the answer's (via=answer); one that showed no want
+// is judged only by a reask. Within storyJudgeWithin; the first evidence decides. In memory.
 
 import (
 	"fmt"

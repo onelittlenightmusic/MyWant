@@ -2,17 +2,8 @@ package mywant
 
 import "strings"
 
-// want_voice_defaults.go — what a want says when its type gives it nothing to
-// say: about itself (its status, how much it has done) to the one standing on
-// it, and about each thing that happens to it (an event). One place, so the
-// board's words are written once and not in every type's voice script, nor in
-// the board's own code.
-//
-// Kept by language. Japanese is written first and is what is said today
-// (VoiceLangDefault); another language is another book, and a line missing
-// from it is said from the Japanese. For its own news (output, heard) a
-// type's voice script (<type>.voice.py) is asked first and may say it its own
-// way; what happens to a want on the board (hear_*) is said in these words.
+// want_voice_defaults.go — what a want says when its type gives it nothing (about itself, about each
+// event), by language: Japanese first (VoiceLangDefault), a missing line said from it.
 
 // VoiceLangDefault is the language the default lines are said in.
 const VoiceLangDefault = "ja"
@@ -84,10 +75,8 @@ func EventVoiceLines(lang, kind string, vars map[string]string) []string {
 // The Japanese book.
 
 // jaGreeting is all a want with no voice of its own says when where it
-// stands is nothing to speak of: hello. It used to talk about how much it had
-// done — 「はじめまして、やってみるね」, 「まだ3回だけ、覚えてる途中」,
-// 「ベテランです」 — words with nothing in them, heard every time someone
-// stepped on it.
+// stands is nothing to speak of: hello. Words about how much it has done
+// have nothing in them, heard every time someone steps on it.
 var jaGreeting = []string{"こんにちは"}
 
 // jaStatus is what a want says about where it stands, before anything about

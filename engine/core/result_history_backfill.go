@@ -6,17 +6,8 @@ import (
 	"time"
 )
 
-// Answers a want did not arrive at itself, but read: a list its run found of
-// the answers that came before.
-//
-// smartgolf_check_reserved answers with the next reservation, so its history
-// holds only the reservations that were next when it happened to look. The
-// reservations page lists the past ones too — the rounds played between two
-// checks, a booking made and played the same day — and each of those is an
-// answer a score card belongs with. A type names that list (label
-// history-from) and the field of each item that says when it is (history-at);
-// every item the history does not have yet goes in, at its own time, among the
-// answers already there. None is announced: they are the past, found late.
+// Answers a want read rather than arrived at: a list its run found of earlier ones (label
+// history-from, each item's time history-at); those the history lacks go in at their own time, unannounced.
 
 const (
 	historyFromLabel = "history-from"

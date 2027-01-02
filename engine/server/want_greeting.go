@@ -1,34 +1,8 @@
 package server
 
-// want_greeting.go — the word a want greets someone with, as their bond has
-// grown (want_context.go): made ahead by a model, said in front of its line.
-//
-// What is said is not written here. Here is only the policy — on which
-// occasions a want has something to say to whoever comes to it, and what it
-// is about:
-//
-//	first     the first time they meet
-//	stage_*   the visit a stage was reached (acquainted, friend, partner)
-//	visits_N  the 10th, 25th, 50th … visit
-//	away_*    back after days away (3, 7, 30), and whether it found answers
-//	          meanwhile
-//	usual_*   a friend's first visit of the day, in the part of the day they
-//	          usually come
-//
-// The words are a model's (generateText: a device's Apple model, else this
-// server's fmtool), in the want's own voice — what a weather want says to a
-// friend back after a week is its own. The model is slow for a tile stepped
-// on (0.5–2s warm, up to 9s cold — mywant-rca attempt:fm-bond-voice-latency),
-// so nothing waits for it: a greeting is made while they are away — as they
-// step off (the next visit's milestone, stage, usual part) and once an hour
-// for the bonds whose time apart has reached a step — and kept in the bond
-// (greetings). A visit whose greeting is not made yet says its line alone.
-//
-// Only the greeting is made: the line after it (how the weather is now) is
-// the want's own, said as it is when they arrive, so a greeting made days
-// ahead says nothing stale. What a model gives that is not a greeting — too
-// long, a copy of what it was told, the instructions said back — is thrown
-// away, and tried again a day later.
+// want_greeting.go — a want's greeting for an occasion of the bond (first, stage_*, visits_N, away_*, usual_*),
+// made ahead by a model in the want's voice while the person is away (slow: up to 9s cold) and kept in the bond;
+// the line after it is said live. A reply that is not a greeting is thrown away and tried a day later.
 
 import (
 	"context"

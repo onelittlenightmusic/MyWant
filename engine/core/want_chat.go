@@ -1,16 +1,7 @@
 package mywant
 
-// A want's conversation, kept in one store: everything said to it and by it —
-// what a person or a character says to it in its chat, its answers, its
-// murmurs, what is asked of it (an inquiry) and what it answers — kept by the
-// server as murmurs (server/chat_store.go), each from someone to someone, an
-// answer naming what it answers. Every writer of a want's chat goes through
-// here; nothing writes the chat's state itself.
-//
-// cc_messages and cc_responses — what the chat's readers (its agents, its
-// timings, the pages) read — are made from the store after each line: the
-// latest of each, oldest first. They are a view of the store, not a second
-// record.
+// A want's conversation, one store (server/chat_store.go, as murmurs): what is said to and by it, asked
+// and answered. Every writer goes through here; cc_messages / cc_responses are a view made from it.
 
 import "time"
 

@@ -11,19 +11,8 @@ import (
 	"github.com/gorilla/mux"
 )
 
-// Moving somebody, as one thing the server knows how to do.
-//
-// The GUI's Call and the CLI's `take` were two implementations of one idea, and
-// they had drifted apart in every way two implementations can: Call wrote the
-// character's position into gui_state and invited a player who was present to
-// consent, `take` wrote canvas labels onto a want directly and asked nobody. So
-// the same instruction produced different effects — after a `take`, a character
-// stayed where they were while the want bound to them was dragged off alone —
-// and every fix had to be made twice or it was not made at all.
-//
-// One endpoint, then, and the only genuine difference between the two callers
-// is a flag: whether to ask first. That is a policy about manners, which
-// belongs to whoever is doing the summoning; where a character IS belongs here.
+// Moving somebody, one endpoint for the GUI's Call and the CLI's `take`; the only difference is whether to
+// ask first.
 
 // summonRequest is the body of POST /api/v1/characters/{id}/summon.
 type summonRequest struct {
@@ -97,23 +86,8 @@ func (s *Server) summonCharacter(w http.ResponseWriter, r *http.Request) {
 		req.X, req.Y, req.To = float64(found.x), float64(found.y), found.name
 	}
 
-	// Asking is asking, whether or not anybody is there to hear it yet.
-	//
-	// This used to look for a live device first and move the character when it
-	// found none, which made consent depend on being caught at the right
-	// moment: a character nobody had a tab open for was simply dragged. An
-	// invitation can wait — it sits in the queue until whoever picks that
-	// character up answers it, on whatever device they turn up with, which may
-	// not have existed when it was sent. Presence has no business deciding
-	// whether permission is asked for.
-	//
-	// It is also the more honest reading of the two words: call asks, take
-	// takes. Anyone who wants the old behaviour asks for it by not inviting.
-	// An agent has no consent to give. The robot is a program with a character's
-	// face — there is no one behind it to be interrupted, no camera to yank, and
-	// nobody who will ever open a tab to answer, so an invitation addressed to it
-	// would sit in the queue forever while the thing it asked for never happened.
-	// Calling it is simply moving it, which is what calling a program means.
+	// Call asks (an invitation waits in the queue until whoever plays the character answers); take moves at once.
+	// An agent (the robot) has no consent to give: calling it moves it.
 	if req.Invite && !isAgentCharacter(id) {
 		from, _ := mywant.GetCharacter(req.From)
 		fromName := ""
@@ -255,12 +229,9 @@ type respondResponse struct {
 // respondToSummon answers an invitation, in the one place that knows what
 // answering means.
 //
-// Accepting used to be a thing a browser did to itself: it moved its own cursor
-// and forgot the invitation. So the server, having asked, never learned the
-// answer — accepted, declined and ignored looked identical from here — the move
-// skipped the path every other move takes, and nothing without a browser could
-// answer at all. Half of summoning had been unified and this was the other half,
-// still living in a client.
+// Here, not in a browser: the server that asked learns the answer (accepted,
+// declined, ignored), the move takes the path every other move takes, and
+// something without a browser can answer.
 //
 // A URL invitation is the one part that cannot move here: opening a page is
 // something only the browser can do. The answer is still recorded here, and the

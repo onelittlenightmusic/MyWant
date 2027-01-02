@@ -1,26 +1,9 @@
 package server
 
-// character_offer.go — a character offering what it can, as the robot does
-// (robot_offer.go), in the words of its own model.
-//
-// What it may offer is the rule's (robot_bond_offer.go): the person's story
-// with the wants — what they go on to next, ask often now, asked again — and
-// what the character heard and is asked to do; and only what the wants let
-// it (gateOffers). Which, and in what words, is its model's, through the one
-// interface every offer has (offer_model.go): its mind, whatever model it is
-// (an ACP agent such as Claude Code, Apple FM, an Ollama model: types/mind.go).
-//
-// A person beside the character for characterOfferAfter (trigger beside) is
-// offered one, once a meeting — said over it with はい / いいえ in its chat
-// (types.MindAsk), and a yes done by the server. Not in a conversation: what
-// is said to a mind is answered as a conversation, and offers come only
-// through the offer interface's triggers, so there is one way in.
-//
-//	GET /api/v1/characters/{id}/offers[?for=<person>] → {for, offers: [{key, want, text, ask}]}
-//
-// What it costs: nothing is asked of a model unless the rules give something
-// to offer; a mind's turn is a whole agent turn, so once a meeting, and not
-// while it is busy.
+// character_offer.go — a character offering what it can, in its own mind's words. What: the rules
+// (robot_bond_offer.go) gated by the wants (gateOffers); which and how: its model, through offer_model.go.
+// Beside a person for characterOfferAfter, one offer a meeting (はい/いいえ, a yes done by the server).
+// GET /api/v1/characters/{id}/offers[?for=] → {for, offers: [{key, want, text, ask}]}.
 
 import (
 	"context"

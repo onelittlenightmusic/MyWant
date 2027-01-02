@@ -8,17 +8,8 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// Kata evaluation.
-//
-// Progress is computed on demand from live data — deployed wants, the thing store
-// and past practice records — so "どこが足りないか" is always current without a
-// background loop. The only thing written back is a practice record, the moment a
-// kata is found 極まった for a set of witnesses it has not been credited for yet.
-//
-// A kata that declares a join is evaluated once per scope: its 所作 must all
-// resolve inside the SAME group, which is how two wants are known to be about the
-// same place. Nothing here looks at time or order — a kata is a set of wants that
-// belong together, never a schedule.
+// Kata evaluation, on demand from live data (no loop); only a practice record is written, when a kata holds for
+// new witnesses. A joined kata must resolve within one scope (group). No time or order.
 
 // WazaProgress is one 所作 with its current standing.
 type WazaProgress struct {
@@ -32,17 +23,8 @@ type WazaProgress struct {
 	Hint string `json:"hint,omitempty"`
 }
 
-// KataSuggestion is one move that would complete a form the player already
-// knows, on a constellation that is already on the board.
-//
-// The point is that it makes nothing. A form is not produced, no value is
-// invented, nothing is placed — it names a connection the player could draw
-// between two things they already have, and the drawing is theirs to do. The
-// board's own answer to "what now?", built out of what is already there.
-//
-// Only for forms the player HAS: a veiled one is withheld here as everywhere
-// else, because "add a station to 国分寺 and you will find something" is the
-// answer to the question the veil is asking.
+// KataSuggestion: one move completing a known form on a constellation on the board — a connection the player
+// could draw, making nothing. Never for a veiled form.
 type KataSuggestion struct {
 	KataID string `json:"kataID"`
 	Name   string `json:"name"`
@@ -189,21 +171,8 @@ type thingScope struct {
 // has reports whether the group holds a value of this subtype.
 func (g *thingScope) has(subtype string) bool { return len(g.BySubtype[subtype]) > 0 }
 
-// collectKataScopes builds every scope a joined kata can be measured in.
-//
-// A constellation is one scope: the values the user has declared to be one
-// thing. But grouping is only ever needed to tie DIFFERENT values together —
-// "国分寺" the station and "Kokubunji" the city — and a form that points a single
-// want at a single remembered value needs no such declaration. So every value
-// that is in no constellation also stands as a scope of its own.
-//
-// That keeps the constellation doing the work only it can do (傘 needs a station
-// AND a city, which no lone value can supply) without making it a gate in front
-// of the belt below it (空 is one city and one forecast, and asking for a group
-// there would put a white-belt move in the way of a yellow-belt one).
-//
-// Members arrive as "catalogKey::value" (e.g. "stations::<name>"), so the catalog
-// key is mapped back to its data type name.
+// collectKataScopes: every constellation is a scope, and so is every value in none. Members come as
+// "catalogKey::value", mapped back to the data type.
 func (s *Server) collectKataScopes() []thingScope {
 	defs := dataTypes()
 	keyToSubtype := make(map[string]string, len(defs))
@@ -237,7 +206,7 @@ func (s *Server) collectKataScopes() []thingScope {
 		for _, member := range g.Members {
 			// Members are thing ids, and an id is a UUID that says nothing about
 			// what it is or what it is called — so ask the store rather than
-			// taking the name apart, which is what this used to do.
+			// taking the name apart.
 			entry, ok := byID[member]
 			if !ok {
 				continue
@@ -395,21 +364,8 @@ func (s *Server) evaluateKataPass() ([]LevelProgress, []KataProgress, []string) 
 			p.Reading = ""
 		}
 
-		// 合: a veiled form keeps its SHAPE and loses its contents.
-		//
-		// The opposite secret to the 口伝 above, and the reason both exist. A
-		// 口伝 hides that it is there; a veiled form is on the shelf with the
-		// right number of blanks in it, because "two 所作 make a form" is the
-		// invitation — hide the arity too and there is nothing to be curious
-		// about. So the 所作 survive as blanks, and only what goes in them,
-		// what it leaves, and what it is called are withheld.
-		//
-		// Lifted the moment it is 極まった, once, and it stays lifted: a form
-		// you have held is one you know. 練度 is not the gate here — finding
-		// it is. What 練度 still measures is holding the same form on DIFFERENT
-		// constellations, which the credit key already distinguishes: knowing
-		// that stations and cities go together, and knowing it in three
-		// places, are not the same knowing.
+		// 合: a veiled form sends its 所作 as blanks, withholding contents, what it leaves and its name, until first
+		// 極まった. 練度 counts holding it on different constellations (the credit key).
 		if p.Veiled && p.Mastery == 0 && !p.Complete {
 			p.Masked = true
 			for i := range p.Waza {
@@ -519,23 +475,8 @@ func (s *Server) evaluateOneKata(
 			complete := total > 0 && satisfied == total
 			liveWants, liveThings := liveEvidence(wazaProgress)
 
-			// One move short of a form of THREE or more, and the move is
-			// worth naming.
-			//
-			// The arity is the filter that makes this usable. A form of two is
-			// one thing plus one other thing, so every value on the board is
-			// one move from it and the offers come in dozens — 近 alone
-			// accounted for twenty-two of them, all saying the same thing
-			// about the same city. A form of three or more is something the
-			// player has already half-built on purpose, and being told which
-			// single piece would finish it is an answer to a question they
-			// were actually asking.
-			//
-			// Collected per scope for the same reason the standings are: the
-			// question "what would finish this" is asked of a place, and the
-			// board has many. Only inside a scope with a name — a form one 所作
-			// short of holding on nothing at all has no line for the player to
-			// draw, and "remember another station" is advice, not a move.
+			// Offered only one move short of a form of three or more (two-part forms give dozens of offers), and only inside
+			// a named scope.
 			if total >= 3 && satisfied == total-1 && groupName != "" {
 				if sg := s.suggestFor(k, henka.Waza, wazaProgress, scope, matchedByType); sg != nil {
 					suggestions = append(suggestions, *sg)
@@ -544,13 +485,8 @@ func (s *Server) evaluateOneKata(
 
 			// Every place it stands, before anything is ranked.
 			//
-			// Crediting used to sit below the ranking test, which meant a
-			// second constellation holding the SAME form scored equal, hit the
-			// `continue`, and was never credited at all — so 練度, which is
-			// supposed to measure exactly that (the same form held in
-			// different places), could never pass one. It also meant the form
-			// named one constellation when it stood on three, and the board
-			// drew its mark on only the first.
+			// Above the ranking test, so the same form held in several places
+			// is credited in each (練度 counts them).
 			if complete && groupName != "" {
 				standing = append(standing, groupName)
 			}

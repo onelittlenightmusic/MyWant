@@ -1,18 +1,7 @@
 package server
 
-// row_trace.go — a row of the notifications log in a trace.
-//
-// A row keeps the trace it was born in (Trace, a traceparent): the errand
-// whose report it is, the want's saying that made a murmur, the murmur a
-// question came of. A row born outside any (or kept before rows kept one) is
-// in a trace of its own, worked out from its id. What happens to it later —
-// read, rated, answered — is logged in that trace, here, where every row
-// written passes (the log's OnChange): nothing else has to know about traces.
-//
-// The row also says what it is joined to (Links), as a record of its own —
-// read without any receiver: the murmur a question heard and who said it, the
-// wants its answer changed or made, the errand it reported. And who read it
-// (Readers): how, when, on which device, as which character.
+// row_trace.go — a notifications-log row keeps the trace it was born in (else one from its id); what happens to it
+// later is logged there, in the log's OnChange. It keeps its Links (what it is joined to) and its Readers.
 
 import (
 	"context"

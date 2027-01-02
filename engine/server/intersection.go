@@ -9,39 +9,9 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// Intersection — what happens when something that moves ends up on the same
-// cell as a want.
-//
-// There were two of these, one for characters and one for things, and they
-// were the same twenty lines twice: round the position, find the want at that
-// cell, work out whether that is a change from last time, and act on the
-// change. The only genuinely different part was what "act" meant. So the
-// transition is written once here, and what happens on arrival is a rule.
-//
-// Not Fliction. Fliction is two tiles the user is holding together — a
-// suggestion the board makes and a person accepts. An intersection is nobody's
-// suggestion: something moved, it is now standing somewhere, and the board says
-// what that means. A bin swallows what walks into it whether or not anyone was
-// watching.
-//
-// Evaluated on the mover's side rather than the want's, and from the one place
-// each kind of mover's position is written — the cursor handler and the drive
-// engine for a character, the motion tick for a thing. A want does not have to
-// know it is being stood on, or poll to find out.
-//
-// Three things a rule must get right, all of them learned from the version
-// that only handled characters:
-//
-//   - A cell can hold more than one want. The old code took the first want at
-//     the cell and stopped, which was invisible while only buttons counted and
-//     wrong the moment anything else did — a bin sharing a cell with a note is
-//     an ordinary board, and one of the two would never fire.
-//   - Which wants a rule cares about is the rule's business. The old code
-//     filtered to `form-type: button` before any rule saw the want, so a type
-//     without that label — trash has no reason to carry it, it is not a
-//     pressed thing — could not be reacted to at all.
-//   - Arriving and leaving are different events, and most rules only have the
-//     first. Stepping off a going plate does not un-start you.
+// Intersection — what happens when a mover (character or thing) lands on a want's cell, as rules, evaluated where
+// the mover's position is written. A cell may hold several wants; each rule picks its wants; arrive and leave
+// are separate events.
 
 type moverKind int
 
@@ -217,12 +187,8 @@ func applyIntersections(
 //
 // A rule does something to the board — a bin swallows a thing, a plate starts
 // it moving — and the board has a way of SHOWING that: the bin's lid opens and
-// something drops into it. Until now the only way in was the drag gesture, so
-// the browser knew because it had just done it. A thing that slid into a bin on
-// its own was archived in silence: the tile simply stopped existing, with the
-// lid shut.
-//
-// So the rules say what they did. Deliberately about the rule rather than about
+// something drops into it, also for a thing that slid in on its own. So the
+// rules say what they did. Deliberately about the rule rather than about
 // the bin — "trash fired here, on this thing" — because that is the general
 // fact, and the next rule with something to show gets its animation without a
 // second event being invented for it.
@@ -312,18 +278,8 @@ var occupancyRule = intersectionRule{
 	},
 }
 
-// goingRule is the pressure plate: stepping onto a going want flips the
-// stepper's own moving flag, and stepping on it again flips it back. Stepping
-// off does nothing — going, once set, stays set wherever the mover wanders
-// next, which is why this rule has no leave.
-//
-// The two kinds are told apart only in how the flag is written, and the
-// difference is real rather than a shortcut. A character's going lives on their
-// own "character_motion" want, so the instruction has to reach that want's
-// Progress to be carried out at all; queueing it as the same webhook payload
-// the card sends is how a footstep and a card click stay one implementation
-// rather than two that disagree. A thing's is a label, and a label is written
-// by writing it.
+// goingRule, the pressure plate: stepping on a going want flips the stepper's own going flag (no leave). A
+// character's goes as a webhook payload to its character_motion want (as a card click does); a thing's is a label.
 var goingRule = intersectionRule{
 	name: "going",
 	applies: func(_ intersectionContext, want *mywant.Want, m mover) bool {
@@ -349,22 +305,8 @@ var goingRule = intersectionRule{
 	},
 }
 
-// trashRule is the bin swallowing what walks into it.
-//
-// The board could already do this to a tile you DRAGGED onto the bin, decided
-// on the frontend at the end of the gesture. That was the whole of it, which
-// meant a bin was something you aimed at rather than something that was there:
-// a thing carried onto it by its own motion went straight over the top. Same
-// bin, same outcome, decided where the position is actually written.
-//
-// Things only. A character standing on a bin is a person standing on a bin;
-// there is nothing to archive, and "you have been filed away" is not a thing to
-// do to somebody without asking.
-//
-// Archive, not delete — a bin you cannot reach back into is a shredder. A
-// thing's archive is its own label (thingArchivedLabel), the one a want is
-// archived with; the pin is left as it was, so taking the thing back out puts
-// it where it stood.
+// trashRule: a bin archives a THING that walks onto it (thingArchivedLabel; its pin kept, so it comes back where
+// it stood). Characters are not archived.
 var trashRule = intersectionRule{
 	name: "trash",
 	applies: func(ctx intersectionContext, want *mywant.Want, m mover) bool {

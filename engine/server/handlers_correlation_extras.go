@@ -11,17 +11,8 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// The two neighbour kinds that live outside correlationPhase.
-//
-// correlationPhase (engine core) only knows want↔want data dependencies —
-// import/expose/state access. The canvas' jump overlay also wants to reach a
-// want's constellation co-members and the things it named through a parameter.
-// Both are derivable on read from the label store and the live want set, the
-// same way getConstellations and getThingUsage already derive their answers, so
-// they are computed here and folded into the want's correlation list under
-// Kind "constellation" / "parameter" rather than being pushed onto
-// want.Metadata.Correlation (which is want_spec's type and has no room for a
-// thing target).
+// Neighbour kinds outside correlationPhase: a want's constellation co-members and the things its parameters
+// name, derived on read and folded into its correlation list as Kind "constellation" / "parameter".
 
 // constellationRelationRate and parameterRelationRate are the baseline coupling
 // strengths for the derived kinds — below any real data dependency (which

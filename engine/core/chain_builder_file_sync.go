@@ -121,20 +121,8 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 	maps.Copy(wantsSnapshot, cb.wants)
 	cb.wantsMu.RUnlock()
 
-	// Same reasoning, for cb.config: UpdateWant replaces a slot (cb.config[i]
-	// = wantConfig) under reconcileMutex.Lock() while this reads the slice on
-	// its own ticker with no lock — ranging cb.config directly races that
-	// replacement. reconcileMutex, not a narrower lock: every other cb.config
-	// writer already serializes through it, so this is the one that actually
-	// excludes them.
-	//
-	// Held only long enough to copy the slice header — deliberately not
-	// wrapping the loop below, which calls GetAllStateDeep → getParentWant →
-	// FindWantByID, and FindWantByID takes reconcileMutex.RLock() itself. Two
-	// RLocks on the same goroutine are safe by themselves, but not once a
-	// Lock() is queued in between (see sync.RWMutex's own docs, and the
-	// warning on FindWantByID above) — held any longer than this copy, that's
-	// a deadlock waiting to happen rather than a race.
+	// cb.config read under reconcileMutex (UpdateWant replaces slots under it), held only to copy
+	// the slice header: the loop below reaches FindWantByID's RLock, and a queued Lock between would deadlock.
 	cb.reconcileMutex.RLock()
 	configSnapshot := append([]*Want(nil), cb.config...)
 	cb.reconcileMutex.RUnlock()
@@ -143,10 +131,8 @@ func (cb *ChainBuilder) writeStatsToMemory() {
 	// and let go before the next, instead of every want's copy held at once
 	// for one yaml.Marshal of the list. Each want is a one-item sequence, so
 	// the pieces end to end are the same text as the whole list marshalled —
-	// state.yaml reads back as before. (The burst that took fly's backend
-	// down on 2026-11-01 was mostly yaml.v3's emitter keeping every event of
-	// the document; that is fixed in the patched copy, engine/third_party/
-	// yaml.v3.) Into a file beside it, renamed over it when the text has
+	// state.yaml reads back the same (yaml.v3's emitter holding every event
+	// of a document is patched in engine/third_party/yaml.v3). Into a file beside it, renamed over it when the text has
 	// changed: whoever reads state.yaml never sees half of one.
 	// Into the database (memory_db.go): each want's bytes are its row.
 	asDB := cb.memDB != nil

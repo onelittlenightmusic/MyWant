@@ -11,21 +11,9 @@ import (
 	ws "github.com/onelittlenightmusic/want-spec"
 )
 
-// What a character says on the board is heard by the wants they come near
-// while it is still up — for as long as a bubble stays (sayTTL) — that the
-// words are about (core/want_hear.go), as a want hears another's murmur:
-// handed the murmur, woken, answering in its own words. `mywant-guiex i say
-// "Nakanoの天気を探している"` and walk past Nakano's weather, and it says how
-// the sky is. However they move — walked by `i go`, dragged, driven, set —
-// it is one more intersection rule (passingListener), entered when a move brings a
-// want within hearingCells. `i go nakano --saying …` says it as it sets
-// off and again on the way, so it is up the whole walk. The same words said
-// again are the same murmur; each want hears it once.
-//
-// About: a want the words name — its name, or what it or its type is also
-// called (天気, weather) — and, when it names a thing (a weather's place, at:
-// nakano), only where the words name that thing too: 「Nakanoの天気」 is
-// Nakano's weather, not 戸塚's.
+// What a character says is heard, while its bubble lasts (sayTTL), by the wants it comes within hearingCells of
+// that the words are about (core/want_hear.go) — by any move (passingListener). About: a want the words name
+// (name, alias), and if it names a thing, only where the words name it too. The same words: one murmur.
 
 const (
 	// walkSpeechSource: the speech source of words said on an `i go` walk.

@@ -26,18 +26,9 @@ import (
 	"github.com/gorilla/mux"
 )
 
-// Translations of what wants say — made ahead, in batches, by a model.
-//
-// What a want says is written in Japanese. A person who reads the board in
-// another language (a character's display language) is shown its translation,
-// and that is never made while they wait: the engine says each line as it is
-// decided (core/lines_said.go), this gathers them for a few seconds, and one
-// model job per language translates the lot (model_jobs.go: a device that can,
-// else this server's own model, else nobody — and the line stays Japanese
-// until someone can). Each sentence is translated once and kept
-// (translations.json under ~/.mywant); asking for a line in another language
-// only ever reads what is kept (GET /wants/{id}/voice?lang=, POST
-// /translations/lookup), so the page never waits on a model.
+// Translations of what wants say, made ahead in batches: lines said (core/lines_said.go) are gathered a few
+// seconds and translated per language by a model job, each sentence once (~/.mywant/translations.json); a page
+// only reads what is kept (GET /wants/{id}/voice?lang=, POST /translations/lookup).
 
 // sourceLanguage is the language wants speak in, and a reader with none chosen
 // reads. A type's own words (its YAML voice:) may be written in English: a

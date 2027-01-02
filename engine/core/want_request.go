@@ -4,34 +4,9 @@ import (
 	"time"
 )
 
-// want_request.go — what a want is asked for, and which asking its answer is to.
-//
-// Only for a want whose restarts are new requests (its type's requestAsNew): one whose answer is fixed by when it was asked, as a
-// transit search's departure is. Every other want restarts as it always has:
-// its state reset to what its type starts a run with, its conditions read.
-//
-// A want is achieved (or failed) FOR a request. Each time it is asked anew —
-// made, restarted (a person's 再実行 / 再検索, the engine's own restart: a
-// timing's wake, a changed parameter) — its request is the next one, and an
-// answer it had is the answer to the one before: kept, shown, but no longer
-// what was asked. It is achieved again only once it has answered this one.
-//
-// The server starting is not asking: a want comes back to the request it had,
-// achieved if it had answered it, and nothing is run again. Before this the
-// start went through the same reset a restart does (prepareForRestart), and
-// "achieved" was only "the field the type reads is set" — so a type either kept
-// its answer and could not be asked again (a transit search sat on yesterday's
-// route through every 再検索), or let the answer go and asked again at every
-// start (it searched again whenever the server came up).
-//
-//	_request:      {n, requested_at, by}   the request it is on
-//	_achieved_for: n                       the request it achieved for
-//	_failed_for:   n                       the request it failed for
-//
-// All three persist; the type's own condition (finalizeWhen, IsAchieved) still
-// says whether what it holds is an answer. What this adds is whether that
-// answer was given to the request it is on: an agent of its own finished a run
-// since it was asked, or the field the condition reads changed since then.
+// want_request.go — for a type whose restarts are new requests (requestAsNew): each ask (made,
+// restarted) is the next request, and it is achieved again only once it answers that one; the server
+// starting is not an ask. State _request {n, requested_at, by}, _achieved_for, _failed_for (persist).
 
 // RequestState holds the request a want is on.
 const RequestState = "_request"

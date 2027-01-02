@@ -8,17 +8,8 @@ import (
 	"time"
 )
 
-// When words: a datetime parameter said the way a person says it —
-// 「明日」「土曜の朝」「明日 9時半」「12/3 18:00」 — read into the instant it
-// names (RFC3339, the datetime subType).
-//
-// By a fixed dictionary, not by a model: the words a day and a time of day are
-// said in are few and known, and arithmetic on them (which day 「土曜」 is from
-// today) is not a language model's to do. A word not in it is not guessed at:
-// the reading fails, and the value is refused where it came in.
-//
-// A day said without a time is its middle (12:00); a time said without a day
-// is the next time that clock comes round (see nextOccurrenceOf).
+// When words: a datetime said as a person says it (明日, 土曜の朝, 12/3 18:00) read by a fixed dictionary
+// into RFC3339; an unknown word fails the reading. A day alone is 12:00; a time alone, its next occurrence.
 
 // PersonNow is now where the person is: MYWANT_TIMEZONE (an IANA name — a
 // server on Fly runs in UTC) else the server's own.

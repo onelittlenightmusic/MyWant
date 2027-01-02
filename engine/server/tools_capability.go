@@ -1,21 +1,8 @@
 package server
 
-// tools_capability.go — what a want can answer beyond its own result.
-//
-// A want type says it in its YAML (capabilities): each in the person's words
-// ("最新のゴルフのスコアを検索できる"), for the robot to choose by, and how it
-// is done — a prompt over data the server gathers (reads: answers,
-// answer_photos, state), or a Machine-Readable Skill of the type's own. The
-// robot's model only chooses one, by its description; this side does it: it
-// gathers exactly the data named and nothing else, or runs exactly the skill
-// named, inside the type's own directory, and hands what came back — with the
-// type's prompt — to the model that words the answer. So the knowledge of how
-// a want's photos are read, or which skill finds what, is the want type's, and
-// the robot's instructions know none of it.
-//
-// One tool for the device's tool loop (use_capability, its choices the board's
-// capabilities as they are now), and the same step for the plan (plan.go:
-// a capability is chosen as a ref, "want#capability").
+// tools_capability.go — what a want can answer beyond its result: its type's capabilities, each described in the
+// person's words and done here (a prompt over named data — answers, answer_photos, state — or the type's own
+// skill). The model only chooses. use_capability for the tool loop; "want#capability" in a plan.
 
 import (
 	"context"

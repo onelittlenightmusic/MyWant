@@ -5,19 +5,9 @@ import (
 	"time"
 )
 
-// The memory file's copy of each want, kept between writes.
-//
-// writeStatsToMemory made every want again for every write — its state deep
-// copied, its history built, all of it marshalled — though on a board of fifty
-// wants one had usually changed: on fly a location webhook every second, and
-// the 3.4MB file rebuilt each time (59ms and 37MB of allocations a write, on a
-// laptop). Each want's bytes are now kept with what they were made from, and
-// made again only when that has moved:
-//   - the configured want (UpdateWant replaces it, a reconcile too),
-//   - the running want's persistRev (any write to what the file keeps of it),
-//   - its answers' ring (ringBuffer.Version).
-// Whatever changes a want and is missed by those is caught by a write made
-// whole now and then (memoryRebuildEvery).
+// The memory file's copy of each want, kept between writes and made again only when what it was made
+// from moved: the configured want, the running want's persistRev, its answers' ring version. A whole
+// rebuild now and then (memoryRebuildEvery) catches the rest.
 
 // memoryRebuildEvery: a write made whole, the cache not trusted, at least this
 // often — what keeps a change no counter saw from staying unwritten for long.

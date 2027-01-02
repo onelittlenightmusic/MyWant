@@ -11,17 +11,7 @@ import (
 	"mywant/client"
 )
 
-// Where a thing is on the board, and the robot walking over to show you.
-//
-// A thing's place is kept the way every tile's place is kept: as labels on the
-// thing itself (mywant.io/canvas-x / -y, and mywant.io/canvas for whether it is
-// out there at all). Reading that took either the HTTP API or a squint at
-// `thing labels`, which is fine for a person with a browser open and no use at
-// all to anything answering the question in words — "新宿というthingの場所は？"
-// has an answer, and until now nothing could say it.
-//
-//	mywant things where 新宿     the cell, in words
-//	mywant things point 新宿     the robot goes and stands there, and says so
+// Where a thing is, in words, and the robot going there: mywant things where 新宿; mywant things point 新宿.
 
 const (
 	canvasOnLabel = "mywant.io/canvas"

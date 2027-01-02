@@ -13,24 +13,8 @@ type paramConversion struct {
 	To   string
 }
 
-// ConvertSubTypeValue rewrites a value from one subType into another when the
-// two say the same thing in different words.
-//
-// This exists because of a wire that was correct and useless. A route's
-// `departure` is a `time` — "22:47", which is what a departure board says — and
-// a reminder's `event_time` is a `datetime`, an instant. Both are the moment to
-// leave; only the writing differs. Refusing to connect them, or making somebody
-// place a converter want between the two, would be charging a person for
-// arithmetic the board can do.
-//
-// Deliberately narrow. Only conversions where the second value is ENTAILED by
-// the first belong here — no parsing of free text, no guessing at units, no
-// lossy rounding. When a conversion is not one of those, the answer is `false`
-// and the value is passed through untouched, which leaves the mismatch visible
-// instead of inventing a number.
-//
-// Returns false for anything it does not know, including a value already in the
-// target shape.
+// ConvertSubTypeValue rewrites a value between subTypes saying the same thing (a route's `time`
+// departure → a reminder's `datetime`). Only entailed conversions; false otherwise, value untouched.
 func ConvertSubTypeValue(v any, from, to string) (any, bool) {
 	s, ok := v.(string)
 	if !ok || s == "" || from == to {

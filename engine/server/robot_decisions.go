@@ -1,23 +1,8 @@
 package server
 
-// robot_decisions.go — the robot's decisions and their labels, kept in its
-// story as any character's doings are (stories/robot/<day>.jsonl). The kinds
-// are any character's: whose decision it is, is the event's character.
-//
-//	decide        a decision: what it read, what it was asked, what it did
-//	              (the initiativeRecord, whole, in detail.record)
-//	label         what came of one (the initiativeLabel, in detail.label;
-//	              ref, the decision)
-//	push          whether a want's new answer lit the phone (push_news.go:
-//	              the pushDecision, its fields in detail)
-//
-// So they are gzipped and let go as the story is (story.go), and counted
-// each hour with it (stats_batch.go). Laya learns from the last
-// initiativeLearnWindow of them; what is older is in the statistics.
-//
-// Before, they were robot-initiative.jsonl and robot-initiative-labels.jsonl
-// in ~/.mywant: taken in once (the last window's), renamed .imported.
-// push-decisions.jsonl, read by nothing, was let go.
+// robot_decisions.go — the robot's decisions in its story (stories/robot/<day>.jsonl): decide (the
+// initiativeRecord), label (what came of one), push (pushDecision). Gzipped and counted with the story; Laya
+// learns from the last initiativeLearnWindow. Old ~/.mywant files are taken in once, renamed .imported.
 
 import (
 	"encoding/json"

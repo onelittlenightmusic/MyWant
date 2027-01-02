@@ -1,32 +1,9 @@
 package server
 
-// ride_flow.go — what a character does when what it came to tell is answered:
-// its trigger's actions (want-spec CharacterTrigger.Actions), in order.
-//
-//	ride    — it asks the person to ride with it (its vehicle, spec.ride);
-//	          declined, or not answered in rideAskWait, nothing more is done.
-//	takeTo  — it walks to the want it told of, the person riding with it.
-//	tour    — it takes them, riding, to each want what it told came from
-//	          (its trigger's with, in order), saying there what it told of
-//	          it; they are let down at the last. 止める stops it on the way.
-//	ask     — it says to its own mind what to do of what it told (the
-//	          words, {item.<field>} filled in), as the person would: a
-//	          mind's character goes on to do it.
-//	use     — it uses a capability of that want for them, one whose `by`
-//	          lets a character (and whose needs hold: ride — they rode); what
-//	          is shown is the capability's `auto`: the card opened full, the
-//	          item it told of lit, its words, the page opened — guided there
-//	          by it (guideBy: rider) or the robot.
-//
-// While a person is taken somewhere, nothing else is offered them: what
-// would have been — a want they stand on, the robot, another character — is
-// held (heldOffers), to be seen afterwards (GET /offers/held).
-//
-//	GET  /api/v1/rides?for=<person>          → {ride?}   the ride asked or under way
-//	POST /api/v1/rides/{id} {"how": "ride" | "decline" | "stop"}   stop: at any line on the way (やめる, Escape) — not once there
-//	GET  /api/v1/offers/held?for=<person>    → {held: [heldOffer]}
-//	DELETE /api/v1/offers/held/{id}?for=<person>
-//	PUT  /api/v1/characters/{id}/ride {"vehicle"}
+// ride_flow.go — a character's trigger actions, in order, once what it told is answered: ride (ask to ride,
+// rideAskWait), takeTo (walk to the want), tour (each want in turn, 止める stops), ask (to its own mind), use (a
+// capability whose `by` allows it; `auto` says what is shown). Other offers are held while riding.
+// GET /rides?for=, POST /rides/{id} {how}, GET/DELETE /offers/held, PUT /characters/{id}/ride {vehicle}.
 
 import (
 	"fmt"

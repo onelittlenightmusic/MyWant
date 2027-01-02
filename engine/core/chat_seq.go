@@ -7,9 +7,9 @@ import (
 
 // A chat's lines (cc_messages, what was said to a want; cc_responses, what it
 // said) each carry seq: where the line falls in the one conversation the two
-// lists make. They used to be read in pairs by index — said, answered, said,
-// answered — and a line the want says unasked (the robot's offer, its news)
-// put every answer after it beside the wrong question. Ordered by seq, every
+// lists make: read in pairs by index, a line the want says unasked (the
+// robot's offer, its news) would put every answer after it beside the wrong
+// question. Ordered by seq, every
 // client (the GUI's chat, the phone's) shows the same conversation.
 //
 // Stamped once, when a line is first written, from its own timestamp — a

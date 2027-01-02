@@ -2,10 +2,8 @@ package mywant
 
 // RefreshWantTypeDefinition hands a type's definition, loaded again (a custom
 // installed over an older version, POST /want-types/reload), to the wants of
-// that type already running. They kept the one they were made with: a state
-// field the new version added was then nobody's — its fetchFrom never filled
-// it and its label was unknown — until the server was restarted (fly,
-// 2026-11-01: smartgolf's goto_template, so a slot's way could not be built).
+// that type already running, so a state field a new version adds is filled
+// (its fetchFrom) and labelled without a restart.
 //
 // Only what the definition decides is changed: the fields, their labels and
 // what fetchFrom fills. The want's state is left as it is — a field it has

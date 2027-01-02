@@ -1,17 +1,8 @@
 package server
 
-// The robot as the person's one counter: what wants ask of the person — what
-// they cannot go on without (a hearer's proposals, which want a calendar asks,
-// leave to reach Google) — is put to them by the robot, one set at a time,
-// and the answers taken back to the want. A want's questions about one thing
-// go together (a set); each may recommend its answer, and "お任せ" takes every
-// recommendation at once. Nothing here times out: a question waits until it is
-// answered or the want takes it back (WithdrawAsk), or the want is gone.
-//
-// Shown in the robot's bubble (its robot_offer) and its chat (the line's
-// "ask"), the same structure for both, so one picker draws them: the question,
-// its choices (which are recommended), whether several may be chosen, and the
-// set's own replies (お任せ, ひとつずつ決める, あとはお任せ).
+// The robot as the person's one counter: what wants ask of the person is put by the robot, a set at a time,
+// answers taken back to the want; a choice may be recommended, お任せ takes them all. Nothing times out.
+// Bubble and chat draw the same structure.
 
 import (
 	"fmt"

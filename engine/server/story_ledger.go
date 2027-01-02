@@ -1,28 +1,8 @@
 package server
 
-// story_ledger.go — every judged answer, kept in one place for good, and what
-// it tells: for a kind of question, which way of answering it goes well.
-//
-//	~/.mywant/stories/turns.jsonl   a line a judged turn, every character's
-//
-// A row is written as its turn is judged (story_outcome.go) and never let
-// go: the question, the plan carried out, what the answer showed, how it went
-// — and two keys worked out from them:
-//
-//	pattern  the question with what the plan took from it put back as names:
-//	         「中野坂上から銀座の乗り換え」, planned from=中野坂上 to=銀座, is
-//	         「{from}から{to}の乗り換え」; numbers are {n} (「{n}時{n}分」).
-//	shape    how it was answered, without the values: new transit_search(from,to),
-//	         existing transit_search, existing smartgolf#rounds.
-//
-// Read back as patterns: the rows counted by pattern and shape, the outcomes
-// of each. A question asked now finds its patterns by matching them — each
-// pattern is a template, its names matching anything — so 「新宿から横浜の乗り換え」
-// finds what 「中野坂上から銀座の乗り換え」 taught. None matching, the patterns
-// most like it (storySimilar).
-//
-// Held in memory once read; a server meeting no ledger builds it from the
-// turn.outcome events its stories still have.
+// story_ledger.go — every judged answer for good (stories/turns.jsonl), keyed by pattern (the question with
+// plan values as names, numbers {n}) and shape (how it was answered). A question finds its patterns as
+// templates, else the most alike (storySimilar). Rebuilt from turn.outcome events when missing.
 
 import (
 	"bufio"

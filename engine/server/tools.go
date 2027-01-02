@@ -20,23 +20,9 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// The robot, for an on-device model elsewhere (Apple FoundationModels on an
-// iPhone).
-//
-// The model runs on the device; who it is and everything it reaches for come
-// from here. The app fetches /api/v1/tools — the robot's instructions
-// and each tool's name, description and string arguments — builds its tools
-// from that at runtime, and sends every call back to /api/v1/tools/call — each
-// as a step of a turn (turns.go): the question, what the robot did, and
-// what it answered, kept here whole so the robot on the board has done it. So the
-// app holds no knowledge of MyWant at all: the frame is this file, and
-// changing the robot is a change here, not a new build on the phone.
-//
-// Ported from the Mac's own robot (fmtool/), less what only a Mac has — the filesystem, the CLI — and in the same spirit: a guide shows
-// rather than recites, so "荻窪はどこ？" walks the robot to 荻窪.
-//
-// Answers are short on purpose. The model has 8k tokens for the instructions,
-// the tool schemas and the whole talk; the board dumped raw would fill it.
+// The robot for an on-device model elsewhere (Apple FM on an iPhone): the app fetches /api/v1/tools (instructions,
+// tools), builds them at runtime and sends each call to /api/v1/tools/call as a step of a turn, so the app knows
+// nothing of MyWant. Answers are short: the model has 8k tokens for everything.
 
 type robotTool struct {
 	Name        string       `json:"name"`
@@ -248,10 +234,9 @@ func (s *Server) handleToolsCall(w http.ResponseWriter, r *http.Request) {
 	if req.Turn != "" {
 		if prev := s.robotRepeatedStep(req.Turn, req.Tool, req.Arguments); prev != nil {
 			// The same call again in one turn: not run again, and the model
-			// told so — what it got the first time, and to answer now. A small
-			// model went round describe_type / deploy_want five times after
-			// the want was made, ~40s a round on a phone (fly, 2026-11-02:
-			// 新宿→国分寺 took four minutes for a six-second search).
+			// told so — what it got the first time, and to answer now: a small
+			// model goes round describe_type / deploy_want again after the
+			// want is made, ~40s a round on a phone.
 			step := robotStep{Tool: req.Tool, Arguments: req.Arguments, Output: robotRepeatOutput(*prev), Card: prev.Card, Done: true, At: time.Now().Format(time.RFC3339)}
 			_, _ = s.robotUpdateTurn(req.Turn, func(t *robotTurn) error { t.Steps = append(t.Steps, step); return nil })
 			robotWriteJSON(w, map[string]any{"output": step.Output, "card": step.Card})
@@ -925,9 +910,8 @@ func (s *Server) robotDeployWant(args map[string]string) (string, error) {
 		return "", err
 	}
 	// Its card, from what the POST answered: shown with the answer whether or
-	// not the robot gets there in time. Waited for, on fly the want was not on
-	// the board within two seconds and 「武蔵境→中野坂上」 was answered with no
-	// card (2026-11-09).
+	// not the robot gets there in time: on a slow server the want may not be
+	// on the board within two seconds.
 	if len(created.WantIDs) > 0 {
 		args[robotCardArg] = robotCardValue("want", created.WantIDs[0], name)
 	}
@@ -1017,10 +1001,8 @@ const robotHereLabel = "here-param"
 // robotMarkerLabel prefixes a want type's words for one parameter: what follows
 // a value in a request to say it is that parameter — transit_search's
 // "param-marker/from": "から,発" and "param-marker/to": "まで,へ". A request
-// says which end is which in those words; the model does not always keep it.
-// On 2026-10-22 「銀座から中野坂上の乗り換え」 went to the phone's model,
-// which deployed from=中野坂上, to=銀座 — the stations of the type's own worked
-// example, in its order.
+// says which end is which in those words; the model does not always keep it
+// (it may copy the order of the type's own worked example).
 const robotMarkerLabel = "param-marker/"
 
 // robotMarkedParams sets each marked parameter to the value the question marks

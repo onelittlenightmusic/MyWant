@@ -1,22 +1,8 @@
 package mywant
 
-// work_log.go — shared activity logger, appended to by both the HTTP server
-// (Robot / CursorMan / gui_state events) and want types (e.g. work_log want)
-// that watch imported state fields for changes.
-//
-// Format: JSON-Lines (one JSON object per line) in ~/.mywant/work.log.
-//
-// Each entry carries an "important" flag.  Rotation (every 5 min):
-//   - Entries ≥ 1 hour old AND important  → appended to the daily gzip archive
-//     (~/.mywant/work-YYYY-MM-DD.log.gz).
-//   - Entries ≥ 1 hour old AND NOT important → discarded (plain movements).
-//   - Entries < 1 hour old → kept in work.log unchanged.
-//
-// "Important" rules:
-//   robot       — always important (robot has a non-empty action or target != "none")
-//   cursor      — important when effectType != "" (aura/effect applied to a want)
-//   gui_state   — important when sidebar_want_id changes (want selection)
-//   field_change — always important (deliberate work_log want output)
+// work_log.go — the activity log, JSON lines in ~/.mywant/work.log, rotated every 5 min: important entries
+// an hour old go to work-YYYY-MM-DD.log.gz, the rest are dropped. Important: robot always, cursor with an
+// effect, gui_state on a selection change, field_change always.
 
 import (
 	"bytes"

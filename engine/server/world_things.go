@@ -9,25 +9,9 @@ import (
 	"time"
 )
 
-// ── Things belong to a world ─────────────────────────────────────────────────
-//
-// Wants are saved twice: continuously into state.yaml (the running truth) and
-// as a snapshot into <worlds>/<name>.yaml when you leave a world or save it by
-// hand. Things need no such pair. A thing is an id, a catalog, a value and some
-// labels — nothing running, nothing to reconcile — and the stores already write
-// their whole file on every change. So there is one copy, and the world is
-// where it lives: point a store's path at the open world's file and every save
-// it already performs is a save into that world.
-//
-// That is also why these are files of their own rather than a section inside
-// <name>.yaml. A thing is edited far more often than a world is switched, and
-// sharing the file would mean rewriting every want in the world each time
-// somebody renames a place — with two writers on one file whose cadences have
-// nothing to do with each other.
-//
-// They live in a subdirectory for the reason the thumbnails do: listWorlds
-// enumerates worlds by scanning *.yaml in the worlds directory, and a sibling
-// file would list itself as a world.
+// ── Things belong to a world ──
+// A thing store's path points at the open world's file, so every save is into that world; files of their own
+// (things change far more often than worlds switch), in a subdirectory so they do not list as worlds.
 
 // worldThingsDir returns <worldsDir>/things, where every world's things live.
 func worldThingsDir(dir string) string {

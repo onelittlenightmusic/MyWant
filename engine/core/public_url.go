@@ -7,17 +7,8 @@ import (
 	"sync"
 )
 
-// The engine as a person's browser reaches it — "https://x.fly.dev",
-// "http://127.0.0.1:8080". Not the address a plugin reaches the engine by
-// (MYWANT_SERVER): under the runner that is http://host.docker.internal:8080,
-// a name only the container knows. What a browser is sent to — an OAuth
-// provider's redirect back to /api/v1/oauth/callback, a link in a message —
-// is built on this one.
-//
-// From, first that is set: MYWANT_PUBLIC_URL in the engine's environment (a
-// Fly secret), config.yaml's public_url, then http://127.0.0.1:<port>.
-// It is the engine's: plugin scripts are not given it — a service a plugin
-// needs a sign-in to is signed in to by the engine (types/oauth_token.go).
+// The engine as a person's browser reaches it (OAuth redirects, links) — not MYWANT_SERVER, the
+// plugins' address. MYWANT_PUBLIC_URL, else config's public_url, else http://127.0.0.1:<port>.
 var publicURL struct {
 	sync.RWMutex
 	url string

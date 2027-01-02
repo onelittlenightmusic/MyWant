@@ -13,19 +13,8 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// What a device running the robot's model recorded about itself.
-//
-// The turns (turns.go) say what was asked, which tools ran and what was
-// answered; they end where the device takes the answer back. What the device
-// did after that — the window it showed, the voice it read out, the intent
-// returning — and why it stopped, if it stopped, happens where this server
-// cannot see. An iPhone app crashing on the action button left a turn here
-// that answered fine and nothing at all about the crash a second later.
-//
-// So the device keeps its own record and sends it here: every step of a
-// question as it happens, and — on the next launch, since a crashing process
-// sends nothing — what its previous run wrote to stderr, which is where Swift
-// puts "Fatal error: …".
+// What a device running the robot's model recorded about itself, after its turn ended here: each step of a
+// question as it happens, and at next launch what the previous run wrote to stderr (a crash sends nothing).
 
 type deviceLogEntry struct {
 	At     string `json:"at"`

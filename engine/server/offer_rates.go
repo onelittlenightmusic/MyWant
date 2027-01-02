@@ -1,19 +1,8 @@
 package server
 
-// offer_rates.go — how often each kind of offer was taken up, read from the
-// hourly counts (stats_batch.go: stats_offers), for the next offer:
-//
-//   - the model choosing among candidates is told each one's rate — taken up
-//     of those answered, and how many — and which kinds are declined most;
-//   - a want's offer to its visitor tries its capabilities best-taken first.
-//
-// Only once enough is counted (offerRateMin answers yes or no): before that
-// nothing is said and the order is the type's own. An offer unanswered
-// (none) counts neither way: they may not have seen it.
-//
-// A candidate's rate is read at the finest level with enough answers —
-// kind×type×capability, then kind×type, then kind — over the last
-// offerRateMonths months, whoever offered and to whom.
+// offer_rates.go — how often each kind of offer was taken up (stats_offers), for the next offer: told to the
+// choosing model, and a want's visitor offers ordered best first. Only past offerRateMin answers; read at the
+// finest level with enough (kind×type×capability → kind), over offerRateMonths.
 
 import (
 	"fmt"

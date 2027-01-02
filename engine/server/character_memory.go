@@ -1,27 +1,8 @@
 package server
 
-// character_memory.go — what a character remembers hearing, and how they feel.
-//
-// A want murmurs when it has news (its last_murmur, said in its own words and
-// with its own mood). The characters standing near it hear it. Not everything
-// heard is kept: a character remembers only what moved them, and only a few
-// things at a time (memorySlots) — the least moving of those forgotten first.
-//
-// How much a murmur moves a character is the want's mood (worried moves more
-// than calm) times how much the want is theirs (one they went to, opened, or
-// had the robot make, or were sent to — their story says so) times how near
-// they stood. The same delay is news to the one who rides that line and
-// nothing to the one who does not, so the same board leaves each a different
-// day.
-//
-// The character's mood is the mood of what moved them most, fading with time
-// (memoryMoodHalfLife). Memories fade too (memoryHalfLife), so an old one is
-// the first to make room.
-//
-//	GET /api/v1/characters/{id}/memory   their mood and what they remember
-//
-// Kept at ~/.mywant/stories/<character>/memory.json; each memory kept or
-// forgotten is in their story too (memory.keep, memory.forget).
+// character_memory.go — what a character remembers hearing (memorySlots, the least moving forgotten first):
+// impact = the want's mood × how much it is theirs × how near. Their mood is what moved them most, fading
+// (memoryMoodHalfLife). GET /characters/{id}/memory; kept in stories/<character>/memory.json.
 
 import (
 	"context"

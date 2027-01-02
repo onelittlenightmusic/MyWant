@@ -11,19 +11,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// CaptureTarget is the one tile — a want, a thing, or a want's answer
-// (`<want id>/result/<key>`) — whose constellation what gets captured goes
-// into.
-//
-// The board aims it (the Y slot's capture skill) and names nothing: the
-// constellation is named when the first thing is caught into it, as the
-// board asks to join the two (capture_proposal.go). Everything that takes something in from outside — the
-// browser extension's copy offer, the phone's share sheet and clipboard offer
-// — then captures with /things/share's `capture`: the thing is pinned AND
-// added to this constellation.
-//
-// Kept here, by the server, rather than in any one page: an extension on
-// another site and a phone aim at the same net as the board does.
+// CaptureTarget: the one tile whose constellation captures go into, aimed by the board's capture skill and
+// kept by the server, so the extension and the phone capture (/things/share `capture`) into the same net.
 type CaptureTarget struct {
 	ID            string `json:"id"            yaml:"id"`
 	Kind          string `json:"kind"          yaml:"kind"`

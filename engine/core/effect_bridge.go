@@ -2,20 +2,9 @@ package mywant
 
 import "time"
 
-// effect_bridge.go — triggering a want, and the effect a trigger plays.
-//
-// A want that acts on an input (a button, a fireworks, a chime) is triggered
-// one way, whoever triggers it: TriggerWant drops the payload into its
-// webhook_payload, for its Progress to consume (ConsumeWebhookAction). A
-// press in a browser (POST /webhooks/{id}), a place arrived at
-// (place_arrival), a want that heard another (spec.hear) — all come here.
-//
-// A want of an effect type (category effect: fireworks, chime, heart, …) is
-// also seen going off, on every board: TriggerWant plays its effect through
-// OnBoardEffect, which the server registers as a moment of kind effect (the
-// board's one event for what just happened). Over the character who set it
-// off when the payload names one (characterId: the one who pressed, the one
-// who arrived), else over the want itself (a want that heard another).
+// effect_bridge.go — triggering a want: TriggerWant drops the payload into webhook_payload for its
+// Progress (a press, an arrival, a want heard). An effect type is also played on every board
+// (OnBoardEffect, a moment of kind effect), over the character named, else over the want.
 
 // OnBoardEffect, when set by the server, plays effectType over a want or a
 // character (`on`: "want" | "character") on every board.

@@ -17,36 +17,10 @@ import (
 	types "mywant/engine/types"
 )
 
-// Model work — a job for a language model (or Apple's picture and text
-// recognisers beside it), done by whichever device has one, else by this
-// server.
-//
-// A Mac's Chrome with the MyWant extension reaches fmtool (Apple's model on
-// that Mac); the iPhone app has Apple's model on the phone; this server has
-// one only when it runs on a Mac with fmtool — never on Fly. What the model is
-// asked, and what becomes of its answer, is worked out here either way, as for
-// the robot (tools.go): a device only runs the model on what it is handed.
-//
-// The queue is the web errands' (handlers_web_wants.go): the same claimQueue,
-// handed out by the same polled GET /api/v1/web-wants/pending-action — kind
-// "model" — with the same "pending_action" nudge on the event stream, and the
-// answer posted back as a web errand's is (POST /web-wants/model-result).
-// Two things are its own:
-//
-//   - A poller says what it can do (pending-action?can=generate,draw), and is
-//     handed only work it can do. A poller that says nothing — every one from
-//     before this — is handed none.
-//   - No home browser. The home rule is about where a tab opens, so a person
-//     can see it; model work shows nothing anywhere, and a phone that is not
-//     the home browser has the same model as one that is. A job meant for one
-//     device (Device: drawing, where the person who asked picks the picture)
-//     goes to that device only.
-//
-// The order (runModelJob): a device that can, if one has asked for work
-// lately — it gets the job and the caller waits for its answer, up to `Wait`;
-// else, or when none answered in time, this server's own model; else none,
-// and the caller does what it did before there was any of this (Claude, or
-// saying it cannot).
+// Model work (a language model, Apple's recognisers) done by a device that has one, else this server (a Mac with
+// fmtool). The prompt and the answer's use are worked out here. Queued like web errands (pending-action kind
+// "model", POST /web-wants/model-result); a poller says what it can (?can=generate,draw) — none said, none
+// handed; no home-browser rule. runModelJob: a device that asked lately (wait up to Wait), else this server, else none.
 
 // The ops a device may do. generate: {prompt, warm} → {text}.
 const (

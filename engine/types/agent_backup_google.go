@@ -19,21 +19,9 @@ import (
 	. "mywant/engine/core"
 )
 
-// agent_backup_google — a `do` agent that dumps every deployed want's state to
-// a single JSON file on Google Drive, overwriting it in place each run.
-//
-// Wire it up with `spec.when: [{ every: "10 minutes" }]` on the want: the
-// scheduler restarts the want on that interval, the want re-reaches, and this
-// runs again.
-//
-// Auth follows the same OAuth path as the Spotify / Gmail types (see
-// handlers_oauth.go): give the want google_client_id / google_client_secret,
-// send the user to Google's consent screen with state=<want name> and
-// redirect_uri=<host>/api/v1/oauth/callback, and the callback stores the code
-// as `oauth_code`. The first run exchanges that code for a refresh token and
-// keeps it in ~/.mywant/secrets as the server's shared Google token (see
-// oauth_token.go); every run after refreshes an access token from it. A
-// server that already holds that token is authorized without the consent step.
+// agent_backup_google — a `do` agent that writes every want's state to one JSON file on
+// Google Drive each run (spec.when every N). Signs in with the server's shared Google
+// token (oauth_token.go), taken from the want's oauth_code the first time.
 const backupGoogleAgentName = "agent_backup_google"
 
 func init() {

@@ -7,32 +7,9 @@ import (
 	"time"
 )
 
-// A want's answers, kept as answers.
-//
-// State history already records every write this want ever made, and that is
-// the wrong shape for the question a person actually brings to a want like
-// smartgolf_check_reserved: "what did it find, and what did it find before
-// that?". One run of a check writes a dozen entries — a script path, a
-// percentage, a summary, a raw payload, a reset — and the answer is one of
-// them, buried among the machinery that produced it. Reading the answer back
-// out of those deltas is guesswork, and guesswork belongs nowhere near a
-// history: a reader who reconstructs it has to know which fields a run wrote
-// itself and which it merely inherited, and gets it wrong in the case that
-// matters most (a want whose last run found nothing still carries the fields
-// its last successful run set, so folding deltas forward hands every card the
-// same stale reservation).
-//
-// So the engine keeps the answers itself, shaped once, here. One entry per
-// distinct answer, newest last, and nothing in an entry that the run which
-// produced it did not itself produce.
-//
-// It is the one history that outlives the process. The four ring buffers in
-// HistoryManager are per-run scratch — state.yaml excludes them (WantHistory is
-// `yaml:"-"`) because two hundred snapshots per want would dwarf the state they
-// are snapshots of. Answers are different in kind and in size: a handful of
-// them, and the only thing a person would be sorry to lose across a
-// `mywant restart`. Want.ResultHistory carries them through the file, and
-// RestoreResultHistory puts them back in the ring on the way in.
+// A want's answers, kept as answers: one entry per distinct answer, newest last, holding only what
+// its own run produced — not read back out of state deltas. The one history kept through a restart
+// (Want.ResultHistory, RestoreResultHistory); the other rings are per-run scratch.
 
 // ResultHistoryEntry is one answer a want arrived at — the want's Output.
 //
@@ -288,29 +265,8 @@ func sameAnswerResult(a, b any) bool {
 	return errA == nil && errB == nil && string(ja) == string(jb)
 }
 
-// answerFields is the rest of the answer, beside the result itself.
-//
-// A field belongs to the answer if its type either publishes it to other wants
-// (`exposable`) or keeps it across a restart (`persistent`). Both are the type
-// author saying "this is what this want found", and the fields that fail both
-// tests are exactly the machinery: where the script is, how long it may take,
-// the raw payload the derived fields were cut out of, the percentage and the
-// summary that narrate a run while it happens, the reason the last attempt
-// failed.
-//
-// `label: goal` is excluded even when persistent: that is the request, not the
-// answer — it is on the card already, and it does not change from one run to
-// the next.
-//
-// The engine's own bookkeeping is excluded by name, because the type
-// definition is not only the type author's: a plugin agent injects its state
-// defs into typeDef.State (SetWantTypeDefinition), and monitor_mrs_agent's
-// include `achieved`, `completed`, `achieving_percentage` and `action_by_agent`
-// marked persistent. Those failed no test above and came through — and
-// `achieving_percentage` in particular is the one field GUARANTEED to differ
-// between a run's cycles, so it made a second card for the same answer with 5%
-// where the first had 100%. `final_result` goes too: it is the entry's Result,
-// arriving under the engine's name for it rather than the type's.
+// answerFields: the fields of an answer beside its result — exposable or persistent — minus
+// `label: goal` (the request) and the engine's own bookkeeping by name (achieving_percentage, …, final_result).
 func (n *Want) answerFields(resultField string) map[string]any {
 	if n.WantTypeDefinition == nil {
 		return nil
@@ -418,25 +374,8 @@ func isEmptyAnswer(v any) bool {
 	return false
 }
 
-// resultFingerprint is what makes two answers the same answer.
-//
-// JSON rather than reflect.DeepEqual: the values come back from a YAML restore
-// as different Go types than the ones that went in (a float64 becomes an int,
-// a map[string]any a map[any]any), and a history that duplicates every entry
-// on the first cycle after a restart would be worse than none.
-//
-// WHEN the answer was found is excluded — both About itself and the field it
-// was read out of. A monitor re-checks on its own schedule, and a check that
-// finds the same reservation ten minutes later writes a new `checked_at` and
-// nothing else; fingerprinting that as a new answer filled the ring with the
-// one reservation over and over, which is the shape this history exists to
-// avoid. Same finding twice is one answer seen twice: Timestamp and About stay
-// at the first sighting and LastSeen moves, so the entry reads "found this,
-// and it was still true as of then".
-//
-// Only the key that actually produced About is dropped, not every field that
-// looks like a time — a want whose answer IS a moment (a reminder's event
-// time, a departure) must still be able to answer differently tomorrow.
+// resultFingerprint makes two answers the same: JSON (a YAML restore changes Go types), without the
+// time it was found or the field that time came from — the same finding again moves LastSeen only.
 func resultFingerprint(e ResultHistoryEntry) string {
 	fields := e.Fields
 	if e.About != "" {

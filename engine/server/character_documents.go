@@ -1,25 +1,8 @@
 package server
 
-// character_documents.go — a character as a document, want-spec's Character:
-//
-//	apiVersion: mywant.io/v1
-//	kind: Character
-//	metadata: {id, name, labels}
-//	spec:     who they are and what is chosen for them
-//	status:   what the server keeps of them (read; passed over when given)
-//
-//	POST /api/v1/characters         made (409 when its metadata.id is taken)
-//	PUT  /api/v1/characters/{id}    put in place of theirs: what it leaves out
-//	                                is left out
-//	POST /api/v1/characters/apply   laid on the character it names (by id, else
-//	                                by name), or made: what it leaves out is
-//	                                left as it is, null takes away
-//	POST /api/v1/characters/export  a CharacterList of them
-//	POST /api/v1/characters/import  one read back in
-//
-// YAML or JSON. characters.yaml is a CharacterList too (core's
-// character_document.go). Every answer that is a character is one, and GET
-// /characters a CharacterList.
+// character_documents.go — a character as want-spec's Character document (spec: chosen, status: kept).
+// POST /characters (409 if taken), PUT /{id} (replace), POST /apply (merge; null removes), /export, /import;
+// YAML or JSON; characters.yaml is a CharacterList.
 
 import (
 	"bytes"

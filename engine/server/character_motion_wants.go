@@ -6,17 +6,8 @@ import (
 	mywant "mywant/engine/core"
 )
 
-// Every character gets a motion want, and never more than one.
-//
-// This is what replaced the old shared ticker (see drive_engine.go):
-// movement is now something each character's own want does for itself, on
-// its own schedule, calling back into driveOneCharacterTick — not something
-// a goroutine outside the engine does to every character at once. A
-// character with nothing to move it can still be posed by hand, but nothing
-// resolves going/gear/direction votes for them until this exists.
-//
-// Named after the character it belongs to, matching characterChatWantType's
-// own naming: motion-<characterId>.
+// Every character gets one motion want (motion-<characterId>), which moves it on its own schedule by
+// calling driveOneCharacterTick; without it nothing resolves its going/gear/direction votes.
 const characterMotionWantType = "character_motion"
 
 func characterMotionWantName(characterID string) string {

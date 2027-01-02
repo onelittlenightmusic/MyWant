@@ -1,23 +1,8 @@
 package server
 
-// murmurs.go — the murmurs said on the board, each a want-spec Murmur.
-//
-// A murmur is said by a want at one of its timings (handlers_want_output.go
-// → hearMurmur), by a want answering one it heard (sayInReply), or from off
-// the board to a want (POST /murmurs, and hear-outside as it was). Each is
-// kept here as it was said, and what became of it — the wants that heard it,
-// their answers — is added to its status. A notice is not a murmur: it is
-// told to the person, and kept in the notifications log.
-//
-//	GET  /api/v1/murmurs[?from=&to=&type=&timing=&since=&limit=]  MurmurList, newest first
-//	GET  /api/v1/murmurs?watch=true[&…]                           each new one as it is said (SSE: event murmur)
-//	GET  /api/v1/murmurs/{id}                                     Murmur
-//	POST /api/v1/murmurs                                          Murmur from Outside → Murmur, as kept
-//	GET  /api/v1/wants/{id}/murmurs?as=speaker|hearer             MurmurList
-//	POST /api/v1/wants/{id}/reading-prompt                        ReadingPromptRequest → ReadingPrompt
-//
-// Every answer comes as YAML with ?format=yaml (or Accept: application/yaml).
-// Kept as rows of the log in ~/.mywant/state.db, the newest maxMurmurs.
+// murmurs.go — each murmur said on the board (a want's timing, a reply, from Outside) as a want-spec Murmur,
+// what became of it in its status. A notice is not a murmur. GET /api/v1/murmurs[?from,to,type,timing,since,limit]
+// (?watch=true: SSE), GET /{id}, POST; GET /wants/{id}/murmurs; ?format=yaml. Rows in state.db, newest maxMurmurs.
 
 import (
 	"encoding/json"
@@ -57,9 +42,8 @@ func murmursFile() string { return initiativeHomeFile("murmurs.json") }
 
 // The murmurs are kept as rows of the log (notification_store.go): a
 // murmur said, heard or answered writes its row — the alert's, when it is a
-// want's at a timing (one id) — not the 3.7MB of them all as murmurs.json did.
-// The table they had of their own (murmurs, 2026-12-25) and murmurs.json
-// before it are taken in once.
+// want's at a timing (one id) — never all of them for one. A table of
+// their own (murmurs) or a murmurs.json found is taken in once.
 
 func loadMurmursLocked() {
 	if murmursLoaded {

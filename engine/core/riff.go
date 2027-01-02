@@ -5,17 +5,8 @@ import (
 	"strings"
 )
 
-// A riff is the smallest generative move in mywant: take the things someone has
-// NAMED in their world (aura definitions) and the TOYS the world offers (effect
-// want types), and propose one absurd, personal wiring between them —
-// "『会社』に着いたら、世界に花火を上げる。" The point is not usefulness; it is
-// the surprise of seeing your own word ("会社") wired to something silly. Because
-// the vocabulary is yours, the proposal is yours even when it surprises you.
-//
-// The generator is deliberately combinatorial, not LLM-driven: the delight comes
-// from the juxtaposition of a real named thing with a playful reaction, which a
-// template captures without any model. Wit can be layered on later; first prove
-// that "it uses MY world" already raises a smile.
+// A riff: one absurd, personal wiring between what someone NAMED (aura definitions) and the world's
+// toys (effect types) — 『会社』に着いたら花火. Combinatorial on purpose, no model.
 
 // RiffNamedThing is one entry from someone's named vocabulary (an aura
 // definition): a place, a person, a station — whatever they pressed X to name.

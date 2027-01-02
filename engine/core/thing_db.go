@@ -1,18 +1,8 @@
 package mywant
 
-// thing_db.go — a world's things kept in a database of its own.
-//
-// A world's things were three files in <worlds>/things: <world>.yaml (the
-// things), <world>-labels.yaml (where each sits, its groups), <world>-reads.yaml
-// (when each was last read). Each change wrote its whole file. They are now the
-// tables things, labels and reads of the world's database, <worlds>/<world>.db
-// (world_wants.go: its wants are there too), a row each, written only when it
-// changed. One file a world: a world switched is the stores pointed at
-// another file.
-//
-// The stores still go by those file paths (SetPath): WorldThingTable maps one
-// to its table, and takes a file found there in — the one from before, or one
-// laid out by an import or an adoption — renaming it .imported.
+// thing_db.go — a world's things, labels and reads as tables of its database (<worlds>/<world>.db),
+// a row each, written when changed. Stores still go by file paths (SetPath); a file found there is
+// taken in and renamed .imported.
 
 import (
 	"path/filepath"
