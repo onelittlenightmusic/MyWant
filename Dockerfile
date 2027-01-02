@@ -21,10 +21,14 @@ RUN cd client && go mod download
 # Copy sources and build the static CLI binary (same invocation as `make build-cli`).
 COPY engine/ ./engine/
 COPY client/ ./client/
+# Go's compile cache is a mount the builds share: only changed packages are
+# compiled, and it stays out of the layers, which each source change makes anew.
 # The HTTP API as OpenAPI, written from the engine's source and embedded in the
 # binary (engine/apidoc; not kept in the repository).
-RUN cd engine && go run ./cmd/apidoc
-RUN cd client && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build \
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    cd engine && go run ./cmd/apidoc
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    cd client && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build \
         -trimpath -ldflags="-s -w" \
         -o /out/mywant ./cmd/mywant
 
